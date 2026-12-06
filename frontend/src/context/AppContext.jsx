@@ -4,22 +4,21 @@ import React, { createContext, useCallback, useContext, useState, useEffect, use
 import { useRouter } from 'next/navigation';
 import { 
   SCHOOL_INFO, 
-  DAFTAR_GURU_SEKOLAH,
   hitungRankingLeger,
   hitungStatistikSiswa,
   roundLegerGrade
 } from '@/lib/masterData';
-import { normalizeTeacherAssignments } from '@/lib/teaching';
 import { readStudentBiodata, storeStudentBiodata, studentBiodataKey, STUDENT_BIODATA_KEY } from '@/lib/studentBiodata';
 import { readWaliReportSettings, storeWaliReportSettings, WALI_REPORT_SETTINGS_KEY } from '@/lib/waliReportSettings';
 import { activeLegerSubjects, readSubjectCatalog } from '@/lib/subjectCatalog';
 
-import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
+import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 
 function portalAccount(profile, teachers) {
   if (!profile || !['admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
   const teacherUsername = profile.kode_guru || profile.username_awal || profile.username;
-  const teacher = teachers.find(item => item.username === teacherUsername);
+  const teacher = teachers.find(item => item.kodeGuru === profile.kode_guru && profile.kode_guru)
+    || teachers.find(item => item.username === teacherUsername);
   const kelasWali = profile.penugasan_wali?.[0]?.kode || null;
   const badge = {
     admin: 'Administrator',
@@ -27,7 +26,7 @@ function portalAccount(profile, teachers) {
     gurumapel: teacher?.mapelNama ? `Guru Mapel (${teacher.mapelNama})` : 'Guru Mapel',
   }[profile.role];
   const sessionDeadline = Number.isFinite(profile.sesi_tersisa_ms) ? performance.now() + profile.sesi_tersisa_ms : null;
-  return { ...teacher, ...profile, teacherUsername, kelasWali, badge, sessionDeadline, isAdmin: profile.role === 'admin' };
+  return { ...teacher, ...profile, teacherUsername: teacher?.username || teacherUsername, kelasWali, badge, sessionDeadline, isAdmin: profile.role === 'admin' };
 }
 
 const AppContext = createContext(null);
@@ -54,7 +53,10 @@ export function AppProvider({ children }) {
   const [masterClassError, setMasterClassError] = useState('');
 
   // Daftar Seluruh Guru di Sekolah (baik wali kelas maupun guru mapel murni)
-  const [teachersList, setTeachersList] = useState(DAFTAR_GURU_SEKOLAH);
+  const [teachersList, setTeachersList] = useState([]);
+  const [teachersLoaded, setTeachersLoaded] = useState(false);
+  const [teachersError, setTeachersError] = useState('');
+  const [teachersVersion, setTeachersVersion] = useState(0);
   const [submissionRecordsByPeriod, setSubmissionRecordsByPeriod] = useState({});
   const periodKey = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const submissionRecords = submissionRecordsByPeriod[periodKey] || {};
@@ -84,6 +86,34 @@ export function AppProvider({ children }) {
   const [academicYearsLoaded, setAcademicYearsLoaded] = useState(false);
   const [academicYearsError, setAcademicYearsError] = useState('');
   const [academicYearsVersion, setAcademicYearsVersion] = useState(0);
+
+  useEffect(() => {
+    if (!currentUser || !academicYearsLoaded || !schoolSettings.tahunAjaran) {
+      setTeachersList([]); setTeachersLoaded(false); return;
+    }
+    const controller = new AbortController();
+    setTeachersLoaded(false);
+    Promise.all([
+      currentUser.role === 'admin' ? readTeachers(controller.signal) : Promise.resolve({ guru: currentUser.kode_guru ? [{ id: 0, kode: currentUser.kode_guru, nama: currentUser.nama }] : [] }),
+      readWaliPeriods(controller.signal),
+    ]).then(async ([result, periods]) => {
+      const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
+      const assignments = period ? await readSubjectTeacherAssignments(period.id, controller.signal) : { penugasan: [] };
+      if (controller.signal.aborted) return;
+      const teachers = result.guru.map(item => ({
+        id: item.id, username: item.kode, kodeGuru: item.kode, kodeKurikulum: item.kode_kurikulum, nama: item.nama,
+        assignments: assignments.penugasan.filter(row => row.kode_guru === item.kode).map(row => ({ id: row.id, classId: row.rombel, subjectKey: row.mapel_kode })),
+      }));
+      setTeachersList(teachers);
+      setCurrentUser(previous => {
+        if (!previous || previous.role === 'admin') return previous;
+        const matched = teachers.find(item => item.kodeGuru === previous.kode_guru);
+        return { ...previous, teacherUsername: previous.kode_guru, assignments: matched?.assignments || [] };
+      });
+      setTeachersError(''); setTeachersLoaded(true);
+    }).catch(error => { if (error.name !== 'AbortError') { setTeachersList([]); setTeachersError(error.message); setTeachersLoaded(true); } });
+    return () => controller.abort();
+  }, [currentUser?.id, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, teachersVersion]);
 
   useEffect(() => {
     if (!currentUser) { setAcademicYears([]); setAcademicYearsLoaded(false); return; }
@@ -131,7 +161,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!currentUser) return;
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') { setMasterClassVersion(value => value + 1); setAcademicYearsVersion(value => value + 1); }
+      if (document.visibilityState === 'visible') { setMasterClassVersion(value => value + 1); setAcademicYearsVersion(value => value + 1); setTeachersVersion(value => value + 1); }
     };
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
@@ -190,24 +220,10 @@ export function AppProvider({ children }) {
       console.error(error);
     }
 
-    let loadedTeachers = DAFTAR_GURU_SEKOLAH;
-    try {
-      const savedTeachers = localStorage.getItem('radistes_teachers_list');
-      if (savedTeachers) {
-        const parsedTeachers = JSON.parse(savedTeachers);
-        if (Array.isArray(parsedTeachers) && parsedTeachers.length > 0) {
-          loadedTeachers = parsedTeachers.map(normalizeTeacherAssignments);
-          setTeachersList(loadedTeachers);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
     const session = new AbortController();
     readSession(session.signal).then(profile => {
       if (session.signal.aborted) return;
-      const user = portalAccount(profile, loadedTeachers);
+      const user = portalAccount(profile, []);
       setCurrentUser(user);
       if (user?.kelasWali) setSelectedClassId(user.kelasWali);
     }).catch(error => {
@@ -217,16 +233,6 @@ export function AppProvider({ children }) {
     });
     return () => session.abort();
   }, []);
-
-  // Simpan perubahan penugasan guru ke localStorage & sinkronkan antar tab
-  useEffect(() => {
-    if (!isAuthLoaded) return;
-    try {
-      localStorage.setItem('radistes_teachers_list', JSON.stringify(teachersList));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [teachersList, isAuthLoaded]);
 
   useEffect(() => {
     const handleStorage = (event) => {
@@ -250,16 +256,6 @@ export function AppProvider({ children }) {
           setStudentBiodata(readStudentBiodata(localStorage));
         } catch (error) {
           console.error(error);
-        }
-      }
-      if (event.key === 'radistes_teachers_list' && event.newValue) {
-        try {
-          const updated = JSON.parse(event.newValue);
-          if (Array.isArray(updated)) {
-            setTeachersList(updated.map(normalizeTeacherAssignments));
-          }
-        } catch (e) {
-          console.error(e);
         }
       }
     };
@@ -623,7 +619,9 @@ export function AppProvider({ children }) {
         updateCurrentProfile,
         isAuthLoaded,
         teachersList,
-        setTeachersList,
+        teachersLoaded,
+        teachersError,
+        refreshTeachers: () => setTeachersVersion(value => value + 1),
         submissionRecords,
         gradeDraftEdits,
         setGradeDraftEdits,

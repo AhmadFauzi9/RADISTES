@@ -71,30 +71,6 @@ export function subjectGrade(grades, key) {
   return scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : '';
 }
 
-// DAFTAR GURU MTs AL AMIRIYYAH (Termasuk yang Wali Kelas maupun Guru Mapel Murni)
-export const DAFTAR_GURU_SEKOLAH = [
-  // 1. Akun Admin
-  { id: 'admin', username: 'admin', nama: 'Administrator', isAdmin: true, telp: '081234567890', mapelNama: 'Semua' },
-
-  // 2. Guru yang saat ini ditugaskan sebagai Wali Kelas (dari data excel)
-  { id: 'g_mutmaina', username: 'mutmaina', nama: 'Mutmaina, S.Pd, Gr.', telp: '082231419809', mapelNama: 'Bahasa Indonesia' },
-  { id: 'g_emil', username: 'emil', nama: "Emil Naila Sa'da Dinina, S.Pd", telp: '085850094011', mapelNama: 'Bahasa Inggris' },
-  { id: 'g_kumalasari', username: 'kumalasari', nama: 'Kumalasari, S.Pd', telp: '082340650400', mapelNama: 'Bahasa Indonesia' },
-  { id: 'g_arbaiyah', username: 'arbaiyah', nama: 'Arbaiyah, S.Pd', telp: '085645997589', mapelNama: 'Matematika' },
-  { id: 'g_ahmad_syahdan', username: 'syahdan', nama: 'Ahmad Syahdan Asmara, S.Pd', telp: '081331193970', mapelNama: 'Matematika' },
-  { id: 'g_zuraida', username: 'zuraida', nama: 'Zuraida Ardelina Larasati, S.Pd', telp: '085745224018', mapelNama: 'IPA' },
-  { id: 'g_raudlatul', username: 'raudlatul', nama: 'Raudlatul Izza, S.Si', telp: '085335116548', mapelNama: 'IPA' },
-
-  // 3. Guru Mapel Murni (TIDAK terdaftar sebagai wali kelas)
-  { id: 'g_budi', username: 'budi', nama: 'Budi Santoso, S.Pd', telp: '081233445566', mapelNama: 'Matematika' },
-  { id: 'g_hendra', username: 'hendra', nama: 'Hendra Wijaya, S.Kom', telp: '085677889900', mapelNama: 'Informatika / TIK' },
-  { id: 'g_aminah', username: 'aminah', nama: 'Siti Aminah, S.Pd', telp: '082199887766', mapelNama: 'Ilmu Pengetahuan Alam' },
-  { id: 'g_fauzan', username: 'fauzan', nama: 'Ahmad Fauzan, M.Pd.I', telp: '085711223344', mapelNama: 'Pendidikan Agama Islam' },
-  { id: 'g_agus', username: 'agus', nama: 'Agus Setiawan, S.Pd', telp: '081344556677', mapelNama: 'PJOK / Penjas' },
-
-
-];
-
 // Helper kalkulasi jumlah, rerata, dan ranking
 export function hitungStatistikSiswa(grades, subjects = MATA_PELAJARAN) {
   let total = 0;

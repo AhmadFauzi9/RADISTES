@@ -20,6 +20,7 @@ export default function WaliKelasPage() {
     setClassesList,
     updateSingleWaliKelas,
     bulkImportWaliKelas,
+    refreshTeachers,
     showToast
   } = useApp();
   const { accounts, status: accountStatus, rememberNewAccounts } = useTeacherAccounts(isSuperAdmin, false);
@@ -97,6 +98,7 @@ export default function WaliKelasPage() {
       for (;;) {
         try {
           const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending);
+          refreshTeachers();
           await rememberNewAccounts(result.baru);
           try {
             const savedPeriodId = periodId || await currentPeriod();

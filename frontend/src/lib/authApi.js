@@ -59,6 +59,30 @@ export function readWaliPeriods(signal) {
   return authRequest('/periode', { signal, requiresSession: true });
 }
 
+export function readTeachers(signal) {
+  return authRequest('/guru', { signal, requiresSession: true });
+}
+
+export function addTeacher(schoolCode, name, teacherCode = '') {
+  return authRequest('/guru', { method: 'POST', body: { kode_kurikulum: schoolCode, nama: name, kode_guru: teacherCode }, requiresSession: true });
+}
+
+export function deleteTeacher(id) {
+  return authRequest(`/guru/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true });
+}
+
+export function readSubjectTeacherAssignments(periodId, signal) {
+  return authRequest(`/guru-mapel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function saveSubjectTeacherAssignments(year, semester, rows, replaceTeacher = '', replaceSubject = '') {
+  return authRequest('/guru-mapel', { method: 'POST', body: { tahun_ajaran: year, semester, rows, ganti_guru: replaceTeacher, ganti_mapel: replaceSubject }, requiresSession: true });
+}
+
+export function deleteSubjectTeacherAssignment(id) {
+  return authRequest(`/guru-mapel/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true });
+}
+
 export function readAcademicYears(signal) {
   return authRequest('/tahun-ajaran', { signal, requiresSession: true });
 }

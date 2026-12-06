@@ -33,7 +33,7 @@ func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]Unregis
 	return teachers, rows.Err()
 }
 
-func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, preferredUsername string, salt, hash, encrypted []byte) (bool, error) {
+func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, preferredUsername string, salt, hash, encrypted []byte, alternates ...string) (bool, error) {
 	var name string
 	err := tx.QueryRowContext(ctx, `SELECT nama FROM guru WHERE id = ? FOR UPDATE`, teacherID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -52,11 +52,20 @@ func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, pre
 	}
 
 	fallback := fmt.Sprintf("guru-%d", teacherID)
-	username := preferredUsername
-	if username == "" {
-		username = fallback
+	candidates := []string{}
+	if preferredUsername != "" {
+		candidates = append(candidates, preferredUsername)
 	}
+	for _, alternate := range alternates {
+		if alternate != "" && alternate != preferredUsername {
+			candidates = append(candidates, alternate)
+		}
+	}
+	candidates = append(candidates, fallback)
 	for suffix := 1; suffix <= 32; suffix++ {
+		candidates = append(candidates, fmt.Sprintf("%s-%d", fallback, suffix))
+	}
+	for _, username := range candidates {
 		_, err = tx.ExecContext(ctx, `INSERT INTO akun (guru_id, username, nama, salt, password_hash, password_sementara_sampai, password_guru_terenkripsi)
 			VALUES (?, ?, ?, ?, ?, NULL, ?)`, teacherID, username, name, salt, hash, encrypted)
 		if err == nil {
@@ -65,11 +74,6 @@ func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, pre
 		var dbError *mysql.MySQLError
 		if !errors.As(err, &dbError) || dbError.Number != 1062 {
 			return false, err
-		}
-		if username != fallback && suffix == 1 {
-			username = fallback
-		} else {
-			username = fmt.Sprintf("%s-%d", fallback, suffix)
 		}
 	}
 	return false, fmt.Errorf("tidak dapat memilih username awal untuk guru %d: %w", teacherID, err)

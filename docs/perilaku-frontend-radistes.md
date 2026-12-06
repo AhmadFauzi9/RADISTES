@@ -302,7 +302,7 @@ Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Unggah g
 
 ## 5. Siapkan perubahan saat pindah ke backend Go
 
-1. **Hubungkan penugasan resmi.** Login dan sesi sudah menggunakan akun server. Pengaturan, katalog, tanda tangan, biodata, penugasan Guru Mapel, dan draft di portal masih tersimpan di browser sampai disambungkan pada tahap terkait. Perubahan penugasan lokal tidak mengubah peran login yang ditetapkan server.
+1. **Hubungkan data yang tersisa.** Login, sesi, dan penugasan Guru Mapel menggunakan server. Pengaturan, katalog, tanda tangan, biodata, dan draft di portal masih tersimpan di browser sampai disambungkan pada tahap terkait. Peran login tetap ditetapkan server.
 2. **Simpan data operasional di server.** Data siswa dan nilai frontend belum terhubung sepenuhnya ke Go. Simpan, impor, dan penghapusan penugasan wali memakai Go. Koreksi nilai, status setoran, serta kunci Leger ada di memori frontend dan dapat hilang setelah muat ulang. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.
 3. **Hubungkan tombol dengan hasil yang nyata.** Tombol **Simpan Leger** saat ini menampilkan pesan sukses. Hubungkan ke penyimpanan server. Sinkronkan notifikasi dengan setoran aktual.
 4. **Lengkapi tambah dan hapus.** Tombol **Tambah Siswa** masih berupa contoh. Menghapus penugasan wali mengosongkan penugasan pada periode terkait tanpa menghapus kelas dari master. Menghapus siswa di **Raport** menghilangkan baris dari Leger aktif di frontend; penonaktifan keanggotaan dan riwayat nilai memerlukan implementasi backend.

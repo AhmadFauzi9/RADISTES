@@ -26,8 +26,9 @@ func ListPeriods(ctx context.Context, db *sql.DB, a Account) ([]Period, error) {
 		SELECT p.id, t.nama, p.semester, p.jenis
 		FROM periode_penilaian p JOIN tahun_ajaran t ON t.id = p.tahun_ajaran_id
 		WHERE ? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id = p.id AND w.guru_id = ?)
+			OR EXISTS (SELECT 1 FROM penugasan_guru_mapel m WHERE m.periode_id = p.id AND m.guru_id = ?)
 		ORDER BY t.nama DESC, p.semester DESC, p.id DESC
-	`, a.Admin, a.GuruID)
+	`, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		return nil, err
 	}

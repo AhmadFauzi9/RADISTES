@@ -22,7 +22,6 @@ function AccountAvatar({ photoUrl, initials, className }) {
 export default function Header({ sidebarCollapsed, onToggleSidebar }) {
   const pathname = usePathname();
   const { 
-    schoolSettings, 
     currentUser,
     logout,
     isSuperAdmin,
@@ -30,6 +29,7 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
     pendingSubmissions 
   } = useApp();
 
+  const [navSearch, setNavSearch] = useState('');
   const [openDropdown, setOpenDropdown] = useState(null);
   const actionsRef = useRef(null);
   const notificationButtonRef = useRef(null);
@@ -70,31 +70,24 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
     <header className="bg-white text-slate-800 border-b border-slate-200 shadow-2xs sticky top-0 z-40">
       <div className="w-full pl-2 pr-3 sm:pr-6 lg:pr-8 py-2.5 flex justify-between items-center gap-2 sm:gap-4">
         
-        {/* Brand Logo & Title */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <button type="button" onClick={onToggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="radistes-sidebar-menu"
-          aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} data-tooltip={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">
-          <i aria-hidden="true" className={`fa-solid ${sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'} text-xs`} />
-        </button>
-        <Link href="/" className="flex min-w-0 items-center space-x-2 hover:opacity-95 transition">
-          <div className="bg-brand-600 p-2 sm:p-2.5 rounded-xl text-white flex items-center justify-center shadow-xs shrink-0">
-            <i className="fa-solid fa-book-open-reader text-lg sm:text-xl"></i>
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="font-bold text-sm sm:text-base leading-tight tracking-wide text-slate-900">
-                RADISTES
-              </h1>
-              <span className="hidden sm:inline-block bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-200">
-                v1.0
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
-              Raport Digital Sumatif Tengah Semester  • {schoolSettings.namaMadrasah}
-            </p>
-          </div>
-        </Link>
+        {/* Toggle Sidebar & Form Search */}
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <button type="button" onClick={onToggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="radistes-sidebar-menu"
+            aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} data-tooltip={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">
+            <i aria-hidden="true" className={`fa-solid ${sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'} text-xs`} />
+          </button>
+          <form onSubmit={e => e.preventDefault()} role="search" className="relative min-w-0 flex-1 max-w-md">
+            <i aria-hidden="true" className="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" />
+            <input
+              type="search"
+              value={navSearch}
+              onChange={e => setNavSearch(e.target.value)}
+              placeholder="Cari nama, NISN, kelas, atau mapel..."
+              aria-label="Pencarian cepat"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/20"
+            />
+          </form>
         </div>
 
         {/* Notifikasi, profil, dan keluar */}

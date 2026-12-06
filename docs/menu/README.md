@@ -18,7 +18,7 @@ Mulai dari berkas **01 Login dan Setup Admin**, lalu ikuti nomor nama berkas sam
 | Aktivitas Akun Admin | Tampilan sudah ada. Pencatatan aktivitas dan API daftar belum terhubung. | [Aktivitas Akun](04-riwayat-aktivitas.md) |
 | Data Siswa | API Go untuk daftar dan biodata sudah ada. Halaman masih memakai data contoh dan menyimpan biodata di browser. | [Data Siswa](05-data-siswa.md) |
 | Data Master → Wali Kelas | Simpan dan impor penugasan menggunakan Go dan membuat akun baru jika diperlukan. Hapus melalui tabel masih lokal di frontend. | [Wali Kelas](06-wali-kelas.md) |
-| Data Master → Guru Mapel | Kolom akun dan sandi awal terhubung ke Go. Penugasan masih disimpan di browser. | [Guru Mapel](07-guru-mapel.md) |
+| Data Master → Guru Mapel | Identitas, akun, dan penugasan terhubung ke Go/MySQL; katalog mapel masih di browser. | [Guru Mapel](07-guru-mapel.md) |
 | Data Master → Mata Pelajaran | Katalog, urutan, dan status aktif masih disimpan di browser. | [Mata Pelajaran](08-mata-pelajaran.md) |
 | Dashboard dan Nilai Terbaik | Ringkasan, penugasan, dan peringkat memakai data yang tersedia di frontend. | [Dashboard dan Nilai Terbaik](09-dashboard-dan-nilai-terbaik.md) |
 | Setor Nilai | Draft disimpan di browser. Status kirim dan hasil di Leger masih berjalan di memori aplikasi. | [Setor Nilai](10-setor-nilai.md) |

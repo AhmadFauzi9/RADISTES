@@ -124,6 +124,33 @@ export default function Sidebar({ collapsed }) {
 
   return (
     <aside className={`sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r border-slate-800 bg-slate-900 text-slate-200 transition-[width] duration-200 print:hidden ${collapsed ? 'w-16' : 'w-56'}`}>
+      {/* Header Logo RADISTES */}
+      <Link
+        href="/"
+        aria-label="RADISTES"
+        data-tooltip={collapsed ? 'RADISTES v1.0' : undefined}
+        className={`flex h-[57px] shrink-0 items-center border-b border-slate-800 transition hover:bg-slate-800/40 ${collapsed ? 'justify-center px-2' : 'gap-2.5 px-3.5'}`}
+      >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
+          <i aria-hidden="true" className="fa-solid fa-book-open-reader text-base" />
+        </div>
+        {!collapsed && (
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-bold leading-tight tracking-wide text-white">
+                RADISTES
+              </span>
+              <span className="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                v1.0
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[10px] text-slate-400">
+              Raport Digital STS
+            </p>
+          </div>
+        )}
+      </Link>
+
       <nav id="radistes-sidebar-menu" aria-label="Menu utama" className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2.5">
         
         {/* Info Pengguna Aktif */}
@@ -135,7 +162,7 @@ export default function Sidebar({ collapsed }) {
             }`}></span>
             <span className="truncate">{currentUser?.nama || 'Guru'}</span>
           </div>
-          <p className="text-[10px] font-semibold text-brand-300 mt-0.5 truncate">
+          <p className="pl-3.5 text-[10px] font-semibold text-brand-300 mt-0.5 truncate">
             {currentUser?.badge || '-'}
           </p>
         </div>}

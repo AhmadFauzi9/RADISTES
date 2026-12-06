@@ -255,7 +255,7 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		if assignment.teacherID == 0 {
 			continue
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO penugasan_wali (periode_id,rombel_id,guru_id) VALUES (?,?,?)", periodID, assignment.classID, assignment.teacherID)
+		_, err := tx.ExecContext(ctx, "INSERT INTO penugasan_wali (periode_id,guru_id,rombel_id) VALUES (?,?,?)", periodID, assignment.teacherID, assignment.classID)
 		if err != nil {
 			var duplicate *mysql.MySQLError
 			if errors.As(err, &duplicate) && duplicate.Number == 1062 {
@@ -275,7 +275,7 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 }
 
 func waliCandidates(ctx context.Context, tx *sql.Tx, name string) ([]WaliCandidate, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id,kode,nama FROM guru WHERE nama=? ORDER BY id FOR UPDATE", name)
+	rows, err := tx.QueryContext(ctx, "SELECT id,kode,nama FROM guru ORDER BY id FOR UPDATE")
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,9 @@ func waliCandidates(ctx context.Context, tx *sql.Tx, name string) ([]WaliCandida
 		if err := rows.Scan(&item.ID, &item.Kode, &item.Nama); err != nil {
 			return nil, err
 		}
-		result = append(result, item)
+		if teacherNameIdentity(item.Nama) == teacherNameIdentity(name) {
+			result = append(result, item)
+		}
 	}
 	return result, rows.Err()
 }

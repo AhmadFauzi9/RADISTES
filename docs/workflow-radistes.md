@@ -25,7 +25,7 @@ Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTES](menu/README.
 
 ## Berikan sandi kepada guru
 
-1. Masuk sebagai **Admin**. Pada **Data Master → Wali Kelas**, simpan atau impor penugasan untuk membuat akun wali yang belum ada dengan sandi awal enam karakter. Pada **Guru Mapel**, sistem menyiapkan akun guru yang sudah ada di database dengan sandi awal delapan karakter.
+1. Masuk sebagai **Admin**. Pada **Data Master → Wali Kelas** atau **Guru Mapel**, simpan atau impor penugasan untuk membuat akun guru yang belum ada. Akun yang sudah ada digunakan kembali; kedua menu memakai akun guru yang sama.
 2. Temukan guru dan periksa kolom **Username**. Jika perlu menerbitkan sandi baru untuk akun yang sudah ada, gunakan **Reset Sandi** dan konfirmasi. Sandi lama berhenti berlaku dan guru keluar dari sesi yang sedang aktif.
 3. Klik ikon mata untuk melihat sandi. Berikan username dan sandi langsung kepada guru yang bersangkutan. Sandi tersimpan terenkripsi dan dapat dilihat kembali oleh Admin setelah login ulang.
 4. Guru dapat mengganti username dan password melalui **Profil**. Password berlaku sampai diubah atau direset. Password lama yang sebelumnya hanya disimpan sebagai hash tidak dapat ditampilkan; Admin perlu memakai **Reset Sandi** sekali untuk menerbitkan password baru.
@@ -157,4 +157,4 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 
 ## Penyimpanan pada versi frontend saat ini
 
-Biodata, pengaturan, tanda tangan, penugasan Guru Mapel, dan draft yang disimpan berada di browser. Simpan, impor, dan penghapusan penugasan wali menggunakan Go; penghapusan tidak menghapus kelas dari master. Leger dan status pengiriman berada di memori aplikasi dan dapat hilang setelah muat ulang. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radistes.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)
+Biodata, pengaturan, tanda tangan, katalog mapel, dan draft yang disimpan berada di browser. Penugasan Guru Mapel dan Wali Kelas menggunakan Go/MySQL; penghapusan penugasan tidak menghapus kelas dari master. Leger dan status pengiriman berada di memori aplikasi dan dapat hilang setelah muat ulang. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radistes.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)
