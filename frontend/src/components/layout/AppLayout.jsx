@@ -7,10 +7,15 @@ import Toast from '../common/Toast';
 import FloatingTooltip from '../common/FloatingTooltip';
 import RaportPreviewModal from '../raport/RaportPreviewModal';
 import LoginScreen from '../auth/LoginScreen';
+import { TeacherPasswordProvider } from '../auth/TeacherPasswordCell';
 import { useApp } from '@/context/AppContext';
+import { usePathname } from 'next/navigation';
 
 export default function AppLayout({ children }) {
   const { currentUser, isAuthLoaded, isPreviewOpen, previewStudent } = useApp();
+  const pathname = usePathname();
+
+  if (pathname === '/setup' || pathname === '/lupa-password') return children;
 
   // Tunggu inisialisasi auth
   if (!isAuthLoaded) {
@@ -37,7 +42,7 @@ export default function AppLayout({ children }) {
   return (
     <div
       data-raport-preview={isPreviewOpen && previewStudent ? '' : undefined}
-      className="radistes-layout bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col m-0 p-0 overflow-x-hidden"
+      className="radistes-layout bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col m-0 p-0 overflow-x-clip"
     >
       {/* Topbar Header */}
       <Header />
@@ -50,7 +55,7 @@ export default function AppLayout({ children }) {
 
           {/* Dynamic Content Right */}
           <div className="radistes-content min-w-0 space-y-4">
-            {children}
+            <TeacherPasswordProvider key={currentUser.id}>{children}</TeacherPasswordProvider>
           </div>
         </div>
       </main>

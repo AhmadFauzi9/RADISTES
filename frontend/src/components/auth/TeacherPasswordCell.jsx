@@ -1,0 +1,137 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useApp } from '@/context/AppContext';
+import { createTeacherTemporaryPassword, prepareTeacherAccounts, readTeacherAccounts } from '@/lib/authApi';
+import { teacherUsernameLabel } from '@/lib/teacherAccounts';
+
+const TemporaryPasswords = createContext(null);
+
+export function TeacherPasswordProvider({ children }) {
+  const { showToast } = useApp();
+  const [accounts, setAccounts] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [passwords, setPasswords] = useState(() => new Map());
+  const [pending, setPending] = useState(() => new Map());
+  const requests = useRef(new Map());
+  const loadRequest = useRef(null);
+
+  useEffect(() => {
+    const activeRequests = requests.current;
+    return () => {
+      activeRequests.forEach(controller => controller.abort());
+      activeRequests.clear();
+      loadRequest.current?.abort();
+      loadRequest.current = null;
+    };
+  }, []);
+
+  const load = useCallback(async (prepare = true) => {
+    if (loadRequest.current) return;
+    const controller = new AbortController();
+    loadRequest.current = controller;
+    try {
+      if (prepare) {
+        let result;
+        do {
+          result = await prepareTeacherAccounts(controller.signal);
+          if (controller.signal.aborted) return;
+          if (result.baru.length > 0) {
+            setPasswords(previous => new Map([...previous, ...result.baru.map(item => [item.kode, item])]));
+          }
+        } while (result.masih_ada);
+      }
+      const list = await readTeacherAccounts(controller.signal);
+      if (controller.signal.aborted) return;
+      setAccounts(list);
+      setStatus('ready');
+    } catch {
+      if (!controller.signal.aborted) setStatus('error');
+    } finally {
+      if (loadRequest.current === controller) loadRequest.current = null;
+    }
+  }, []);
+
+  async function create(account) {
+    const { kode, username } = account;
+    if (requests.current.has(kode)) return;
+    if (!window.confirm(`Buat sandi sementara untuk ${username}? Sandi sebelumnya tidak bisa digunakan lagi dan guru akan keluar dari sesi yang aktif.`)) return;
+
+    const controller = new AbortController();
+    requests.current.set(kode, controller);
+    setPending(previous => new Map(previous).set(kode, true));
+    try {
+      const result = await createTeacherTemporaryPassword(kode, controller.signal);
+      if (controller.signal.aborted) return;
+      setPasswords(previous => new Map(previous).set(kode, result));
+      showToast('Sandi sementara dibuat. Gunakan tombol mata untuk melihatnya.');
+    } catch (error) {
+      if (!controller.signal.aborted) showToast(error.message, 'warning');
+    } finally {
+      requests.current.delete(kode);
+      if (!controller.signal.aborted) setPending(previous => new Map(previous).set(kode, false));
+    }
+  }
+
+  async function rememberNewAccounts(issued) {
+    setPasswords(previous => new Map([...previous, ...issued.map(item => [item.kode, item])]));
+    try {
+      const list = await readTeacherAccounts();
+      setAccounts(list);
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }
+
+  return <TemporaryPasswords.Provider value={{ accounts, status, load, passwords, pending, create, rememberNewAccounts }}>{children}</TemporaryPasswords.Provider>;
+}
+
+export function useTeacherAccounts(enabled, prepare = true) {
+  const { accounts, status, load, rememberNewAccounts } = useContext(TemporaryPasswords);
+  useEffect(() => {
+    if (enabled) load(prepare);
+  }, [enabled, load, prepare]);
+  return { accounts, status, rememberNewAccounts };
+}
+
+export default function TeacherAccountCells({ account, status }) {
+  return (
+    <>
+      <td className="whitespace-nowrap font-mono text-slate-600">{teacherUsernameLabel(account, status)}</td>
+      <td className="whitespace-nowrap">{account ? <TeacherPasswordControls key={account.kode} account={account} /> : '—'}</td>
+    </>
+  );
+}
+
+function TeacherPasswordControls({ account }) {
+  const { passwords, pending, create } = useContext(TemporaryPasswords);
+  const [revealed, setRevealed] = useState(null);
+  const temporary = passwords.get(account.kode);
+  const active = temporary && Date.parse(temporary.berlaku_sampai) > Date.now() ? temporary : null;
+  const visible = Boolean(active && revealed === active);
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {active && (
+        <>
+          <span className="min-w-16 font-mono text-slate-700" aria-label={visible ? undefined : 'Sandi tersembunyi'}>
+            {visible ? active.password : '••••••••'}
+          </span>
+          <button type="button" aria-label={visible ? 'Sembunyikan sandi sementara' : 'Lihat sandi sementara'}
+            data-tooltip={visible ? 'Sembunyikan sandi sementara' : 'Lihat sandi sementara'}
+            className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
+            onClick={() => setRevealed(visible ? null : active)}>
+            <i aria-hidden="true" className={visible ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'} />
+          </button>
+        </>
+      )}
+      <button type="button" aria-label={'Reset sandi untuk ' + account.username}
+        data-tooltip="Reset sandi guru" disabled={pending.get(account.kode)}
+        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-brand-50 px-2 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
+        onClick={() => create(account)}>
+        <i aria-hidden="true" className="fa-solid fa-key" />{!active && 'Reset Sandi'}
+      </button>
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 # Master Plan Backend Go RADISTES
 
+**Jenis dokumen:** rencana dan pengendali ruang lingkup. Tahapan dan kriteria di bawah adalah target; keberadaan rencana atau API tidak membuktikan tahap selesai. Catat bukti implementasi dan pengujian aktual sebelum menyatakan suatu tahap selesai.
+
 Bangun backend Go untuk menjalankan alur RADISTES yang sudah disetujui. Selesaikan RADISTES sebagai aplikasi mandiri terlebih dahulu. Target pertama adalah **satu rombel dan satu periode STS**, dari penyiapan data sampai cetak raport A4.
 
 Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yang dilakukan pengguna dan hasil yang harus terlihat, baca panduan frontend. [Alur Penggunaan RADISTES](docs/workflow-radistes.md) · [Cara Kerja Frontend dan Panduan Uji](docs/perilaku-frontend-radistes.md)
@@ -7,6 +9,8 @@ Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yan
 ## 1. Kunci tampilan dan perilaku frontend
 
 **Acuan frontend** adalah commit Git `5ba399b2af6671929c16e09043408645287e6a60`. Saat menguji integrasi, bandingkan hasilnya dengan commit ini dan panduan frontend. Jika ada perbedaan antara panduan dan aplikasi, catat perbedaannya dan periksa kode pada commit acuan.
+
+Perubahan yang disetujui pemilik pada 28 November 2026 mencakup halaman setup Admin pertama dan login dengan username serta password Go. Desain formulir login tetap mengikuti acuan. Persetujuan ini berlaku untuk setup, validasi login, dan sesi. Perubahan alur atau tampilan lainnya mengikuti prosedur di bawah.
 
 Bagian yang dilindungi meliputi tampilan halaman, menu dan rute, nama dan urutan tombol, warna, tabel, filter, pagination, modal, pesan dan status, hak akses yang terlihat, aturan nilai, format Excel, serta pratinjau, cetak, dan unduh raport. Perubahan internal untuk membaca API, mengirim data, atau memetakan respons boleh dilakukan selama cara pengguna memakai aplikasi dan hasil yang diharapkan tetap sama.
 
@@ -31,21 +35,25 @@ Jika muncul usulan fitur di luar tabel, catat di daftar pekerjaan lanjutan. Kerj
 
 ## 3. Gunakan satu layanan Go
 
-1. Letakkan layanan Go baru di `backend-go/`. Gunakan satu API dengan rute `/api/v1`.
+1. Letakkan layanan Go baru di `backend/`. Gunakan satu API dengan rute `/api/v1`.
 2. Gunakan satu database SQL lokal yang sesuai lingkungan XAMPP. Periksa apakah lingkungan memakai MySQL atau MariaDB, catat mesin dan versinya, lalu pakai pilihan itu untuk menguji migrasi. Pilihan mesin produksi bisa ditetapkan setelah lingkungan produksi diketahui.
 3. Pertahankan Next.js untuk portal, formulir, template Excel, dan render raport A4. Go mengelola sesi, izin, validasi, transaksi, perhitungan resmi, dan penyimpanan. Hubungkan melalui asal yang sama bila praktis, misalnya dengan meneruskan `/api/v1` dari Next.js ke Go.
-4. Pakai [skema SQL lama](backend/database/schema.sql) dan [gateway PHP](backend/Router.php) sebagai bahan audit. Skema lama memiliki satu kelas per siswa dan penghapusan berantai pada nilai. Buat migrasi Go berversi dan uji pada database kosong sebelum memasukkan data lama.
+4. Gunakan [migrasi awal Go](backend/migrations/001_foundation.sql) untuk database baru. Skema PHP lama bisa dilihat melalui `git show 5ba399b:backend/database/schema.sql` jika diperlukan untuk audit. Uji migrasi pada database kosong sebelum memasukkan data lama.
 5. Pakai data contoh untuk pengembangan. Petakan data di memori frontend dan penyimpanan browser saat merencanakan migrasi. Simpan pengaturan koneksi di konfigurasi lingkungan dan pisahkan dari repository. [Sumber data frontend](frontend/src/context/AppContext.jsx) · [Penyimpanan draft](frontend/src/lib/gradeDraftStorage.js)
 
-Struktur awal yang disarankan. Tambahkan modul saat tahap terkait dimulai.
+Struktur backend mengikuti pola folder Arsip Digital / SI-MATSAMA. Tambahkan folder per fitur saat tahap terkait dimulai.
 
 ```text
-backend-go/
-  cmd/radistes/       Menjalankan API dan membaca konfigurasi
-  internal/httpapi/   Rute, sesi, dan respons HTTP
-  internal/siswa/     Siswa, rombel, dan riwayat keanggotaan
-  internal/penilaian/ Mapel, penugasan, draft, setoran, dan Leger
-  internal/raport/    Metadata dan aset raport
+backend/
+  main.go            Titik masuk API dan perintah CLI
+  config/            Pengaturan HTTP dan koneksi database
+  routes/            Pendaftaran endpoint
+  controllers/       Handler HTTP per fitur
+  models/            Bentuk dan akses data
+  services/          Aturan aplikasi
+  middleware/        Sesi dan proteksi permintaan
+  helper/            Respons JSON
+  seed/              Data sintetis untuk pengujian
   migrations/        Perubahan database dengan nomor versi
 ```
 
@@ -97,7 +105,7 @@ Rujukan kode. [Perhitungan DKN](frontend/src/lib/dknScores.js) · [Perhitungan L
 
 ### Mulai dari satu pekerjaan
 
-1. Siapkan `backend-go/` dan endpoint `GET /api/v1/health`.
+1. Siapkan `backend/` dan endpoint `GET /api/v1/health`.
 2. Buat migrasi awal untuk tahun ajaran, rombel, siswa, dan keanggotaan. Isi data sintetis satu rombel.
 3. Tambahkan sesi dan endpoint baca siswa yang terlindungi. Uji hak baca Admin, Wali Kelas yang bertugas, dan akun di luar rombel.
 4. Setelah tahap ini lulus, sambungkan Data Siswa melalui adaptor API tanpa mengubah komponen tampilannya. Uji dari dua sesi sebelum lanjut ke impor dan penugasan.
@@ -107,6 +115,9 @@ Rujukan kode. [Perhitungan DKN](frontend/src/lib/dknScores.js) · [Perhitungan L
 1. Jalankan `go test ./...` dan uji migrasi serta API yang berubah. Untuk perubahan integrasi, uji juga alur browser per peran. Jalankan `pnpm build` hanya jika diminta.
 2. Bandingkan halaman terkait dengan commit acuan dalam kondisi data yang setara. Periksa nama tombol, posisi, pesan, status, hasil perhitungan, dan hasil berkas sesuai alur terkait.
 3. Catat hasil uji, keputusan pemilik, dan bagian yang masih tertunda. Jika ada perubahan tampilan atau perilaku yang belum disetujui, selesaikan prosedur pada bagian 1 sebelum memasukkannya.
+4. Perbarui panduan menu pada perubahan yang sama dengan kode. Catat langkah penggunaan, contoh, letak file, API, cara menguji, dan status yang masih tertunda. [Panduan Menu RADISTES](docs/menu/README.md)
+
+Catatan penutupan harus menyebut scope, commit atau keadaan working tree, lingkungan dan data uji, perintah atau langkah, hasil aktual, serta lokasi bukti. Bedakan pemeriksaan statis, tes terisolasi, integrasi database, dan uji browser. Uji yang dilewati atau belum dijalankan dicatat apa adanya; keberadaan endpoint atau file tes bukan bukti tahap selesai.
 
 ## 7. Pisahkan keputusan produk dari pekerjaan backend
 
@@ -114,7 +125,7 @@ Hal berikut perlu dikonfirmasi sebelum mengubah perilaku yang sudah terlihat ole
 
 | Keputusan | Acuan selama belum ada keputusan baru |
 | --- | --- |
-| Kapan sandi wajib dan bagaimana pesan gagal masuk tampil | Uji autentikasi nyata melalui API. Mintakan persetujuan sebelum mengubah cara atau pesan masuk di frontend demo. |
+| Kapan sandi wajib dan bagaimana pesan gagal masuk tampil | Pemilik menyetujui autentikasi Go dengan username dan sandi. Formulir menampilkan pesan jika kredensial salah atau API gagal dihubungi. |
 | Apakah tenggat harus menolak kiriman | Tenggat tampil sebagai pengingat. |
 | Apakah Leger wajib lengkap sebelum dikunci | Frontend dapat mengunci sebelum lengkap. Gunakan petunjuk verifikasi yang ada. |
 | Siapa yang boleh membuka kunci, dan kapan raport resmi terbit | Pertahankan akses dan alur saat ini. Pratinjau dan cetak tersedia sebelum penguncian. Terbit resmi dan arsip versi ditetapkan terpisah. |

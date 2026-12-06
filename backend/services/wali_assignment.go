@@ -1,0 +1,271 @@
+package services
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"radistes/backend/third_party/mysql"
+)
+
+var waliClassPattern = regexp.MustCompile(`^[789][A-Z]$`)
+var waliYearPattern = regexp.MustCompile(`^[0-9]{4}/[0-9]{4}$`)
+
+// WaliAssignmentInput identifies an existing class in an existing STS period.
+// GuruID resolves an ambiguous name; zero requests exact-name matching.
+type WaliAssignmentInput struct {
+	Rombel  string `json:"rombel"`
+	Nama    string `json:"nama"`
+	Telepon string `json:"telepon"`
+	GuruID  uint64 `json:"guru_id,omitempty"`
+}
+
+type WaliCredential struct {
+	Kode          string    `json:"kode"`
+	Username      string    `json:"username"`
+	Password      string    `json:"password"`
+	BerlakuSampai time.Time `json:"berlaku_sampai"`
+}
+
+type WaliCandidate struct {
+	ID   uint64 `json:"id"`
+	Kode string `json:"kode"`
+	Nama string `json:"nama"`
+}
+
+type WaliInputError struct {
+	Row        int             `json:"row"`
+	Message    string          `json:"error"`
+	Candidates []WaliCandidate `json:"candidates,omitempty"`
+}
+
+func (e *WaliInputError) Error() string { return e.Message }
+
+// SaveWaliAssignments changes the supplied classes atomically. Existing
+// teacher accounts are never reset, and cleartext credentials are returned
+// only after commit for accounts created by this request.
+func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year, semester string, rows []WaliAssignmentInput) ([]WaliCredential, error) {
+	year = strings.TrimSpace(year)
+	semester = strings.ToUpper(strings.TrimSpace(semester))
+	if len(rows) == 0 || len(rows) > 100 {
+		return nil, &WaliInputError{Message: "Kirim 1–100 penugasan."}
+	}
+	if periodID == 0 && (!waliYearPattern.MatchString(year) || (semester != "GANJIL" && semester != "GENAP")) {
+		return nil, &WaliInputError{Message: "Tahun ajaran atau semester STS tidak valid."}
+	}
+	seenClass := map[string]bool{}
+	for i := range rows {
+		rows[i].Rombel = strings.ToUpper(strings.TrimSpace(rows[i].Rombel))
+		rows[i].Nama = strings.TrimSpace(rows[i].Nama)
+		rows[i].Telepon = strings.TrimSpace(rows[i].Telepon)
+		if !waliClassPattern.MatchString(rows[i].Rombel) || utf8.RuneCountInString(rows[i].Nama) > 160 || utf8.RuneCountInString(rows[i].Telepon) > 64 || (rows[i].Nama == "" && rows[i].GuruID != 0) {
+			return nil, &WaliInputError{Row: i + 1, Message: "Rombel, nama wali, atau nomor telepon tidak valid."}
+		}
+		if seenClass[rows[i].Rombel] {
+			return nil, &WaliInputError{Row: i + 1, Message: "Rombel duplikat dalam satu kiriman."}
+		}
+		seenClass[rows[i].Rombel] = true
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if periodID == 0 {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES (?) ON DUPLICATE KEY UPDATE nama=VALUES(nama)", year); err != nil {
+			return nil, err
+		}
+		var yearID uint64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", year).Scan(&yearID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO periode_penilaian (tahun_ajaran_id,semester,jenis) VALUES (?,?,'STS') ON DUPLICATE KEY UPDATE jenis=VALUES(jenis)", yearID, semester); err != nil {
+			return nil, err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM periode_penilaian WHERE tahun_ajaran_id=? AND semester=? AND jenis='STS' FOR UPDATE", yearID, semester).Scan(&periodID); err != nil {
+			return nil, err
+		}
+	}
+	var yearID uint64
+	if err := tx.QueryRowContext(ctx, "SELECT tahun_ajaran_id FROM periode_penilaian WHERE id=? AND jenis='STS' FOR UPDATE", periodID).Scan(&yearID); errors.Is(err, sql.ErrNoRows) {
+		return nil, &WaliInputError{Message: "Periode STS tidak ditemukan."}
+	} else if err != nil {
+		return nil, err
+	}
+
+	type resolved struct {
+		classID, teacherID uint64
+		row                int
+		phone              string
+	}
+	assignments := make([]resolved, 0, len(rows))
+	created := []WaliCredential{}
+	seenTeacher := map[uint64]bool{}
+	for i, input := range rows {
+		var classID uint64
+		err = tx.QueryRowContext(ctx, `SELECT r.id FROM rombel r
+			JOIN periode_penilaian p ON p.tahun_ajaran_id=r.tahun_ajaran_id
+			WHERE p.id=? AND r.kode=? FOR UPDATE`, periodID, input.Rombel).Scan(&classID)
+		if errors.Is(err, sql.ErrNoRows) {
+			if input.Nama == "" {
+				// Moving a newly entered wali from an unsaved source does not
+				// require creating an empty class merely to clear it.
+				continue
+			}
+			createdClass, insertErr := tx.ExecContext(ctx, "INSERT INTO rombel (tahun_ajaran_id,kode) VALUES (?,?)", yearID, input.Rombel)
+			if insertErr != nil {
+				return nil, insertErr
+			}
+			id, insertErr := createdClass.LastInsertId()
+			if insertErr != nil {
+				return nil, insertErr
+			}
+			classID = uint64(id)
+			err = nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if input.Nama == "" {
+			assignments = append(assignments, resolved{classID: classID, row: i + 1})
+			continue
+		}
+		candidates, err := waliCandidates(ctx, tx, input.Nama)
+		if err != nil {
+			return nil, err
+		}
+		var teacherID uint64
+		if input.GuruID != 0 {
+			for _, candidate := range candidates {
+				if candidate.ID == input.GuruID {
+					teacherID = candidate.ID
+					break
+				}
+			}
+			if teacherID == 0 {
+				return nil, &WaliInputError{Row: i + 1, Message: "Guru yang dipilih tidak sesuai nama."}
+			}
+		} else if len(candidates) > 1 {
+			return nil, &WaliInputError{Row: i + 1, Message: "Nama cocok dengan beberapa guru; pilih guru yang benar.", Candidates: candidates}
+		} else if len(candidates) == 1 {
+			teacherID = candidates[0].ID
+		}
+		if teacherID == 0 {
+			var codeBytes [12]byte
+			if _, err := rand.Read(codeBytes[:]); err != nil {
+				return nil, err
+			}
+			code := "wali-" + hex.EncodeToString(codeBytes[:])
+			result, err := tx.ExecContext(ctx, "INSERT INTO guru (kode,nama) VALUES (?,?)", code, input.Nama)
+			if err != nil {
+				return nil, err
+			}
+			id, err := result.LastInsertId()
+			if err != nil {
+				return nil, err
+			}
+			teacherID = uint64(id)
+		}
+		if seenTeacher[teacherID] {
+			return nil, &WaliInputError{Row: i + 1, Message: "Guru yang sama tidak dapat menjadi wali dua rombel pada periode ini."}
+		}
+		seenTeacher[teacherID] = true
+		var code string
+		if err := tx.QueryRowContext(ctx, "SELECT kode FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code); err != nil {
+			return nil, err
+		}
+		var existingID uint64
+		var active bool
+		err = tx.QueryRowContext(ctx, "SELECT id,aktif FROM akun WHERE guru_id=? FOR UPDATE", teacherID).Scan(&existingID, &active)
+		if errors.Is(err, sql.ErrNoRows) {
+			password, err := NewWaliTemporaryPassword()
+			if err != nil {
+				return nil, err
+			}
+			var salt [16]byte
+			if _, err := rand.Read(salt[:]); err != nil {
+				return nil, err
+			}
+			hash, err := PasswordHash(password, salt[:])
+			if err != nil {
+				return nil, err
+			}
+			expires := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second)
+			base := WaliUsernameBase(input.Nama)
+			var username string
+			for suffix := 0; suffix < 1000; suffix++ {
+				username = WaliUsernameCandidate(base, suffix)
+				_, err = tx.ExecContext(ctx, `INSERT INTO akun
+					(guru_id,username,nama,salt,password_hash,password_sementara_sampai)
+					VALUES (?,?,?,?,?,?)`, teacherID, username, input.Nama, salt[:], hash, expires)
+				if err == nil {
+					break
+				}
+				var duplicate *mysql.MySQLError
+				if !errors.As(err, &duplicate) || duplicate.Number != 1062 {
+					return nil, err
+				}
+			}
+			if err != nil {
+				return nil, fmt.Errorf("tidak dapat membuat username wali: %w", err)
+			}
+			created = append(created, WaliCredential{Kode: code, Username: username, Password: password, BerlakuSampai: expires})
+		} else if err != nil {
+			return nil, err
+		} else if !active {
+			return nil, &WaliInputError{Row: i + 1, Message: "Akun guru yang cocok tidak aktif; periksa akun tersebut sebelum melanjutkan."}
+		}
+		assignments = append(assignments, resolved{classID: classID, teacherID: teacherID, row: i + 1, phone: input.Telepon})
+	}
+	// Remove only assignments for the classes explicitly included, permitting swaps.
+	for _, assignment := range assignments {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM penugasan_wali WHERE periode_id=? AND rombel_id=?", periodID, assignment.classID); err != nil {
+			return nil, err
+		}
+	}
+	for _, assignment := range assignments {
+		if assignment.teacherID == 0 {
+			continue
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO penugasan_wali (periode_id,rombel_id,guru_id) VALUES (?,?,?)", periodID, assignment.classID, assignment.teacherID)
+		if err != nil {
+			var duplicate *mysql.MySQLError
+			if errors.As(err, &duplicate) && duplicate.Number == 1062 {
+				return nil, &WaliInputError{Row: assignment.row, Message: "Guru sudah menjadi wali rombel lain pada periode ini."}
+			}
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO kontak_guru (guru_id,telepon) VALUES (?,?)
+			ON DUPLICATE KEY UPDATE telepon=VALUES(telepon)`, assignment.teacherID, assignment.phone); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+func waliCandidates(ctx context.Context, tx *sql.Tx, name string) ([]WaliCandidate, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id,kode,nama FROM guru WHERE nama=? ORDER BY id FOR UPDATE", name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []WaliCandidate
+	for rows.Next() {
+		var item WaliCandidate
+		if err := rows.Scan(&item.ID, &item.Kode, &item.Nama); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}

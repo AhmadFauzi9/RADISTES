@@ -1,12 +1,11 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { 
   SCHOOL_INFO, 
-  MATA_PELAJARAN, 
   DAFTAR_KELAS, 
   DAFTAR_GURU_SEKOLAH,
-  findSubject,
   generateInitialLegerData, 
   hitungRankingLeger,
   hitungStatistikSiswa,
@@ -16,6 +15,22 @@ import { normalizeTeacherAssignments } from '@/lib/teaching';
 import { readStudentBiodata, storeStudentBiodata, studentBiodataKey, STUDENT_BIODATA_KEY } from '@/lib/studentBiodata';
 import { readWaliReportSettings, storeWaliReportSettings, WALI_REPORT_SETTINGS_KEY } from '@/lib/waliReportSettings';
 import { activeLegerSubjects, readSubjectCatalog } from '@/lib/subjectCatalog';
+
+import { readSession, readWaliClasses, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
+
+function portalAccount(profile, teachers) {
+  if (!profile || !['admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
+  const teacherUsername = profile.kode_guru || profile.username_awal || profile.username;
+  const teacher = teachers.find(item => item.username === teacherUsername);
+  const kelasWali = profile.penugasan_wali?.[0]?.kode || null;
+  const badge = {
+    admin: 'Administrator',
+    walikelas: `Wali Kelas ${kelasWali}`,
+    gurumapel: teacher?.mapelNama ? `Guru Mapel (${teacher.mapelNama})` : 'Guru Mapel',
+  }[profile.role];
+  const sessionDeadline = Number.isFinite(profile.sesi_tersisa_ms) ? performance.now() + profile.sesi_tersisa_ms : null;
+  return { ...teacher, ...profile, teacherUsername, kelasWali, badge, sessionDeadline, isAdmin: profile.role === 'admin' };
+}
 
 const AppContext = createContext(null);
 const SCHOOL_SETTINGS_KEY = 'radistes_school_settings';
@@ -27,6 +42,7 @@ function parseSchoolSettings(value) {
 }
 
 export function AppProvider({ children }) {
+  const router = useRouter();
   // Pengaturan Sekolah & Raport
   const [schoolSettings, setSchoolSettings] = useState(SCHOOL_INFO);
   const subjectCatalog = schoolSettings.subjectCatalog;
@@ -37,6 +53,21 @@ export function AppProvider({ children }) {
   // Master Data 49 Kelas & Penugasan Wali Kelas
   const [classesList, setClassesList] = useState(DAFTAR_KELAS);
 
+  async function syncWaliAssignment(user, signal) {
+    const assignment = user?.penugasan_wali?.[0];
+    if (user?.role !== 'walikelas' || !assignment?.periode_id) return;
+    try {
+      const result = await readWaliClasses(assignment.periode_id, signal);
+      if (signal?.aborted) return;
+      setClassesList(previous => previous.map(item => {
+        const saved = result.rombel.find(row => row.kode === item.id);
+        return saved ? { ...item, wali: saved.wali || '', telp: saved.telepon || '', waliKode: saved.kode_guru || '' } : item;
+      }));
+    } catch (error) {
+      if (error.name !== 'AbortError') console.error('Penugasan wali belum dapat dimuat.', error);
+    }
+  }
+
   // Daftar Seluruh Guru di Sekolah (baik wali kelas maupun guru mapel murni)
   const [teachersList, setTeachersList] = useState(DAFTAR_GURU_SEKOLAH);
   const [submissionRecords, setSubmissionRecords] = useState({});
@@ -44,12 +75,12 @@ export function AppProvider({ children }) {
 
   const recordSubmission = (classId, subjectKey, sent = false) => {
     if (!currentUser || currentUser.role === 'admin') return;
-    const key = [currentUser.username, classId, subjectKey].join(':');
+    const key = [currentUser.teacherUsername, classId, subjectKey].join(':');
     const updatedAt = new Date().toISOString();
     setSubmissionRecords(previous => ({
       ...previous,
       [key]: {
-        classId, subjectKey, teacher: currentUser.nama, username: currentUser.username, sent, updatedAt,
+        classId, subjectKey, teacher: currentUser.nama, username: currentUser.teacherUsername, sent, updatedAt,
         sentAt: sent ? updatedAt : previous[key]?.sentAt,
       }
     }));
@@ -57,6 +88,7 @@ export function AppProvider({ children }) {
 
   // User yang sedang Login (Default: null agar wajib login)
   const [currentUser, setCurrentUser] = useState(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
   // Kelas Aktif yang sedang dibuka
@@ -146,32 +178,19 @@ export function AppProvider({ children }) {
       console.error(e);
     }
 
-    // Cek sesi login aktif dari sessionStorage (atau localStorage)
-    try {
-      // Hapus data lama yang tersimpan otomatis sebelumnya agar diarahkan ke login
-      localStorage.removeItem('radistes_current_user');
-
-      const savedUser = sessionStorage.getItem('radistes_session_user');
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        const latestTeacher = loadedTeachers.find(
-          t => t.username === parsed.username || t.id === parsed.id
-        );
-        const mergedUser = normalizeTeacherAssignments(latestTeacher ? { ...parsed, ...latestTeacher } : parsed);
-        const resolved = resolveTeacherRole(mergedUser, DAFTAR_KELAS);
-        setCurrentUser(resolved);
-        if (resolved.role === 'walikelas' && resolved.kelasWali) {
-          setSelectedClassId(resolved.kelasWali);
-        }
-      } else {
-        // Belum login: tetap null agar diarahkan ke halaman login terlebih dahulu
-        setCurrentUser(null);
-      }
-    } catch (e) {
-      console.error(e);
-      setCurrentUser(null);
-    }
-    setIsAuthLoaded(true);
+    const session = new AbortController();
+    readSession(session.signal).then(profile => {
+      if (session.signal.aborted) return;
+      const user = portalAccount(profile, loadedTeachers);
+      setCurrentUser(user);
+      if (user?.kelasWali) setSelectedClassId(user.kelasWali);
+      syncWaliAssignment(user, session.signal);
+    }).catch(error => {
+      if (error.name !== 'AbortError') console.error(error);
+    }).finally(() => {
+      if (!session.signal.aborted) setIsAuthLoaded(true);
+    });
+    return () => session.abort();
   }, []);
 
   // Simpan perubahan penugasan guru ke localStorage & sinkronkan antar tab
@@ -231,6 +250,55 @@ export function AppProvider({ children }) {
     }, 3500);
   };
 
+  const clearLocalSession = useCallback(() => {
+    setCurrentUser(null);
+    setGradeDraftEdits({});
+    setIsPreviewOpen(false);
+  }, []);
+
+  const sessionAccountId = currentUser?.id;
+  const sessionDeadline = currentUser?.sessionDeadline;
+  useEffect(() => {
+    if (!sessionAccountId) return;
+
+    const controller = new AbortController();
+    let checking = false;
+    function expireSession() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      clearLocalSession();
+      setSessionExpired(true);
+      router.replace('/login');
+    }
+    async function checkSession() {
+      if (checking || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const session = await readSession(controller.signal);
+        if (session?.id !== sessionAccountId) expireSession();
+      } catch {
+        // A network error cannot confirm that the session has been revoked.
+      } finally {
+        checking = false;
+      }
+    }
+    function checkWhenVisible() {
+      if (document.visibilityState === 'visible') checkSession();
+    }
+
+    const timer = Number.isFinite(sessionDeadline)
+      ? window.setTimeout(expireSession, Math.max(0, sessionDeadline - performance.now()))
+      : undefined;
+    window.addEventListener(sessionRejectedEvent, checkSession);
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      window.removeEventListener(sessionRejectedEvent, checkSession);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+    };
+  }, [clearLocalSession, router, sessionAccountId, sessionDeadline]);
+
   const saveSchoolSettings = (settings) => {
     if (currentUser?.role !== 'admin') return false;
     try {
@@ -246,8 +314,7 @@ export function AppProvider({ children }) {
 
   const saveWaliReportSettings = (settings) => {
     const classInfo = classesList.find(cls => cls.id === currentUser?.kelasWali);
-    if (currentUser?.role !== 'walikelas' || !classInfo?.wali ||
-      resolveTeacherRole(currentUser)?.kelasWali !== classInfo.id) {
+    if (currentUser?.role !== 'walikelas' || !classInfo?.wali) {
       showToast('Pengaturan tanda tangan hanya tersedia untuk wali kelas yang bertugas.', 'warning');
       return false;
     }
@@ -261,115 +328,33 @@ export function AppProvider({ children }) {
     }
   };
 
-  /**
-   * FUNGSI INTI: DETEKSI ROLE OTOMATIS
-   * Menentukan apakah seorang guru terdaftar sebagai Wali Kelas atau Guru Mapel
-   * berdasarkan daftar penugasan kelas aktif (classesList)
-   */
-  const resolveTeacherRole = (teacherObj, currentClasses = classesList) => {
-    if (!teacherObj) return null;
+  async function loginGuru(username, password) {
+    await signIn(username, password);
+    const user = portalAccount(await readSession(), teachersList);
+    if (!user) throw new Error('Sesi masuk belum tersedia. Coba masuk lagi.');
 
-    // 1. Cek apakah Admin
-    if (teacherObj.isAdmin || teacherObj.username === 'admin') {
-      return {
-        ...teacherObj,
-        role: 'admin',
-        kelasWali: null,
-        badge: 'Administrator Kurikulum'
-      };
-    }
+    if (user.kelasWali) setSelectedClassId(user.kelasWali);
+    setCurrentUser(user);
+    syncWaliAssignment(user);
+    setSessionExpired(false);
+    showToast(`Login berhasil sebagai ${user.badge}.`, 'success');
+    if (user.role === 'walikelas') router.replace('/');
+  }
 
-    // 2. Cek apakah nama guru terdaftar sebagai wali kelas di salah satu dari 49 kelas
-    const assignedClass = currentClasses.find(c => {
-      if (!c.wali) return false;
-      const cleanWali = c.wali.trim().toLowerCase();
-      const cleanTeacher = teacherObj.nama.trim().toLowerCase();
-      return cleanWali === cleanTeacher || cleanWali.includes(cleanTeacher) || cleanTeacher.includes(cleanWali);
-    });
+  function updateCurrentProfile(id, changes) {
+    setCurrentUser(user => user && user.id === id ? { ...user, ...changes } : user);
+  }
 
-    if (assignedClass) {
-      // TERDAFTAR SEBAGAI WALI KELAS!
-      return {
-        ...teacherObj,
-        role: 'walikelas',
-        kelasWali: assignedClass.id, // misal '8A' atau '7K'
-        badge: `Wali Kelas ${assignedClass.id}`
-      };
-    } else {
-      // TIDAK TERDAFTAR SEBAGAI WALI KELAS -> OTOMATIS MASUK ROLE GURU MAPEL!
-      return {
-        ...teacherObj,
-        role: 'gurumapel',
-        kelasWali: null,
-        badge: `Guru Mapel (${findSubject(MATA_PELAJARAN, teacherObj.mapelNama)?.name || teacherObj.mapelNama || 'Pengajar'})`
-      };
-    }
-  };
-
-  // Fungsi Login: Guru memasukkan nama/username atau memilih namanya
-  const loginGuru = (teacherIdentifier) => {
-    // Cari guru berdasarkan username atau nama
-    let found = teachersList.find(t => 
-      t.username.toLowerCase() === teacherIdentifier.toLowerCase() ||
-      t.nama.toLowerCase().includes(teacherIdentifier.toLowerCase()) ||
-      teacherIdentifier.toLowerCase().includes(t.username.toLowerCase()) ||
-      t.id === teacherIdentifier
-    );
-
-    // Fallback cerdas agar pengguna bisa login dengan username apapun
-    if (!found) {
-      const lower = teacherIdentifier.toLowerCase();
-      if (lower.includes('admin')) {
-        found = { id: 'admin', username: 'admin', nama: 'Administrator Kurikulum', isAdmin: true };
-      } else if (lower.includes('wali') || lower.includes('mutmaina') || lower.includes('emil')) {
-        found = lower.includes('emil') 
-          ? { id: 'g_emil', username: 'emil', nama: "Emil Naila Sa'da Dinina, S.Pd" }
-          : { id: 'g_mutmaina', username: 'mutmaina', nama: 'Mutmaina, S.Pd, Gr.' };
-      } else {
-        found = { id: 'g_' + lower, username: lower, nama: teacherIdentifier, mapelNama: 'Mata Pelajaran' };
-      }
-    }
-
-    // Tentukan role otomatis berdasarkan penugasan kelas saat ini!
-    const resolvedUser = resolveTeacherRole(found, classesList);
-    setCurrentUser(resolvedUser);
-
-    if (resolvedUser.role === 'walikelas' && resolvedUser.kelasWali) {
-      setSelectedClassId(resolvedUser.kelasWali);
-      // Inisialisasi data kelas jika belum ada
-      setLegerByClass(prev => {
-        if (!prev[resolvedUser.kelasWali]) {
-          return {
-            ...prev,
-            [resolvedUser.kelasWali]: generateInitialLegerData(resolvedUser.kelasWali)
-          };
-        }
-        return prev;
-      });
-      showToast(`Login berhasil! Anda terdeteksi sebagai Wali Kelas ${resolvedUser.kelasWali}.`, 'success');
-    } else if (resolvedUser.role === 'gurumapel') {
-      showToast(`Login berhasil sebagai Guru Mapel (${resolvedUser.mapelNama}). Menu raport kelas dinonaktifkan.`, 'info');
-    } else {
-      showToast(`Login berhasil sebagai Administrator Kurikulum.`, 'info');
-    }
-
+  async function logout() {
     try {
-      sessionStorage.setItem('radistes_session_user', JSON.stringify(found));
-    } catch (e) {}
-
-    return { success: true, user: resolvedUser };
-  };
-
-  // Fungsi Logout
-  const logout = () => {
-    setCurrentUser(null);
-    setGradeDraftEdits({});
-    try {
-      sessionStorage.removeItem('radistes_session_user');
-      localStorage.removeItem('radistes_current_user');
-    } catch (e) {}
-    showToast('Anda telah logout dari sistem RADISTES.', 'info');
-  };
+      await signOut();
+      clearLocalSession();
+      setSessionExpired(false);
+      showToast('Anda telah logout dari sistem RADISTES.', 'info');
+    } catch {
+      showToast('Logout gagal. Periksa koneksi dan coba lagi.', 'warning');
+    }
+  }
 
   // Mendapatkan Wali Kelas Aktif
   const activeClassInfo = classesList.find(k => k.id === selectedClassId) || classesList[16];
@@ -477,7 +462,7 @@ export function AppProvider({ children }) {
     if (successMessage) recordSubmission(targetClass, targetMapelKey, true);
   };
 
-  // Update Penugasan Wali Kelas (Tunggal) - Otomatis merefleksikan role guru yang bersangkutan!
+  // Ubah penugasan wali kelas pada data lokal portal
   const updateSingleWaliKelas = (classId, waliName, telp, targetClassId = classId) => {
     const sourceClass = classesList.find(c => c.id === classId);
     const targetClass = classesList.find(c => c.id === targetClassId);
@@ -496,12 +481,6 @@ export function AppProvider({ children }) {
       return c;
     });
     setClassesList(updatedClasses);
-
-    // Re-evaluasi role currentUser jika dia guru yang sedang login
-    if (currentUser && !currentUser.isAdmin) {
-      const reEvaluated = resolveTeacherRole(currentUser, updatedClasses);
-      setCurrentUser(reEvaluated);
-    }
 
     showToast(`Penugasan Wali Kelas ${targetClassId} berhasil disimpan.`, 'success');
     return true;
@@ -526,12 +505,6 @@ export function AppProvider({ children }) {
     });
 
     setClassesList(updatedClasses);
-
-    // Re-evaluasi role currentUser
-    if (currentUser && !currentUser.isAdmin) {
-      const reEvaluated = resolveTeacherRole(currentUser, updatedClasses);
-      setCurrentUser(reEvaluated);
-    }
 
     showToast(`Berhasil mengimpor dan memperbarui penugasan 49 Wali Kelas!`, 'success');
   };
@@ -567,8 +540,7 @@ export function AppProvider({ children }) {
     classesList.some(cls => cls.id === classId) && legerByClass[classId]?.find(student => String(student.nis) === String(nis));
 
   const saveStudentBiodata = (classId, nis, details) => {
-    const canEdit = isSuperAdmin || (isWaliKelas && currentUser.kelasWali === classId &&
-      resolveTeacherRole(currentUser)?.kelasWali === classId);
+    const canEdit = isSuperAdmin || (isWaliKelas && currentUser.kelasWali === classId);
     const student = canEdit && findStudent(classId, nis);
     if (!student) {
       showToast('Biodata hanya dapat diubah oleh admin atau wali kelas yang bertugas.', 'warning');
@@ -617,6 +589,8 @@ export function AppProvider({ children }) {
         waliReportSettings,
         saveWaliReportSettings,
         currentUser,
+        sessionExpired,
+        updateCurrentProfile,
         isAuthLoaded,
         teachersList,
         setTeachersList,

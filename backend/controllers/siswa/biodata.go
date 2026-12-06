@@ -1,0 +1,81 @@
+package siswa
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"radistes/backend/helper"
+	"radistes/backend/models"
+	"radistes/backend/services"
+)
+
+func (c Controller) UpdateBiodata(w http.ResponseWriter, r *http.Request, a models.Account) {
+	studentID, studentErr := strconv.ParseUint(r.PathValue("id"), 10, 63)
+	rombelID, rombelErr := strconv.ParseUint(r.URL.Query().Get("rombel_id"), 10, 63)
+	periodeID, periodErr := strconv.ParseUint(r.URL.Query().Get("periode_id"), 10, 63)
+	if studentErr != nil || rombelErr != nil || periodErr != nil || studentID == 0 || rombelID == 0 || periodeID == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID siswa, rombel, dan periode harus berupa bilangan positif.")
+		return
+	}
+
+	var input models.Biodata
+	if !helper.ReadJSON(w, r, 8<<10, &input) {
+		return
+	}
+	fields, err := services.NormalizeBiodata(input, false)
+	if err != nil {
+		helper.Problem(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if fields.Empty() {
+		helper.Problem(w, http.StatusBadRequest, "Pilih biodata yang akan diperbarui.")
+		return
+	}
+
+	err = services.SaveBiodata(r.Context(), c.DB, a, studentID, rombelID, periodeID, fields)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && !a.Admin:
+		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses untuk mengubah biodata siswa ini.")
+	case errors.Is(err, sql.ErrNoRows):
+		helper.Problem(w, http.StatusNotFound, "Siswa tidak ditemukan pada rombel dan periode tersebut.")
+	case err != nil:
+		helper.InternalError(w, "simpan biodata", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (c Controller) ImportBiodata(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !a.Admin {
+		helper.Problem(w, http.StatusForbidden, "Impor biodata hanya tersedia untuk Admin.")
+		return
+	}
+	periodeID, err := strconv.ParseUint(r.URL.Query().Get("periode_id"), 10, 63)
+	if err != nil || periodeID == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID periode harus berupa bilangan positif.")
+		return
+	}
+
+	var input struct {
+		Rows []services.BiodataRow `json:"rows"`
+	}
+	if !helper.ReadJSON(w, r, 4<<20, &input) {
+		return
+	}
+	if len(input.Rows) == 0 {
+		helper.Problem(w, http.StatusBadRequest, "Isi baris biodata sebelum mengimpor.")
+		return
+	}
+	count, err := services.ImportBiodata(r.Context(), c.DB, a, periodeID, input.Rows)
+	var rowError *services.BiodataRowError
+	switch {
+	case errors.As(err, &rowError):
+		helper.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": rowError.Error(), "row_number": rowError.Row})
+	case err != nil:
+		helper.InternalError(w, "impor biodata", err)
+	default:
+		helper.JSON(w, http.StatusOK, map[string]int{"updated": count})
+	}
+}

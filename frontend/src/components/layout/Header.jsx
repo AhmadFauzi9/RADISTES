@@ -2,11 +2,25 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 
 const dropdownPanel = 'absolute right-0 z-50 mt-2 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-xl';
 
+function AccountAvatar({ photoUrl, initials, className }) {
+  const [failedUrl, setFailedUrl] = useState(null);
+
+  return (
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-bold ${className}`}>
+      {photoUrl && photoUrl !== failedUrl ? (
+        <img src={photoUrl} alt="" onError={() => setFailedUrl(photoUrl)} className="h-full w-full object-cover" />
+      ) : initials}
+    </span>
+  );
+}
+
 export default function Header() {
+  const pathname = usePathname();
   const { 
     schoolSettings, 
     currentUser,
@@ -144,9 +158,7 @@ export default function Header() {
                 aria-controls={openDropdown === 'account' ? 'navbar-account-details' : undefined}
                 className="flex cursor-pointer items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-2.5 text-xs font-semibold text-white transition hover:text-brand-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
-                <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border font-bold ${avatarTone}`}>
-                  {accountInitials}
-                </span>
+                <AccountAvatar photoUrl={currentUser.foto_url} initials={accountInitials} className={`h-7 w-7 border border-[2px] border-slate-300 ${avatarTone}`} />
                 <span className="max-w-20 truncate sm:max-w-36">{currentUser.username || accountName}</span>
                 <i aria-hidden="true" className={`fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform ${openDropdown === 'account' ? 'rotate-180' : ''}`} />
               </button>
@@ -154,14 +166,33 @@ export default function Header() {
               {openDropdown === 'account' && (
                 <div id="navbar-account-details" className={`${dropdownPanel} w-56 p-2`}>
                   <div className="flex items-center gap-2.5 border-b border-slate-100 px-2 pb-3 pt-2">
-                    <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
-                      {accountInitials}
-                    </span>
+                    <AccountAvatar photoUrl={currentUser.foto_url} initials={accountInitials} className="h-9 w-9 bg-brand-100 text-sm text-brand-700" />
                     <div className="min-w-0 break-words leading-tight">
                       <p className="text-xs font-bold text-slate-900">{accountName}</p>
                       <p className="mt-0.5 text-[11px] text-slate-600">{isSuperAdmin ? 'Admin' : currentUser.badge}</p>
                     </div>
                   </div>
+                  <Link href="/profil" onClick={() => setOpenDropdown(null)}
+                    className="mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+                    <i aria-hidden="true" className="fa-solid fa-user" />
+                    Profil
+                  </Link>
+                  {isSuperAdmin && (
+                    <>
+                      <Link href="/keamanan-akun" onClick={() => setOpenDropdown(null)}
+                        aria-current={pathname === '/keamanan-akun' ? 'page' : undefined}
+                        className="mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700">
+                        <i aria-hidden="true" className="fa-solid fa-shield-halved" />
+                        Keamanan Akun
+                      </Link>
+                      <Link href="/riwayat-aktivitas" onClick={() => setOpenDropdown(null)}
+                        aria-current={pathname === '/riwayat-aktivitas' ? 'page' : undefined}
+                        className="mt-1 flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-700">
+                        <i aria-hidden="true" className="fa-solid fa-clock-rotate-left" />
+                        Aktivitas Akun
+                      </Link>
+                    </>
+                  )}
                   <button type="button" onClick={logout} aria-label="Keluar dari akun (Logout)"
                     className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50 hover:text-rose-800 focus-visible:outline-2 focus-visible:outline-rose-500">
                     <i aria-hidden="true" className="fa-solid fa-right-from-bracket" />

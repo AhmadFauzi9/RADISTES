@@ -1,6 +1,17 @@
 # Cara Kerja Frontend RADISTES dan Panduan Uji
 
-Gunakan dokumen ini saat membuat dan menguji backend Go. Acuan yang diperiksa adalah frontend pada commit `5ba399b`. Ikuti langkah di setiap bagian untuk melihat tindakan pengguna dan hasil yang diharapkan. Untuk panduan penggunaan sehari-hari atau rancangan database, buka dokumen terkait. [Alur Penggunaan RADISTES](workflow-radistes.md) · [Master Plan RADISTES](../master%20plan.md)
+**Cakupan:** acuan perilaku dan skenario pemeriksaan frontend. Langkah uji adalah prosedur, bukan hasil pengujian. Catat lingkungan, hasil aktual, dan perbedaan terhadap commit acuan sebelum menyimpulkan kesesuaian.
+
+Gunakan dokumen ini saat membuat dan menguji backend Go. Acuan yang diperiksa adalah frontend pada commit `5ba399b` dengan perubahan setup Admin dan login Go yang disetujui. Ikuti langkah di setiap bagian untuk melihat tindakan pengguna dan hasil yang diharapkan. [Alur Penggunaan RADISTES](workflow-radistes.md) · [Master Plan RADISTES](../master%20plan.md)
+
+Untuk melihat langkah penggunaan, contoh data, letak kode, dan status Go per menu, buka [Panduan Menu RADISTES](menu/README.md).
+
+## Cara memakai dokumen ini sebagai bukti
+
+- Bagian kontrol memuat perilaku acuan dan catatan kondisi frontend; langkah bernomor pada bagian pengujian adalah skenario yang perlu dijalankan.
+- Saat menguji, catat commit atau kondisi working tree, peran, browser, sumber dan keadaan data, langkah, hasil aktual, dan perbedaan dari hasil yang diharapkan. Simpan bukti yang tidak memuat kredensial atau data siswa nyata.
+- Pisahkan hasil pemeriksaan kode, tes terisolasi, uji API dengan database, dan uji browser. Keberadaan fungsi atau file tes tidak berarti alur pengguna telah lulus pada lingkungan yang digunakan.
+- Jika perilaku aktual berbeda dari acuan, catat temuan dan ikuti prosedur persetujuan di Master Plan sebelum mengubah tampilan atau perilaku. Penyelesaian teknis yang tidak bergantung pada perubahan itu dapat dilanjutkan.
 
 ## Daftar Isi Kontrol Frontend
 
@@ -23,9 +34,17 @@ Pilih menu yang ingin diuji. Nama bercetak tebal adalah label tombol, kolom, ata
 
 | Kontrol | Langkah dan hasil |
 | --- | --- |
-| **Username**, **Password**, **Masuk ke Dashboard** | Isi username dan klik tombol atau tekan Enter. Username dipangkas spasinya, dan isian kosong tidak diproses. Kolom password menyembunyikan teks. Pada acuan demo, tombol hanya meneruskan username ke fungsi masuk. Peran mengikuti akun Admin atau kecocokan penugasan wali. Sesi memakai satu tab browser dan bertahan saat halaman dimuat ulang. Akses langsung ke `/login` mengarah ke Dashboard setelah masuk. |
-| **RADISTES** dan menu samping | Klik logo untuk menuju Dashboard. Klik menu untuk membuka halamannya dan menandai menu tersebut sebagai aktif. Menu **Data Master** menampilkan tiga tautan Admin. Menu Leger dan Raport menampilkan kode rombel bagi Wali Kelas. Di layar sempit, menu dapat digulir mendatar. |
-| **Informasi akun** dan **Logout** | Klik inisial dan username untuk membuka nama lengkap, peran serta tombol Logout. Klik lagi, klik di luar, atau tekan Escape untuk menutupnya. Escape mengembalikan fokus ke tombol. Logout juga tersedia di sidebar desktop dengan keterangan **Keluar dari Akun**. Keluar menghapus sesi dan perubahan draft yang belum disimpan, lalu kembali ke layar masuk. |
+| **Setup Admin pertama** | Tautan membuka `/setup` jika database belum memiliki Admin dan token setup tersedia. Isi nama, username, password, konfirmasi, dan token. Setelah akun berhasil dibuat, pilih **Kembali ke Login**. Jika Admin sudah ada, halaman menampilkan petunjuk untuk login. |
+| **Username**, **Password**, **Masuk ke Dashboard** | Isi kredensial akun database, lalu klik tombol atau tekan Enter. Server memeriksa username dan password. Form menampilkan pesan ketika login gagal. Setelah lima percobaan salah dalam 15 menit untuk username yang sama, form menampilkan waktu tunggu sebelum mencoba lagi. Peran dan rombel wali mengikuti profil dari Go. Akses langsung ke `/login` mengarah ke Dashboard setelah masuk. Saat sesi habis atau server mengonfirmasi sesi dicabut, portal kembali ke `/login` dan menampilkan pemberitahuan. |
+| **RADISTES** dan menu samping | Klik logo untuk menuju Dashboard. Klik menu untuk membuka halamannya dan menandai menu tersebut sebagai aktif. Navbar dan menu samping tetap terlihat saat halaman digulir. Pada layar pendek, daftar menu desktop dapat digulir di dalam sidebar. Di layar sempit, menu tetap dapat digulir mendatar. Menu **Data Master** menampilkan tiga tautan Admin. Menu Leger dan Raport menampilkan kode rombel bagi Wali Kelas. |
+| **Informasi akun**, **Profil**, dan **Logout** | Klik inisial dan username untuk membuka nama lengkap, peran, serta tautan **Profil** dan tombol **Logout**. Pilih **Profil** untuk membuka `/profil` dan menutup dropdown. Halaman menampilkan nama, username, peran, dan penugasan yang tersedia untuk akun yang sedang login. Klik lagi, klik di luar, atau tekan Escape untuk menutup dropdown. Escape mengembalikan fokus ke tombol. Logout juga tersedia di sidebar desktop dengan keterangan **Keluar dari Akun**. Keluar menghapus sesi dan perubahan draft yang belum disimpan, lalu kembali ke layar masuk. |
+| **Simpan**, **Batalkan perubahan**, dan ikon mata di **Edit Profil** | Edit nama lengkap, username, foto, atau password dalam satu kartu, lalu pilih **Simpan**. Kosongkan ketiga kolom password jika hanya mengedit informasi akun. Untuk mengganti password, isi password saat ini, password baru minimal 8 karakter, dan konfirmasinya. Ikon mata menampilkan atau menyembunyikan isi kolom yang dipilih. **Batalkan perubahan** membuang draf. Jika username dipakai akun lain, form menampilkan **Username sudah tersedia.** Gunakan username baru saat login setelah perubahan berhasil. Foto baru langsung tampil di navbar dan dropdown akun. Setelah password berhasil diganti, sesi ini tetap aktif dan sesi di perangkat lain dicabut. |
+| **Hapus Foto** | Di Profil, pilih **Hapus Foto** lalu **Simpan**. Foto diganti inisial di Profil, navbar, dan dropdown akun. **Batalkan perubahan** sebelum menyimpan untuk mempertahankan foto. |
+| **Keamanan Akun** | Pilih **Keamanan Akun** di bawah **Profil** pada dropdown akun Admin. Tautan membuka `/keamanan-akun` dan menutup dropdown. Wali Kelas dan Guru Mapel tidak mendapat tautan. Jika membuka alamatnya langsung, mereka melihat pesan pembatasan akses. |
+| **Ganti HP Authenticator** | Tombol muncul di kartu Google Authenticator setelah Authenticator aktif. Masukkan password RADISTES dan kode dari HP lama, lalu pilih **Verifikasi HP Lama**. Pindai QR yang berlaku 10 menit dan masukkan kode dari HP baru. **Konfirmasi HP Baru** mengaktifkan HP baru dan menampilkan kode cadangan pengganti. **Kembali** mengulang verifikasi dan **Batal** menutup formulir. HP lama tetap aktif sampai konfirmasi berhasil. |
+| **Aktivitas Akun** | Khusus Admin. Pilih menu ini di dropdown akun untuk membuka tabel dengan kolom **Waktu**, **Aktivitas**, dan **Hasil**. Tabel menampilkan status kosong sampai pencatatan server tersedia. |
+| **Pengaturan Pemulihan Akun Admin** | Di halaman **Keamanan Akun**, pilih **Siapkan Google Authenticator**, masukkan password saat ini, pindai QR, dan masukkan kode enam digit. Simpan kode cadangan yang muncul sekali. Jika SMTP tersedia, **Verifikasi Email Pemulihan** meminta password RADISTES dan kode Authenticator untuk mendaftarkan alamat email penerima kode. |
+| **Lupa Password Admin** | Di layar login, buka halaman reset. Masukkan username, kode Authenticator, kode cadangan atau kode email terverifikasi, dan password baru. Setelah berhasil, semua sesi lama dicabut dan Admin masuk kembali dengan password baru. |
 | Lonceng **Notifikasi Setoran Nilai Masuk** | Membuka daftar pemberitahuan berisi mapel, guru, waktu, rombel, dan jumlah siswa. **Buka Portal Setor Nilai** membuka Setor Nilai dan menutup daftar. Membuka menu akun menutup daftar notifikasi, dan sebaliknya. Angka di lonceng serta menu samping berasal dari daftar notifikasi demo, sedangkan tabel pemantauan Admin memakai status setoran aktual dalam aplikasi. |
 | Tooltip melayang | Arahkan kursor atau fokuskan kontrol berlabel dengan keyboard. Setelah sekitar seperempat detik, keterangan muncul di dekat kontrol, dengan posisi yang menyesuaikan tepi layar. Geser kursor, pindahkan fokus, gulir, klik, atau tekan Escape untuk menyembunyikannya. |
 | **Jumlah baris per halaman**, nomor halaman, **Halaman Sebelumnya**, **Halaman Berikutnya** | Pilih 10, 20, 50, atau 100 baris. Ukuran baru membuka halaman pertama. Nomor halaman dan panah mengganti halaman dengan filter yang sama. Panah dinonaktifkan di ujung daftar. Jika hasil menyusut, halaman yang ditampilkan dibatasi ke halaman terakhir yang masih tersedia. Pilihan ukuran pada toolbar dan footer memakai nilai yang sama. |
@@ -38,7 +57,7 @@ Pilih menu yang ingin diuji. Nama bercetak tebal adalah label tombol, kolom, ata
 | Raport | 20 | Toolbar dan footer. |
 | Mata Pelajaran, Leger, Peringkat 10 Besar, dan tabel tinjauan modal | — | Daftar memakai area gulir bila diperlukan. |
 
-Rujukan kode. [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Navbar](../frontend/src/components/layout/Header.jsx) · [Sidebar](../frontend/src/components/layout/Sidebar.jsx) · [Pagination](../frontend/src/components/common/ModulePagination.jsx) · [Tooltip](../frontend/src/components/common/FloatingTooltip.jsx)
+Rujukan. [Panduan kedua metode OTP](workflow-radistes.md#pemulihan-password-admin) · [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Navbar](../frontend/src/components/layout/Header.jsx) · [Sidebar](../frontend/src/components/layout/Sidebar.jsx) · [Pagination](../frontend/src/components/common/ModulePagination.jsx) · [Tooltip](../frontend/src/components/common/FloatingTooltip.jsx)
 
 ## Dashboard dan Nilai Terbaik
 
@@ -75,7 +94,9 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Modal bi
 
 | Kontrol | Langkah dan hasil |
 | --- | --- |
-| **Kelas**, **Bagian**, **Cari wali kelas** | Filter berdasarkan tingkat dan bagian, lalu ketik nama atau kode rombel, nama wali, atau nomor telepon. Mengganti tingkat mengosongkan bagian. Perubahan filter atau pencarian kembali ke halaman pertama. |
+| **Kelas**, **Bagian**, **Cari wali kelas** | Filter berdasarkan tingkat dan bagian, lalu ketik nama atau kode rombel, nama wali, atau nomor telepon. Mengganti tingkat mengosongkan bagian. Perubahan filter atau pencarian kembali ke halaman pertama. Nama dan telepon rombel tanpa penugasan di server tampil kosong. |
+| **Username** | Untuk penugasan yang terbaca dari Go, gunakan kode guru untuk menampilkan akun yang sesuai. Tanda **—** berarti akun belum bisa dicocokkan. |
+| **Password**, **Reset Sandi**, dan ikon mata | Simpan atau impor penugasan membuat akun wali yang belum ada dengan sandi awal enam karakter. Sandi awal tampil tersembunyi dan berlaku 24 jam. Ikon mata menampilkan atau menyembunyikannya di tab Admin yang menerimanya. **Reset Sandi** meminta konfirmasi, menerbitkan sandi sementara delapan karakter, dan mencabut sesi aktif. |
 | Centang baris dan **Pilih semua wali kelas di halaman ini** | Centang baris untuk memilih satu rombel. Kotak di header memilih atau melepas rombel yang tampil di halaman aktif. Pilihan dari halaman atau filter lain dapat tetap tersimpan. |
 | **Ubah Penugasan Guru** | Modal berisi **Kelas**, **Bagian**, nama wali, dan telepon. Ganti kelas untuk memuat daftar bagian baru. Pilih bagian tujuan sebelum menyimpan. Jika pindah ke rombel yang sudah punya wali, modal menunjukkan pertukaran wali. **Simpan** menerapkan perubahan. Nama wajib diisi. Telepon kosong menggunakan nomor sebelumnya jika tersedia. **Batal/Tutup Form** meninggalkan data lama. |
 | **Hapus Penugasan** dan **Hapus Terpilih** | Hapus satu baris melalui **Konfirmasi Hapus** di baris atau beberapa pilihan melalui **Konfirmasi Hapus Terpilih** di toolbar. Tombol hapus terpilih nonaktif jika jumlah pilihan nol. **Batal** menutup konfirmasi. Pada acuan, konfirmasi mengeluarkan rombel dari daftar yang sedang digunakan aplikasi. |
@@ -84,10 +105,10 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Modal bi
 
 ### Modal impor Wali Kelas
 
-1. Klik **Unduh Template 49 Kelas** untuk memperoleh template dengan daftar rombel dan data wali saat ini.
+1. Klik **Unduh Template 49 Kelas** untuk memperoleh daftar rombel dan data wali yang tersimpan di server. Nama dan nomor telepon rombel yang belum memiliki penugasan akan kosong.
 2. Klik kotak unggah, lalu pilih `.xlsx`, `.xls`, atau `.csv`. File dibaca dari lembar pertama. Modal menampilkan nama file, jumlah penugasan yang terbaca, dan tabel tinjauan. Baris yang kosong atau tanpa nama wali dilewati.
-3. Klik **Terapkan Penugasan Wali Kelas** untuk memperbarui rombel yang cocok. Baris dengan rombel yang tidak dikenal tidak mengubah daftar. **Batal** dan **Tutup Modal** menutup dialog tanpa menerapkan file.
-4. Saat menguji template, periksa pembacaan kolom **KELAS** dan **WALI KELAS** secara khusus. Parser prototipe memakai pencarian kata pada judul kolom, sehingga kedua judul ini dapat terbaca sebagai kolom kelas. Catat hasil aktual sebagai temuan sebelum mengubah aturan impor.
+3. Klik **Terapkan Penugasan Wali Kelas** untuk menyimpan baris rombel yang cocok. Go menerapkan batch dalam satu transaksi. Baris dengan rombel yang tidak dikenal frontend tidak dikirim. **Batal** dan **Tutup Modal** menutup dialog tanpa menerapkan file.
+4. Jika nama cocok dengan beberapa guru di database, pilih nomor guru yang tepat atau batalkan. Akun guru yang sudah ada dipertahankan; username dan sandi awal hanya dibuat untuk akun baru.
 
 Rujukan kode. [Wali Kelas](../frontend/src/app/wali-kelas/page.jsx) · [Modal impor Wali Kelas](../frontend/src/components/wali/ImportWaliKelasModal.jsx)
 
@@ -96,6 +117,8 @@ Rujukan kode. [Wali Kelas](../frontend/src/app/wali-kelas/page.jsx) · [Modal im
 | Kontrol | Langkah dan hasil |
 | --- | --- |
 | **Kelas**, **Bagian**, **Semua Mapel**, **Cari guru** | Gabungkan filter tingkat, bagian, dan mapel. Daftar filter memuat mapel aktif dan nonaktif dari katalog. Cari dengan nama atau kode guru, tanpa membedakan huruf besar dan kecil. Mengubah filter atau pencarian kembali ke halaman pertama. Tanpa filter rombel/mapel, guru tanpa penugasan dapat ikut tampil. |
+| **Username** | Menampilkan username login dari database berdasarkan kode guru. Jika guru juga wali kelas, kedua menu membaca akun yang sama. Tanda **—** berarti kode guru belum terhubung ke akun aktif. |
+| **Password**, **Reset Sandi**, dan ikon mata | Cara kerja sama dengan tabel Wali Kelas. Semua baris penugasan dengan kode guru yang sama memakai satu akun dan satu sandi sementara. |
 | **Tambah Penugasan Guru** | Isi kode guru, nama guru, pilih mapel aktif, lalu centang satu atau beberapa rombel yang dikelompokkan menurut tingkat. Jumlah rombel terpilih berubah saat kotak dicentang atau dilepas. **Simpan Penugasan** membuat atau memperbarui penugasan. Kode guru yang sama merujuk pada guru yang sama. Kombinasi rombel dan mapel yang sama tidak digandakan. |
 | **Edit Penugasan** | Kode guru tetap. Ubah nama, mapel, dan daftar rombel yang dicentang. **Simpan Perubahan** mengganti penugasan untuk mapel asal dengan mapel dan rombel yang dipilih, sementara penugasan mapel lain tetap ada. Jika mapel lama nonaktif, pilih mapel aktif untuk menyimpan. |
 | **Hapus Penugasan**, **Konfirmasi Hapus**, **Batal** | Konfirmasi pada baris penugasan menghapus kombinasi guru, rombel, dan mapel tersebut. Pada baris guru tanpa penugasan, konfirmasi mengeluarkan guru dari daftar. Batal menutup konfirmasi. |
@@ -208,7 +231,7 @@ Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Input ga
 1. Masuk sebagai **Admin**. Buka **Data Siswa**, **Data Master**, **Setor Nilai**, **Leger**, dan **Raport**. Admin mengelola data lintas rombel. Pilihan rombel di Leger berlaku di halaman itu. Data Siswa dan Raport memiliki filter sendiri.
 2. Masuk sebagai **Wali Kelas**. Pada **Data Siswa**, **Leger**, dan **Raport**, periksa bahwa yang tampil adalah rombel asuhnya. Pada **Setor Nilai** dan **Nilai Terbaik**, pilihan mengikuti penugasan mengajarnya.
 3. Masuk sebagai **Guru Mapel**. Periksa bahwa pilihan rombel dan mata pelajaran sesuai penugasannya.
-4. Saat membuat backend Go, ambil peran dan izin dari ID akun, ID guru, penugasan, serta periode. Cek izin setiap kali pengguna membaca, mengubah, mengimpor, mengunci, atau mengunduh data. Login demo saat ini memakai nama pengguna dan mencocokkan nama guru dengan penugasan wali. Kolom sandi sudah tampil, tetapi sandi belum diperiksa.
+4. Coba password salah dan pastikan portal tetap terkunci. Masuk dengan akun valid, muat ulang, lalu klik Logout. Pastikan sesi berakhir. Untuk fitur backend berikutnya, pakai ID akun, ID guru, penugasan, dan periode dalam setiap operasi yang memerlukan izin.
 
 Rujukan kode. [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Peran dan data aplikasi](../frontend/src/context/AppContext.jsx) · [Menu per peran](../frontend/src/components/layout/Sidebar.jsx)
 
@@ -279,8 +302,8 @@ Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Unggah g
 
 ## 5. Siapkan perubahan saat pindah ke backend Go
 
-1. **Hubungkan akun dan penugasan resmi.** Ganti login demo dengan verifikasi akun di server. Sebagian data, seperti pengaturan, katalog, tanda tangan, biodata, penugasan Guru Mapel, dan draft, saat ini tersimpan di browser.
-2. **Simpan data operasional di server.** Daftar siswa dan nilai awal berasal dari data contoh. Koreksi nilai, perubahan rombel atau wali, status setoran, serta kunci Leger saat ini ada di memori frontend dan dapat hilang setelah muat ulang. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.
+1. **Hubungkan penugasan resmi.** Login dan sesi sudah menggunakan akun server. Pengaturan, katalog, tanda tangan, biodata, penugasan Guru Mapel, dan draft di portal masih tersimpan di browser sampai disambungkan pada tahap terkait. Perubahan penugasan lokal tidak mengubah peran login yang ditetapkan server.
+2. **Simpan data operasional di server.** Daftar siswa dan nilai awal berasal dari data contoh. Simpan dan impor penugasan wali memakai Go; penghapusan wali melalui tabel masih lokal. Koreksi nilai, status setoran, serta kunci Leger ada di memori frontend dan dapat hilang setelah muat ulang. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.
 3. **Hubungkan tombol dengan hasil yang nyata.** Tombol **Simpan Leger** saat ini menampilkan pesan sukses. Hubungkan ke penyimpanan server. Sinkronkan notifikasi dengan setoran aktual.
 4. **Lengkapi tambah dan hapus.** Tombol **Tambah Siswa** masih berupa contoh. Saat ini menghapus penugasan wali juga mengeluarkan rombel dari daftar frontend, dan menghapus siswa di **Raport** menghilangkan baris dari Leger aktif. Di backend, tentukan cara membatalkan penugasan atau menonaktifkan keanggotaan sambil menjaga riwayat nilai.
 5. **Putuskan aturan penguncian dan penerbitan.** Saat ini tenggat ditampilkan sebagai pengingat, Leger dapat dikunci sebelum nilainya lengkap, dan pengguna dapat membuka pratinjau atau mencetak sebelum Leger dikunci. Sebelum menerapkan aturan di Go, tentukan batas pengiriman, hak buka kunci, syarat nilai lengkap, dan kapan raport dianggap resmi terbit.

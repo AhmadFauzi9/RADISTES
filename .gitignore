@@ -7,6 +7,7 @@ frontend/node_modules/
 # Next.js build output
 .next/
 frontend/.next/
+.next-dev-*/
 out/
 frontend/out/
 

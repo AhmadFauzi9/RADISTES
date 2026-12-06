@@ -9,11 +9,14 @@ import * as XLSX from 'xlsx';
 import { downloadTeacherAssignmentTemplate, findAssignmentSubject, readTeacherAssignmentRows } from '@/lib/teacherAssignmentWorkbook';
 import { readSubjectCatalog } from '@/lib/subjectCatalog';
 import { useApp } from '@/context/AppContext';
+import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 
 const empty = { kode: '', nama: '', mapel: '', classIds: [] };
 
 export default function GuruMapelPage() {
   const { isSuperAdmin, teachersList, setTeachersList, allClasses, allMapel, schoolSettings, showToast } = useApp();
+  const { accounts, status: accountStatus } = useTeacherAccounts(isSuperAdmin);
+  const accountsByCode = new Map(accounts.map(account => [account.kode, account]));
   const [form, setForm] = useState(empty);
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
@@ -38,7 +41,7 @@ export default function GuruMapelPage() {
         <div>
           <h2 className="text-lg font-black text-slate-800">Akses Khusus Administrator</h2>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-            Halaman penugasan Guru Mapel hanya tersedia untuk Administrator Kurikulum.
+            Halaman penugasan Guru Mapel hanya tersedia untuk Administrator.
           </p>
         </div>
       </div>
@@ -314,6 +317,8 @@ export default function GuruMapelPage() {
                 <th className="text-center w-10">No</th>
                 <th className="w-24">KODE</th>
                 <th>NAMA GURU</th>
+                <th>Username</th>
+                <th>Password</th>
                 <th className="text-center w-20 bg-brand-50 text-brand-900">KELAS</th>
                 <th>MATA PELAJARAN</th>
                 <th className="text-center w-28">AKSI</th>
@@ -322,7 +327,7 @@ export default function GuruMapelPage() {
             <tbody className="divide-y divide-slate-200">
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-8 text-center text-slate-400">
+                  <td colSpan="8" className="py-8 text-center text-slate-400">
                     <i className="fa-solid fa-inbox text-2xl mb-1 block"></i>
                     Tidak ada guru yang sesuai dengan filter.
                   </td>
@@ -343,6 +348,7 @@ export default function GuruMapelPage() {
                         <span>{teacher.nama}</span>
                       </div>
                     </td>
+                    <TeacherAccountCells account={accountsByCode.get(teacher.username)} status={accountStatus} />
                     <td className="text-center font-black text-brand-700 bg-brand-50/50">
                       {classId || <span className="text-slate-400 font-normal">–</span>}
                     </td>

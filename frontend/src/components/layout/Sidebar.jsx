@@ -120,7 +120,7 @@ export default function Sidebar() {
 
   return (
     <aside className="sticky top-16 z-20 w-full md:w-[230px] shrink-0">
-      <nav className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex flex-row md:flex-col gap-1 w-full overflow-x-auto md:overflow-visible custom-scrollbar">
+      <nav className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex flex-row md:flex-col gap-1 w-full overflow-x-auto custom-scrollbar md:max-h-[calc(100dvh-5.25rem)] md:overflow-x-hidden md:overflow-y-auto md:[&>*]:shrink-0">
         
         {/* Info Pengguna Aktif */}
         <div className="hidden md:block p-2.5 mb-1 rounded-xl bg-slate-50 border border-slate-200/80">

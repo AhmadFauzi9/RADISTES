@@ -1,0 +1,32 @@
+.cover {
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  background:
+    radial-gradient(ellipse at 77% 106%, #f8f8ff 0%, transparent 63%),
+    radial-gradient(ellipse at 12% -24%, #a9b9ec 0%, transparent 67%),
+    linear-gradient(118deg, #d9e6fb 12%, #e1dcfc 85%);
+}
+
+.cover::before,
+.cover::after {
+  content: '';
+  position: absolute;
+  width: 24rem;
+  height: 10rem;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 50%;
+  transform: rotate(-24deg);
+}
+
+.cover::before {
+  top: -2rem;
+  right: -6rem;
+  box-shadow: 0 0 0 10px rgb(255 255 255 / 14%), 0 0 0 24px rgb(255 255 255 / 12%);
+}
+
+.cover::after {
+  bottom: -7rem;
+  left: -7rem;
+  box-shadow: 0 0 0 12px rgb(255 255 255 / 14%);
+}

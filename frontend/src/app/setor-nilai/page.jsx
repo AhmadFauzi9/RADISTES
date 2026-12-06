@@ -32,7 +32,8 @@ export default function SetorNilaiPage() {
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const tableViewportRef = useRef(null);
-  const latestTeacher = teachersList.find(t => t.username === currentUser?.username || t.id === currentUser?.id);
+  const teacherUsername = currentUser?.teacherUsername;
+  const latestTeacher = teachersList.find(t => t.username === teacherUsername || t.id === currentUser?.id);
   const activeTeacher = { ...currentUser, ...latestTeacher, kelasWali: currentUser?.kelasWali };
   const assignments = teachingAssignments(activeTeacher, allMapel);
   const eligibleClasses = isSuperAdmin ? allClasses : allClasses.filter(item => assignments.some(assignment => assignment.classId === item.id));
@@ -41,14 +42,14 @@ export default function SetorNilaiPage() {
   const eligibleSubjects = isSuperAdmin ? allMapel : allMapel.filter(item => assignments.some(assignment => assignment.classId === targetClassId && assignment.subjectKey === item.key));
   const selectedMapelKey = eligibleSubjects.some(item => item.key === subjectChoice) ? subjectChoice : eligibleSubjects[0]?.key;
   const activeMapel = allMapel.find(m => m.key === selectedMapelKey);
-  const submission = submissionRecords[[currentUser?.username, targetClassId, selectedMapelKey].join(':')];
+  const submission = submissionRecords[[teacherUsername, targetClassId, selectedMapelKey].join(':')];
   const sent = submission?.sent;
   const submissionStatus = sent ? 'Sudah dikirim' : submission?.sentAt ? 'Perubahan belum dikirim' : 'Belum dikirim';
   const currentLeger = legerByClass[targetClassId] || [];
   const safePage = Math.min(currentPage, Math.max(1, Math.ceil(currentLeger.length / pageSize)));
   const startIndex = (safePage - 1) * pageSize;
   const pageStudents = currentLeger.slice(startIndex, startIndex + pageSize);
-  const draftKey = gradeDraftKey(currentUser?.username, schoolSettings.tahunAjaran, schoolSettings.semester, targetClassId, selectedMapelKey);
+  const draftKey = gradeDraftKey(teacherUsername, schoolSettings.tahunAjaran, schoolSettings.semester, targetClassId, selectedMapelKey);
   const draftReady = savedDraft?.key === draftKey;
   const savedGrades = draftReady ? savedDraft.grades : {};
   const pendingGrades = gradeDraftEdits[draftKey] || {};

@@ -6,8 +6,8 @@ import * as XLSX from 'xlsx';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { useApp } from '@/context/AppContext';
 
-export default function ImportWaliKelasModal({ isOpen, onClose }) {
-  const { allClasses, bulkImportWaliKelas, showToast } = useApp();
+export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, classes }) {
+  const { showToast } = useApp();
 
   const [fileName, setFileName] = useState('');
   const [previewAssignments, setPreviewAssignments] = useState([]);
@@ -40,12 +40,16 @@ export default function ImportWaliKelasModal({ isOpen, onClose }) {
         let startRow = 0;
         for (let i = 0; i < Math.min(6, rows.length); i++) {
           const r = rows[i] || [];
-          r.forEach((cell, idx) => {
-            const str = String(cell || '').trim().toUpperCase();
-            if (str.includes('KELAS')) { colClass = idx; startRow = i + 1; }
-            if (str.includes('WALI') || str.includes('GURU')) { colWali = idx; }
-            if (str.includes('TELP') || str.includes('HP') || str.includes('WA')) { colTelp = idx; }
-          });
+          const headers = r.map(cell => String(cell || '').trim().toUpperCase());
+          const classIndex = headers.findIndex(str => str === 'KELAS' || str === 'ROMBEL');
+          const waliIndex = headers.findIndex(str => str.includes('WALI') || str.includes('GURU'));
+          if (classIndex < 0 || waliIndex < 0) continue;
+          colClass = classIndex;
+          colWali = waliIndex;
+          const phoneIndex = headers.findIndex(str => str.includes('TELP') || str === 'HP' || str === 'WA' || str.includes('WHATSAPP'));
+          if (phoneIndex >= 0) colTelp = phoneIndex;
+          startRow = i + 1;
+          break;
         }
 
         const assignments = [];
@@ -77,21 +81,20 @@ export default function ImportWaliKelasModal({ isOpen, onClose }) {
     reader.readAsBinaryString(file);
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (previewAssignments.length === 0) {
       showToast('Tidak ada data penugasan untuk diimpor.', 'warning');
       return;
     }
 
-    bulkImportWaliKelas(previewAssignments);
-    onClose();
+    if (await onApply(previewAssignments)) onClose();
   };
 
   // Unduh Template Excel SK Penugasan Wali Kelas
   const handleDownloadTemplate = async () => {
     const wsData = [
       ['KELAS', 'WALI KELAS', 'NO TELPON'],
-      ...allClasses.map(c => [c.nama, c.wali, c.telp])
+      ...classes.map(c => [c.nama, c.wali, c.telp])
     ];
 
     const downloaded = await downloadExcelTemplate({
@@ -201,7 +204,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose }) {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={previewAssignments.length === 0 || isProcessing}
+            disabled={previewAssignments.length === 0 || isProcessing || isSaving}
             onClick={handleApply}
           data-tooltip="Terapkan Penugasan Wali Kelas"
           aria-label="Terapkan Penugasan Wali Kelas"

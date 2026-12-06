@@ -131,7 +131,7 @@ export const DAFTAR_KELAS = [
 // DAFTAR GURU MTs AL AMIRIYYAH (Termasuk yang Wali Kelas maupun Guru Mapel Murni)
 export const DAFTAR_GURU_SEKOLAH = [
   // 1. Akun Admin
-  { id: 'admin', username: 'admin', nama: 'Administrator Kurikulum', isAdmin: true, telp: '081234567890', mapelNama: 'Semua' },
+  { id: 'admin', username: 'admin', nama: 'Administrator', isAdmin: true, telp: '081234567890', mapelNama: 'Semua' },
 
   // 2. Guru yang saat ini ditugaskan sebagai Wali Kelas (dari data excel)
   { id: 'g_mutmaina', username: 'mutmaina', nama: 'Mutmaina, S.Pd, Gr.', telp: '082231419809', mapelNama: 'Bahasa Indonesia' },
