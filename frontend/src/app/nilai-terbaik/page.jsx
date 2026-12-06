@@ -6,8 +6,8 @@ import { useApp } from '@/context/AppContext';
 import { teachingAssignments, topSubjectStudents } from '@/lib/teaching';
 
 export default function NilaiTerbaikPage() {
-  const { currentUser, allMapel, legerByClass, isSuperAdmin } = useApp();
-  const assignments = teachingAssignments(currentUser, allMapel);
+  const { currentUser, allMapel, allClasses, legerByClass, isSuperAdmin } = useApp();
+  const assignments = teachingAssignments(currentUser, allMapel).filter(item => allClasses.some(cls => cls.id === item.classId));
   if (isSuperAdmin) return <p className="text-sm">Halaman ini tersedia untuk guru.</p>;
   return (
     <section className="space-y-3">

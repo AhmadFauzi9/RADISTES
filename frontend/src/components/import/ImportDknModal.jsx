@@ -7,7 +7,7 @@ import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { calculateDknAverage, dknAverageFormula, dknStatusFormula, UH_COLUMNS } from '@/lib/dknScores';
 import { useApp } from '@/context/AppContext';
 
-export default function ImportDknModal({ isOpen, onClose, targetClass = '7K', targetMapel = 'tik', fixedTarget = false, onImport }) {
+export default function ImportDknModal({ isOpen, onClose, targetClass = '', targetMapel = 'tik', fixedTarget = false, onImport }) {
   const { allMapel, allClasses, importDknScores, showToast } = useApp();
 
   const [selectedClass, setSelectedClass] = useState(targetClass);
@@ -155,6 +155,10 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '7K', ta
 
   // Simpan hasil import ke Leger
   const handleApplyImport = () => {
+    if (!allClasses.some(item => item.id === selectedClass)) {
+      showToast('Pilih kelas yang tersedia di master kelas.', 'warning');
+      return;
+    }
     if (parsedData.length === 0) {
       showToast('Belum ada data nilai yang diparsing.', 'warning');
       return;
@@ -243,6 +247,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '7K', ta
               onChange={(e) => setSelectedClass(e.target.value)}
               className="module-control w-full"
             >
+              <option value="">Pilih kelas</option>
               {allClasses.map(c => (
                 <option key={c.id} value={c.id}>Kelas {c.nama} ({c.wali})</option>
               ))}

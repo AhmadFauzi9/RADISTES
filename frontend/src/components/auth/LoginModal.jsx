@@ -102,7 +102,7 @@ export default function LoginModal() {
             <i className="fa-solid fa-circle-info text-brand-600"></i> Ketentuan Hak Akses Role:
           </p>
           <ul className="list-disc list-inside space-y-0.5 text-[10.5px]">
-            <li><strong>Admin</strong>: Akses penuh ke semua 49 kelas, atur penugasan wali kelas, dan import SK.</li>
+            <li><strong>Admin</strong>: Akses kelas di master, atur penugasan wali kelas, dan import SK.</li>
             <li><strong>Wali Kelas</strong>: Hanya dapat mengelola Leger & Cetak Raport untuk kelas yang diampunya saja.</li>
             <li><strong>Guru Mapel</strong>: Menu Leger & Cetak Raport disembunyikan. Hanya dapat setor & import nilai DKN.</li>
           </ul>

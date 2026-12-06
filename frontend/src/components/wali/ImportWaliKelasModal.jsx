@@ -100,7 +100,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
     const downloaded = await downloadExcelTemplate({
       rows: wsData,
       sheetName: 'PENUGASAN WALI KELAS',
-      fileName: 'TEMPLATE_PENUGASAN_WALI_KELAS_49_KELAS.xlsx',
+      fileName: 'TEMPLATE_PENUGASAN_WALI_KELAS.xlsx',
       widths: [14, 42, 23],
       textColumns: [0, 2],
       inputColumns: [1, 2],
@@ -155,8 +155,8 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
             onClick={handleDownloadTemplate}
-          data-tooltip="Unduh Template 49 Kelas"
-          aria-label="Unduh Template 49 Kelas"
+          data-tooltip="Unduh Template Kelas"
+          aria-label="Unduh Template Kelas"
           >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down"></i>
           </button>

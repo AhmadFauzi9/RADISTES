@@ -130,7 +130,7 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
               <tr>
                 <td className="w-28 font-medium">Kelas</td>
                 <td className="w-3">:</td>
-                <td className="font-bold">{classInfo ? classInfo.nama : student.kelas || '8A'}</td>
+                <td className="font-bold">{classInfo ? classInfo.nama : student.kelas || '—'}</td>
               </tr>
               <tr>
                 <td className="font-medium">Tahun Pelajaran</td>

@@ -19,7 +19,7 @@ function AccountAvatar({ photoUrl, initials, className }) {
   );
 }
 
-export default function Header() {
+export default function Header({ sidebarCollapsed, onToggleSidebar }) {
   const pathname = usePathname();
   const { 
     schoolSettings, 
@@ -36,9 +36,9 @@ export default function Header() {
   const accountButtonRef = useRef(null);
   const accountName = currentUser?.nama || currentUser?.username || '';
   const accountInitials = accountName.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
-  const avatarTone = isSuperAdmin ? 'border-purple-500/40 bg-purple-600/30 text-purple-300'
-    : isWaliKelas ? 'border-brand-500/40 bg-brand-600/30 text-brand-300'
-    : 'border-emerald-500/40 bg-emerald-600/30 text-emerald-300';
+  const avatarTone = isSuperAdmin ? 'border-purple-200 bg-purple-100 text-purple-700'
+    : isWaliKelas ? 'border-brand-200 bg-brand-100 text-brand-700'
+    : 'border-emerald-200 bg-emerald-100 text-emerald-700';
 
   useEffect(() => {
     if (!openDropdown) return;
@@ -67,28 +67,35 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-slate-900 text-white shadow-md sticky top-0 z-40">
-      <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 flex justify-between items-center gap-2 sm:gap-4">
+    <header className="bg-white text-slate-800 border-b border-slate-200 shadow-2xs sticky top-0 z-40">
+      <div className="w-full pl-2 pr-3 sm:pr-6 lg:pr-8 py-2.5 flex justify-between items-center gap-2 sm:gap-4">
         
         {/* Brand Logo & Title */}
-        <Link href="/" className="flex items-center space-x-2 shrink-0 min-w-0 hover:opacity-95 transition">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <button type="button" onClick={onToggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="radistes-sidebar-menu"
+          aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} data-tooltip={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600">
+          <i aria-hidden="true" className={`fa-solid ${sidebarCollapsed ? 'fa-angles-right' : 'fa-angles-left'} text-xs`} />
+        </button>
+        <Link href="/" className="flex min-w-0 items-center space-x-2 hover:opacity-95 transition">
           <div className="bg-brand-600 p-2 sm:p-2.5 rounded-xl text-white flex items-center justify-center shadow-xs shrink-0">
             <i className="fa-solid fa-book-open-reader text-lg sm:text-xl"></i>
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="font-bold text-sm sm:text-base leading-tight tracking-wide text-white">
+              <h1 className="font-bold text-sm sm:text-base leading-tight tracking-wide text-slate-900">
                 RADISTES
               </h1>
-              <span className="hidden sm:inline-block bg-amber-500/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-500/30">
+              <span className="hidden sm:inline-block bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-200">
                 v1.0
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 hidden sm:block truncate">
+            <p className="text-[11px] text-slate-500 hidden sm:block truncate">
               Raport Digital Sumatif Tengah Semester  • {schoolSettings.namaMadrasah}
             </p>
           </div>
         </Link>
+        </div>
 
         {/* Notifikasi, profil, dan keluar */}
         <div ref={actionsRef} className="relative flex shrink-0 items-center gap-2 sm:gap-3">
@@ -98,14 +105,14 @@ export default function Header() {
               type="button"
               ref={notificationButtonRef}
               onClick={() => toggleDropdown('notifications')}
-              className="relative cursor-pointer rounded-xl p-2 text-slate-300 transition hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+              className="relative cursor-pointer rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               data-tooltip="Notifikasi Setoran Nilai Masuk"
               aria-label="Notifikasi Setoran Nilai Masuk"
               aria-expanded={openDropdown === 'notifications'}
             >
               <i aria-hidden="true" className="fa-solid fa-bell text-sm sm:text-base"></i>
               {pendingSubmissions.length > 0 && (
-                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-slate-900 animate-pulse"></span>
+                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white animate-pulse"></span>
               )}
             </button>
 
@@ -156,9 +163,9 @@ export default function Header() {
                 aria-label="Informasi akun"
                 aria-expanded={openDropdown === 'account'}
                 aria-controls={openDropdown === 'account' ? 'navbar-account-details' : undefined}
-                className="flex cursor-pointer items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-2.5 text-xs font-semibold text-white transition hover:text-brand-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                className="flex cursor-pointer items-center gap-2 rounded-xl py-1.5 pl-1.5 pr-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               >
-                <AccountAvatar photoUrl={currentUser.foto_url} initials={accountInitials} className={`h-7 w-7 border border-[2px] border-slate-300 ${avatarTone}`} />
+                <AccountAvatar photoUrl={currentUser.foto_url} initials={accountInitials} className={`h-7 w-7 border-2 ${avatarTone}`} />
                 <span className="max-w-20 truncate sm:max-w-36">{currentUser.username || accountName}</span>
                 <i aria-hidden="true" className={`fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform ${openDropdown === 'account' ? 'rotate-180' : ''}`} />
               </button>

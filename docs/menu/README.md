@@ -34,7 +34,7 @@ Data yang tersimpan di browser mengikuti browser yang dipakai. Data di memori ap
 | --- | --- | --- |
 | Akun dan sesi | [Pemanggil API akun](../../frontend/src/lib/authApi.js) dan [pendaftaran rute Go](../../backend/routes/routes.go). | Rute yang tersedia belum membuktikan layanan, database, dan SMTP pada lingkungan tertentu berjalan. |
 | Siswa dan biodata | [Halaman Data Siswa](../../frontend/src/app/data-siswa/page.jsx), [penyimpanan biodata](../../frontend/src/lib/studentBiodata.js), dan [rute Go](../../backend/routes/routes.go). | API biodata tersedia terpisah; halaman masih memakai data frontend dan penyimpanan browser. |
-| Penugasan dan pengaturan | [AppContext](../../frontend/src/context/AppContext.jsx) menyimpan daftar guru dan pengaturan di browser; simpan dan impor wali memakai [API penugasan](../../backend/controllers/wali/controller.go). | Penghapusan wali melalui tabel masih lokal; pengaturan browser belum tersimpan di Go. |
+| Penugasan dan pengaturan | [AppContext](../../frontend/src/context/AppContext.jsx) menyimpan daftar guru dan pengaturan di browser; simpan, impor, dan hapus wali memakai [API penugasan](../../backend/controllers/wali/controller.go). | Pengaturan browser belum tersimpan di Go. |
 | Nilai dan raport | [Setor Nilai](../../frontend/src/app/setor-nilai/page.jsx), [penyimpanan draft](../../frontend/src/lib/gradeDraftStorage.js), [AppContext](../../frontend/src/context/AppContext.jsx), dan [template raport](../../frontend/src/components/raport/PrintableRaport.jsx). | Draft browser berbeda dari status kirim dan nilai di memori. Kode template belum membuktikan hasil cetak di printer. |
 
 Tabel ini merangkum pemeriksaan statis terhadap jalur utama, bukan hasil menjalankan seluruh skenario pengguna. Catat hasil aktual dan lingkungan ketika melakukan pengujian.
@@ -63,3 +63,8 @@ backend/cmd/radistes/         Uji integrasi dengan MariaDB
 4. Uji alur dari peran yang tepat. Untuk data yang sudah terhubung, periksa hasil setelah muat ulang dan dari akun lain yang berhak melihatnya.
 
 Untuk melihat alur dari penyiapan rombel sampai cetak raport, gunakan [Alur Penggunaan RADISTES](../workflow-radistes.md). Untuk menyiapkan server Go dan database lokal, gunakan [Panduan Backend](../../backend/README.md).
+# Master kelas
+
+[14. Master Kelas](14-master-kelas.md)
+
+[15. Master Tahun Ajaran](15-master-tahun-ajaran.md)

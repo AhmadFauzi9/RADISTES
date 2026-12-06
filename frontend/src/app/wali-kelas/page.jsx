@@ -10,6 +10,7 @@ import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
 import * as XLSX from 'xlsx';
+import useAppDialog from '@/components/common/useAppDialog';
 
 export default function WaliKelasPage() {
   const {
@@ -22,6 +23,7 @@ export default function WaliKelasPage() {
     showToast
   } = useApp();
   const { accounts, status: accountStatus, rememberNewAccounts } = useTeacherAccounts(isSuperAdmin, false);
+  const dialog = useAppDialog();
 
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
@@ -31,6 +33,7 @@ export default function WaliKelasPage() {
   const tableViewportRef = useRef(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
+  const [addingWali, setAddingWali] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
@@ -106,7 +109,7 @@ export default function WaliKelasPage() {
           const { candidates, row } = error.details || {};
           if (!Array.isArray(candidates) || !candidates.length || !pending[row - 1]) throw error;
           const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`).join('\n');
-          const answer = window.prompt(`Nama wali pada baris ${row} cocok dengan beberapa guru. Pilih nomor guru:\n${choices}`);
+          const answer = await dialog.open({ title: 'Pilih Guru', message: `Nama wali pada baris ${row} cocok dengan beberapa guru.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
           if (answer === null) return false;
           const index = Number(answer) - 1;
           if (!Number.isInteger(index) || !candidates[index]) throw new Error('Pilihan guru tidak valid; penugasan belum disimpan.');
@@ -152,8 +155,8 @@ export default function WaliKelasPage() {
   const pageClasses = filteredClasses.slice(startIndex, startIndex + pageSize);
   const targetClass = allClasses.find(c => c.id === editingClass?.targetClassId);
   const targetLevels = [...new Set(allClasses.map(c => c.tingkat))].sort();
-  const targetSections = allClasses.filter(c => c.tingkat === editingClass?.targetLevel);
-  const isMovingAssignment = targetClass && targetClass.id !== editingClass.id;
+  const targetSections = allClasses.filter(c => c.tingkat === editingClass?.targetLevel && (!addingWali || !c.wali));
+  const isMovingAssignment = !addingWali && targetClass && targetClass.id !== editingClass.id;
 
   function changePage(page) {
     setCurrentPage(page);
@@ -164,6 +167,19 @@ export default function WaliKelasPage() {
     e.preventDefault();
     if (!editingClass || !targetClass) return;
     const { id, wali, telp, targetClassId } = editingClass;
+    if (!wali.trim()) { showToast('Nama wali kelas wajib diisi.', 'warning'); return; }
+    if (addingWali) {
+      if (targetClass.wali) { showToast('Kelas sudah memiliki wali. Gunakan tombol edit untuk mengubahnya.', 'warning'); return; }
+      const saved = await saveToServer([{ rombel: targetClassId, nama: wali.trim(), telepon: telp.trim(), hanya_kosong: true }]);
+      if (saved) {
+        if (saved.classes) applyServerClasses(saved.classes);
+        else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
+        setEditingClass(null);
+        setAddingWali(false);
+        showToast(`Penugasan wali kelas ${targetClassId} berhasil disimpan.`, 'success');
+      }
+      return;
+    }
     const sourceClass = allClasses.find(item => item.id === id);
     const rows = [{ rombel: targetClassId, nama: wali, telepon: telp?.trim() || sourceClass?.telp || '' }];
     if (targetClassId !== id) rows.push({ rombel: id, nama: targetClass.wali || '', telepon: targetClass.telp || '' });
@@ -194,8 +210,11 @@ export default function WaliKelasPage() {
     return [...updated, ...rows.map(row => ({ kode: row.rombel, wali: row.nama, telepon: row.telepon }))];
   }
 
-  const handleDeleteWali = (classId) => {
-    setClassesList(prev => prev.filter(c => c.id !== classId));
+  const handleDeleteWali = async (classId) => {
+    const saved = await saveToServer([{ rombel: classId, nama: '', telepon: '' }]);
+    if (!saved) return;
+    if (saved.classes) applyServerClasses(saved.classes);
+    else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
     setSelectedIds(prev => prev.filter(id => id !== classId));
     setDeletingId(null);
     showToast(`Penugasan Wali Kelas ${classId} berhasil dihapus.`, 'info');
@@ -218,10 +237,13 @@ export default function WaliKelasPage() {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
   };
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (!selectedIds.length) return;
     const count = selectedIds.length;
-    setClassesList(prev => prev.filter(c => !selectedIds.includes(c.id)));
+    const saved = await saveToServer(selectedIds.map(rombel => ({ rombel, nama: '', telepon: '' })));
+    if (!saved) return;
+    if (saved.classes) applyServerClasses(saved.classes);
+    else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
     setSelectedIds([]);
     setConfirmBulkDelete(false);
     showToast(`${count} penugasan wali kelas berhasil dihapus.`, 'info');
@@ -236,12 +258,13 @@ export default function WaliKelasPage() {
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'PENUGASAN WALI KELAS');
-    XLSX.writeFile(wb, 'DAFTAR_PENUGASAN_WALI_KELAS_49_KELAS.xlsx');
+    XLSX.writeFile(wb, 'DAFTAR_PENUGASAN_WALI_KELAS.xlsx');
     showToast('File penugasan wali kelas berhasil diexport ke Excel!', 'success');
   };
 
   return (
     <div className="space-y-4">
+      {dialog.modal}
       {/* Header Info */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -320,6 +343,18 @@ export default function WaliKelasPage() {
         </div>
 
         <div aria-label="Aksi wali kelas" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <button data-module-action data-action-variant="soft" data-action-tone="info"
+            type="button"
+            disabled={!waliReady || savingWali}
+            onClick={() => {
+              setAddingWali(true);
+              setEditingClass({ id: '', targetLevel: '', targetClassId: '', wali: '', telp: '' });
+            }}
+            data-tooltip="Tambah Penugasan Wali Kelas"
+            aria-label="Tambah Penugasan Wali Kelas"
+          >
+            <i aria-hidden="true" className="fa-solid fa-plus" />
+          </button>
           <button data-module-action data-action-variant="soft" data-action-tone="danger"
             type="button"
             disabled={!waliReady || !selectedIds.length}
@@ -449,6 +484,7 @@ export default function WaliKelasPage() {
                         <button
                           type="button"
                           onClick={() => handleDeleteWali(cls.id)}
+                          disabled={savingWali}
                           data-tooltip="Konfirmasi Hapus"
                           aria-label="Konfirmasi Hapus"
                           className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"
@@ -471,6 +507,7 @@ export default function WaliKelasPage() {
                           type="button"
                           onClick={() => {
                             setDeletingId(null);
+                            setAddingWali(false);
                             setEditingClass({
                               id: cls.id,
                               targetLevel: cls.tingkat,
@@ -525,7 +562,7 @@ export default function WaliKelasPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <ModuleHeading compact label="Edit Data" title={`Edit Wali Kelas ${editingClass.id}`} />
+              <ModuleHeading compact label={addingWali ? 'Tambah Data' : 'Edit Data'} title={addingWali ? 'Tambah Penugasan Wali Kelas' : `Edit Wali Kelas ${editingClass.id}`} />
               <button data-module-action data-action-variant="soft" data-action-tone="neutral"
                 type="button"
                 onClick={() => setEditingClass(null)}
@@ -550,6 +587,7 @@ export default function WaliKelasPage() {
                       className="module-control mt-1 w-full"
                       required
                     >
+                      {addingWali && <option value="" disabled>Pilih kelas</option>}
                       {targetLevels.map(level => (
                         <option key={level} value={level}>{level}</option>
                       ))}

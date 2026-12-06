@@ -36,6 +36,18 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 	if err := migrations.Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO master_kelas (kode) VALUES ('7A'),('7B'),('7D'),('7E'),('8A'),('8B'),('8C')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES ('2026/2027'),('2030/2031'),('2032/2033'),('2034/2035')"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("kelas di luar master ditolak", func(t *testing.T) {
+		_, err := services.SaveWaliAssignments(ctx, db, 0, "2034/2035", "GANJIL", []services.WaliAssignmentInput{{Rombel: "9Z", Nama: "Guru Uji"}})
+		if err == nil {
+			t.Fatal("class absent from master must be rejected")
+		}
+	})
 
 	t.Run("batch gagal membatalkan tahun dan akun", func(t *testing.T) {
 		_, err := services.SaveWaliAssignments(ctx, db, 0, "2030/2031", "GANJIL", []services.WaliAssignmentInput{
@@ -45,7 +57,7 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		if err == nil {
 			t.Fatal("duplicate teacher must be rejected")
 		}
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tahun_ajaran WHERE nama='2030/2031'").Scan(&count); err != nil || count != 0 {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM periode_penilaian p JOIN tahun_ajaran t ON t.id=p.tahun_ajaran_id WHERE t.nama='2030/2031'").Scan(&count); err != nil || count != 0 {
 			t.Fatalf("rollback period failed: count=%d err=%v", count, err)
 		}
 	})
@@ -55,8 +67,12 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		if err != nil || len(issued) != 1 {
 			t.Fatalf("create: count=%d err=%v", len(issued), err)
 		}
-		if issued[0].Username != "wali.contoh.uji" || len(issued[0].Password) != 6 {
+		if issued[0].Username != "wali" || len(issued[0].Password) != 6 {
 			t.Fatal("incorrect initial credentials")
+		}
+		_, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", []services.WaliAssignmentInput{{Rombel: "7A", Nama: "Guru Pengganti", HanyaKosong: true}})
+		if err == nil {
+			t.Fatal("adding to an occupied class must fail")
 		}
 		if token, _, err := services.Login(ctx, db, issued[0].Username, issued[0].Password); err != nil || token == "" {
 			t.Fatalf("login: %v", err)
@@ -71,6 +87,22 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM penugasan_wali p JOIN guru g ON g.id=p.guru_id
 			JOIN rombel r ON r.id=p.rombel_id WHERE r.kode='7A' AND g.nama='Wali Contoh Uji'`).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("assignment: count=%d err=%v", count, err)
+		}
+	})
+	t.Run("username mencoba nama kedua sebelum angka", func(t *testing.T) {
+		rows := []services.WaliAssignmentInput{
+			{Rombel: "8A", Nama: "Achmad Hadi Satu"},
+			{Rombel: "8B", Nama: "Achmad Hadi Dua"},
+			{Rombel: "8C", Nama: "Achmad Hadi Tiga"},
+		}
+		issued, err := services.SaveWaliAssignments(ctx, db, 0, "2032/2033", "GANJIL", rows)
+		if err != nil || len(issued) != 3 {
+			t.Fatalf("create: count=%d err=%v", len(issued), err)
+		}
+		for i, want := range []string{"achmad", "hadi", "achmad.1"} {
+			if issued[i].Username != want {
+				t.Errorf("username[%d] = %q, want %q", i, issued[i].Username, want)
+			}
 		}
 	})
 	t.Run("nama sama memerlukan pilihan", func(t *testing.T) {

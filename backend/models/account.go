@@ -24,14 +24,17 @@ type WaliAssignment struct {
 }
 
 type TeacherAccount struct {
-	Code     string `json:"kode"`
-	Name     string `json:"nama_guru"`
-	Username string `json:"username"`
+	Code                string `json:"kode"`
+	Name                string `json:"nama_guru"`
+	Username            string `json:"username"`
+	Password            string `json:"password,omitempty"`
+	PasswordUnavailable bool   `json:"password_tidak_tersedia,omitempty"`
+	EncryptedPassword   []byte `json:"-"`
 }
 
 func TeacherAccounts(ctx context.Context, db *sql.DB) ([]TeacherAccount, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT g.kode, g.nama, a.username
+		SELECT g.kode, g.nama, a.username, a.password_guru_terenkripsi
 		FROM guru g JOIN akun a ON a.guru_id = g.id
 		WHERE a.is_admin = FALSE AND a.aktif = TRUE
 		ORDER BY g.kode
@@ -43,7 +46,7 @@ func TeacherAccounts(ctx context.Context, db *sql.DB) ([]TeacherAccount, error) 
 	accounts := []TeacherAccount{}
 	for rows.Next() {
 		var account TeacherAccount
-		if err := rows.Scan(&account.Code, &account.Name, &account.Username); err != nil {
+		if err := rows.Scan(&account.Code, &account.Name, &account.Username, &account.EncryptedPassword); err != nil {
 			return nil, err
 		}
 		accounts = append(accounts, account)

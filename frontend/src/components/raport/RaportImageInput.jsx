@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { useApp } from '@/context/AppContext';
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
@@ -23,6 +24,7 @@ async function prepareImage(file) {
 
 export default function RaportImageInput({ label, value, onChange, busy, onBusyChange, signature = false }) {
   const { showToast } = useApp();
+  const inputId = useId();
 
   async function handleFileChange(event) {
     const file = event.target.files[0];
@@ -44,11 +46,21 @@ export default function RaportImageInput({ label, value, onChange, busy, onBusyC
 
   return (
     <div className="space-y-2 text-xs">
-      <label className="block space-y-1 font-semibold text-slate-700">
-        <span className="block">{label}</span>
-        <input type="file" accept={imageTypes.join(',')} disabled={busy} onChange={handleFileChange}
-          className="block w-full text-xs text-slate-600 disabled:opacity-50" />
-      </label>
+      <div className="space-y-1 font-semibold text-slate-700">
+        <label htmlFor={inputId} className="inline-block">
+          {label}
+        </label>
+        <div>
+          <input
+            id={inputId}
+            type="file"
+            accept={imageTypes.join(',')}
+            disabled={busy}
+            onChange={handleFileChange}
+            className="block w-fit max-w-full text-xs text-slate-600 file:mr-2.5 file:cursor-pointer file:rounded-lg file:border file:border-slate-200 file:bg-slate-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-100 disabled:opacity-50"
+          />
+        </div>
+      </div>
       {value && (
         <div className="flex flex-wrap items-center gap-3">
           <img src={value} alt={`Pratinjau ${label.toLowerCase()}`} className="h-14 max-w-[144px] object-contain" />

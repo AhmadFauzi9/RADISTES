@@ -172,6 +172,15 @@ body {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
 
 /* Use the printable A4 width when measuring and exporting reports. */
 .raport-export {
@@ -230,7 +239,7 @@ body {
   }
 
   .radistes-layout:has(.raport-print-job) > :not(main),
-  .radistes-layout:has(.raport-print-job) > main > div > :not(.radistes-content),
+  .radistes-layout:has(.raport-print-job) > main > :not(.radistes-main-content),
   .raport-print-page:has(.raport-print-job) > :not(.raport-print-job) {
     display: none;
   }

@@ -43,17 +43,17 @@ func AccountPassword(ctx context.Context, db *sql.DB, id uint64) (salt, hash []b
 	return salt, hash, err
 }
 
-func UpdateAccountPassword(ctx context.Context, db *sql.DB, id uint64, session [32]byte, oldHash, salt, hash []byte) error {
+func UpdateAccountPassword(ctx context.Context, db *sql.DB, id uint64, session [32]byte, oldHash, salt, hash, encrypted []byte) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	result, err := tx.ExecContext(ctx, `UPDATE akun SET salt = ?, password_hash = ?, password_sementara_sampai = NULL
+	result, err := tx.ExecContext(ctx, `UPDATE akun SET salt = ?, password_hash = ?, password_sementara_sampai = NULL, password_guru_terenkripsi = ?
 		WHERE id = ? AND aktif = TRUE AND password_hash = ? AND EXISTS (
 			SELECT 1 FROM sesi WHERE akun_id = ? AND token_hash = ? AND expires_at > UTC_TIMESTAMP()
-		)`, salt, hash, id, oldHash, id, session[:])
+		)`, salt, hash, encrypted, id, oldHash, id, session[:])
 	if err != nil {
 		return err
 	}

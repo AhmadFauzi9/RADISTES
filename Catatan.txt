@@ -118,3 +118,4 @@ HALAMAN WALI KELAS yang juga termasuk guru mapel
 
 ## --------------------------------------------------------###
 
+perbarui dokumentasinya agar memberikan contoh penerapan atau contoh pembuatan misal cara buat token radistes, lalu menghasilkan token dfjkdjfkdfkdjfkdj lalu token tersebut di masukkan di .env di variabel RADISTE_TOKEN=dfjkdjfkdfkdjfkdj dst. 

@@ -71,63 +71,6 @@ export function subjectGrade(grades, key) {
   return scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : '';
 }
 
-export const DAFTAR_KELAS = [
-  // Kelas 7 (7A - 7P)
-  { id: '7A', tingkat: '7', nama: '7A', wali: 'Kumalasari, S.Pd', telp: '082340650400' },
-  { id: '7B', tingkat: '7', nama: '7B', wali: 'Arbaiyah, S.Pd', telp: '085645997589' },
-  { id: '7C', tingkat: '7', nama: '7C', wali: 'Umi Afifatur Rofiqoh, S.Pd', telp: '085706466127' },
-  { id: '7D', tingkat: '7', nama: '7D', wali: "Rif'an Anas Fauzi, M.Pd", telp: '081515327481' },
-  { id: '7E', tingkat: '7', nama: '7E', wali: 'H. Waras, S.Pd.I', telp: '085730610776' },
-  { id: '7F', tingkat: '7', nama: '7F', wali: 'H. Mohammad Asrofi, S.Pd.I', telp: '081358281730' },
-  { id: '7G', tingkat: '7', nama: '7G', wali: 'M. Toha, S.Pd', telp: '081615497274' },
-  { id: '7H', tingkat: '7', nama: '7H', wali: 'Fahmi Nasri', telp: '085755855001' },
-  { id: '7I', tingkat: '7', nama: '7I', wali: 'Dian Mufarika, S.Pd', telp: '081259349829' },
-  { id: '7J', tingkat: '7', nama: '7J', wali: 'Vina Shofwil Widaad, S.Pd', telp: '082232168141' },
-  { id: '7K', tingkat: '7', nama: '7K', wali: "Emil Naila Sa'da Dinina, S.Pd", telp: '085850094011' },
-  { id: '7L', tingkat: '7', nama: '7L', wali: "Ulin Ni'mah, S.Pd, S.Ag", telp: '081335360122' },
-  { id: '7M', tingkat: '7', nama: '7M', wali: 'Faya Riyaningsih, S.Pd', telp: '081328485250' },
-  { id: '7N', tingkat: '7', nama: '7N', wali: 'Laila Ulfa Ayu, S.E', telp: '081328485250' },
-  { id: '7O', tingkat: '7', nama: '7O', wali: 'Lilin Achsani Ulfa, S.E', telp: '085232648137' },
-  { id: '7P', tingkat: '7', nama: '7P', wali: 'Eko Dewi Nugro Heti, S.Pd', telp: '081231627428' },
-
-  // Kelas 8 (8A - 8R)
-  { id: '8A', tingkat: '8', nama: '8A', wali: 'Mutmaina, S.Pd, Gr.', telp: '082231419809' },
-  { id: '8B', tingkat: '8', nama: '8B', wali: 'Syafiudin, S.Pd', telp: '082143102459' },
-  { id: '8C', tingkat: '8', nama: '8C', wali: 'M. Harun Al Rosyid, S.Pd', telp: '082139976202' },
-  { id: '8D', tingkat: '8', nama: '8D', wali: 'Ahmad Syahdan Asmara, S.Pd', telp: '081331193970' },
-  { id: '8E', tingkat: '8', nama: '8E', wali: 'M. Aufal Marom, S.Pd', telp: '085334834844' },
-  { id: '8F', tingkat: '8', nama: '8F', wali: 'Aris Fadhilah, S.Pd', telp: '085204881262' },
-  { id: '8G', tingkat: '8', nama: '8G', wali: 'Rijala Wanur, S.Pd', telp: '081359831111' },
-  { id: '8H', tingkat: '8', nama: '8H', wali: 'Erlan Cahyaningsih, S.Pd', telp: '081336811223' },
-  { id: '8I', tingkat: '8', nama: '8I', wali: 'Drs. Imam Tauhid', telp: '082334853773' },
-  { id: '8J', tingkat: '8', nama: '8J', wali: 'Ismawati, S.Pd', telp: '085816609915' },
-  { id: '8K', tingkat: '8', nama: '8K', wali: 'M. Arif Rohmatullah, S.Pd', telp: '082334756713' },
-  { id: '8L', tingkat: '8', nama: '8L', wali: 'Aulia Shinta Rosyadi, S.Sos', telp: '083139353630' },
-  { id: '8M', tingkat: '8', nama: '8M', wali: 'Zuraida Ardelina Larasati, S.Pd', telp: '085745224018' },
-  { id: '8N', tingkat: '8', nama: '8N', wali: 'Jazilatun Naimah, S.Pd', telp: '082139294727' },
-  { id: '8O', tingkat: '8', nama: '8O', wali: 'Nuril Imaniyyah, S.Pd', telp: '082318185872' },
-  { id: '8P', tingkat: '8', nama: '8P', wali: 'Raudlatul Izza, S.Si', telp: '085335116548' },
-  { id: '8Q', tingkat: '8', nama: '8Q', wali: 'Siti Lailatul Badriyah, S.Pd', telp: '081370054747' },
-  { id: '8R', tingkat: '8', nama: '8R', wali: 'M. Ngainun Naim, S.Ag', telp: '087876658656' },
-
-  // Kelas 9 (9A - 9O)
-  { id: '9A', tingkat: '9', nama: '9A', wali: 'M. Mukhtar Latifil Ansori, SE', telp: '082231158565' },
-  { id: '9B', tingkat: '9', nama: '9B', wali: 'Muhammad Fathul Qorib, S.Pd', telp: '085733556257' },
-  { id: '9C', tingkat: '9', nama: '9C', wali: 'Muhammad Syifaun Niam, SE', telp: '081358259550' },
-  { id: '9D', tingkat: '9', nama: '9D', wali: "Athi' Khoirotin, S.Pd.I", telp: '085749225322' },
-  { id: '9E', tingkat: '9', nama: '9E', wali: "Mar'atus Sholihah, S.Pd", telp: '081230705612' },
-  { id: '9F', tingkat: '9', nama: '9F', wali: 'Yazid Fatoni', telp: '082132444145' },
-  { id: '9G', tingkat: '9', nama: '9G', wali: 'Nur Hasim', telp: '085335116548' },
-  { id: '9H', tingkat: '9', nama: '9H', wali: 'M. Rizky Ilhamsyah, S.Pd', telp: '085850992728' },
-  { id: '9I', tingkat: '9', nama: '9I', wali: 'Roisatul Azizah, S.Pd', telp: '083122774961' },
-  { id: '9J', tingkat: '9', nama: '9J', wali: 'Athiyah Arifiyana, M.Pd', telp: '081238711173' },
-  { id: '9K', tingkat: '9', nama: '9K', wali: 'Durotun Nafisah, S.Pd', telp: '082132892881' },
-  { id: '9L', tingkat: '9', nama: '9L', wali: 'Dewi Lyien Ien, S.Ag, M.Pd', telp: '085722829856' },
-  { id: '9M', tingkat: '9', nama: '9M', wali: 'Rini Nurdiana, S.Pd', telp: '082332305836' },
-  { id: '9N', tingkat: '9', nama: '9N', wali: 'Ufiq Amalia, S.Pd', telp: '082131241624' },
-  { id: '9O', tingkat: '9', nama: '9O', wali: 'Rara Imanda, S.Pd', telp: '082334748869' },
-];
-
 // DAFTAR GURU MTs AL AMIRIYYAH (Termasuk yang Wali Kelas maupun Guru Mapel Murni)
 export const DAFTAR_GURU_SEKOLAH = [
   // 1. Akun Admin
@@ -149,14 +92,7 @@ export const DAFTAR_GURU_SEKOLAH = [
   { id: 'g_fauzan', username: 'fauzan', nama: 'Ahmad Fauzan, M.Pd.I', telp: '085711223344', mapelNama: 'Pendidikan Agama Islam' },
   { id: 'g_agus', username: 'agus', nama: 'Agus Setiawan, S.Pd', telp: '081344556677', mapelNama: 'PJOK / Penjas' },
 
-  // 4. Guru-guru lainnya dari 49 kelas
-  ...DAFTAR_KELAS.slice(4).map((c, i) => ({
-    id: `g_${c.id.toLowerCase()}`,
-    username: c.wali.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '') + c.id.toLowerCase(),
-    nama: c.wali,
-    telp: c.telp,
-    mapelNama: 'Mata Pelajaran'
-  }))
+
 ];
 
 // Helper kalkulasi jumlah, rerata, dan ranking

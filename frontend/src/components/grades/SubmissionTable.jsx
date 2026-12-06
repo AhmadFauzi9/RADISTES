@@ -25,7 +25,7 @@ export default function SubmissionTable() {
   const allRows = teachersList
     .filter(teacher => !teacher.isAdmin)
     .flatMap(teacher =>
-      activeTeacherAssignments(teacher, allMapel).map(assignment => {
+      activeTeacherAssignments(teacher, allMapel).filter(assignment => allClasses.some(cls => cls.id === assignment.classId)).map(assignment => {
         const recordKey = [teacher.username, assignment.classId, assignment.subjectKey].join(':');
         const record = submissionRecords[recordKey];
         const isSent = Boolean(record?.sent);

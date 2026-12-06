@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 
-export default function Sidebar() {
+export default function Sidebar({ collapsed }) {
   const pathname = usePathname();
   const { 
     currentUser, 
@@ -76,9 +76,11 @@ export default function Sidebar() {
     { 
       key: 'pengaturan', 
       title: 'Pengaturan', 
-      icon: 'fa-gear', 
-      path: '/pengaturan',
-      visible: isSuperAdmin || isWaliKelas
+      visible: isSuperAdmin || isWaliKelas,
+      children: [
+        { key: 'pengaturan-umum', title: 'Settings Raport', icon: 'fa-gear', path: '/pengaturan' },
+        ...(isSuperAdmin ? [{ key: 'master-kelas', title: 'Kelas & Tahun Ajaran', icon: 'fa-school', path: '/master-kelas' }] : []),
+      ],
     }
   ];
 
@@ -87,30 +89,32 @@ export default function Sidebar() {
   function renderMenuLink(item) {
     const isActive = pathname === item.path || (item.path !== '/' && pathname.startsWith(item.path));
     const activeClass = isActive
-      ? 'bg-brand-50 text-brand-700 font-bold border border-brand-200 shadow-2xs'
-      : 'text-slate-600 hover:bg-slate-50 font-medium hover:text-slate-900 border border-transparent';
-    const iconColor = isActive ? 'text-brand-600' : 'text-slate-400';
+      ? 'bg-brand-600/20 text-white font-bold border border-brand-500/40 shadow-2xs'
+      : 'text-slate-300 hover:bg-slate-800/80 font-medium hover:text-white border border-transparent';
+    const iconColor = isActive ? 'text-brand-400' : 'text-slate-400';
 
     return (
       <Link
         key={item.key}
         href={item.path}
+        aria-label={item.title}
+        data-tooltip={collapsed ? item.title : undefined}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition shrink-0 md:shrink ${activeClass}`}
+        className={`flex items-center gap-2 rounded-xl text-xs transition shrink-0 ${collapsed ? 'aspect-square w-full justify-center p-0' : 'justify-between px-3 py-2'} ${activeClass}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <i aria-hidden="true" className={`fa-solid ${item.icon} w-4 text-center text-sm ${iconColor}`}></i>
-          <span className="whitespace-nowrap">{item.title}</span>
+          {!collapsed && <span className="whitespace-nowrap">{item.title}</span>}
         </div>
 
-        {item.badge && (
-          <span className="hidden md:inline-block text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800">
+        {!collapsed && item.badge && (
+          <span className="hidden md:inline-block text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
             {item.badge}
           </span>
         )}
 
-        {item.notifCount > 0 && (
-          <span className="ml-auto bg-emerald-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full shadow-2xs">
+        {!collapsed && item.notifCount > 0 && (
+          <span className="ml-auto bg-emerald-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full shadow-2xs">
             {item.notifCount}
           </span>
         )}
@@ -119,68 +123,46 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="sticky top-16 z-20 w-full md:w-[230px] shrink-0">
-      <nav className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex flex-row md:flex-col gap-1 w-full overflow-x-auto custom-scrollbar md:max-h-[calc(100dvh-5.25rem)] md:overflow-x-hidden md:overflow-y-auto md:[&>*]:shrink-0">
+    <aside className={`sticky top-0 z-30 flex h-dvh shrink-0 flex-col border-r border-slate-800 bg-slate-900 text-slate-200 transition-[width] duration-200 print:hidden ${collapsed ? 'w-16' : 'w-56'}`}>
+      <nav id="radistes-sidebar-menu" aria-label="Menu utama" className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto p-2.5">
         
         {/* Info Pengguna Aktif */}
-        <div className="hidden md:block p-2.5 mb-1 rounded-xl bg-slate-50 border border-slate-200/80">
+        {!collapsed && <div className="p-2.5 mb-1 rounded-xl bg-slate-800/70 border border-slate-700/70">
           <span className="text-[10px] text-slate-400 font-semibold block mb-0.5">Guru yang Login:</span>
-          <div className="font-bold text-xs text-slate-800 truncate flex items-center gap-1.5">
+          <div className="font-bold text-xs text-white truncate flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full shrink-0 ${
-              isSuperAdmin ? 'bg-purple-500' : isWaliKelas ? 'bg-amber-500' : 'bg-emerald-500'
+              isSuperAdmin ? 'bg-purple-400' : isWaliKelas ? 'bg-amber-400' : 'bg-emerald-400'
             }`}></span>
             <span className="truncate">{currentUser?.nama || 'Guru'}</span>
           </div>
-          <p className="text-[10px] font-semibold text-brand-600 mt-0.5 truncate">
+          <p className="text-[10px] font-semibold text-brand-300 mt-0.5 truncate">
             {currentUser?.badge || '-'}
           </p>
-        </div>
+        </div>}
 
         {visibleMenus.map(item => item.children ? (
           <React.Fragment key={item.key}>
             <div role="group" aria-label={item.title}
-              className="flex shrink-0 items-center gap-1 md:my-1 md:flex-col md:items-stretch">
-              <p className="flex items-center gap-2 whitespace-nowrap px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500 after:h-px after:w-4 after:bg-slate-200 after:content-[''] md:after:flex-1">
+              className="my-1 flex shrink-0 flex-col items-stretch gap-1">
+              {!collapsed && <p className="flex items-center gap-2 whitespace-nowrap px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 after:h-px after:flex-1 after:bg-slate-700/80 after:content-['']">
                 {item.title}
-              </p>
+              </p>}
               {item.children.map(renderMenuLink)}
             </div>
-            <hr className="mx-1 self-stretch border-l border-t-0 border-slate-200 md:mx-3 md:my-1 md:border-l-0 md:border-t" />
+            <hr className="mx-2 my-1 border-slate-800" />
           </React.Fragment>
         ) : renderMenuLink(item))}
 
-        <hr className="hidden md:block my-2 border-slate-100" />
-
-        {/* Info Petunjuk Role */}
-        <div className="hidden md:block p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 text-[11px] text-slate-500 space-y-1">
-          <p className="font-bold text-slate-700 flex items-center gap-1.5">
-            <i className="fa-solid fa-shield-halved text-brand-600"></i> Mode {currentUser.role.toUpperCase()}:
-          </p>
-          {isGuruMapelOnly ? (
-            <p className="text-[10px] text-slate-600 leading-tight">
-              Anda login sebagai <strong>Guru Mapel</strong>. Anda hanya dapat memasukkan & mengimpor nilai DKN untuk mapel yang Anda ajar.
-            </p>
-          ) : isWaliKelas ? (
-            <p className="text-[10px] text-slate-600 leading-tight">
-              Anda login sebagai <strong>Wali Kelas {currentUser.kelasWali}</strong>. Data leger dan cetak raport otomatis terfokus pada kelas Anda.
-            </p>
-          ) : (
-            <p className="text-[10px] text-slate-600 leading-tight">
-              Anda login sebagai <strong>Administrator</strong>. Memiliki akses penuh ke seluruh 49 kelas dan penugasan wali kelas.
-            </p>
-          )}
-        </div>
         {/* Tombol Logout Sesuai ExamLAN Pro */}
-        <hr className="hidden md:block my-1 border-slate-100" />
         <button
           type="button"
           onClick={logout}
-          className="hidden md:flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-600 hover:bg-rose-50 font-medium transition w-full text-left cursor-pointer"
+          className={`flex items-center gap-2.5 rounded-xl text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 font-medium transition w-full text-left cursor-pointer ${collapsed ? 'aspect-square justify-center p-0' : 'px-3 py-2'}`}
           data-tooltip="Keluar dari Akun"
         aria-label="Keluar dari Akun"
         >
-          <i aria-hidden="true" className="fa-solid fa-right-from-bracket w-4 text-center text-sm text-rose-500"></i>
-          Logout
+          <i aria-hidden="true" className="fa-solid fa-right-from-bracket w-4 text-center text-sm text-rose-400"></i>
+          {!collapsed && 'Logout'}
         </button>
       </nav>
     </aside>

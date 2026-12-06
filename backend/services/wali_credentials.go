@@ -10,9 +10,13 @@ import (
 // WaliUsernameBase derives a valid username from a name without claiming it is unique.
 // The caller must resolve collisions in the same transaction that creates the account.
 func WaliUsernameBase(name string) string {
+	fields := strings.Fields(name)
+	if len(fields) == 0 {
+		return "wali"
+	}
 	var result strings.Builder
 	separator := false
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+	for _, r := range strings.ToLower(fields[0]) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			if separator && result.Len() > 0 && result.Len() < 63 {
 				result.WriteByte('.')
@@ -30,6 +34,19 @@ func WaliUsernameBase(name string) string {
 		username += "wali"
 	}
 	return username
+}
+
+// WaliUsernameBases tries the first two name words, excluding trailing titles.
+func WaliUsernameBases(name string) []string {
+	fields := strings.Fields(name)
+	bases := []string{WaliUsernameBase(name)}
+	if len(fields) > 1 && !strings.Contains(fields[0], ",") && !strings.ContainsAny(fields[1], ".,") {
+		second := WaliUsernameBase(fields[1])
+		if second != bases[0] {
+			bases = append(bases, second)
+		}
+	}
+	return bases
 }
 
 // WaliUsernameCandidate retains the name-derived base when a username is taken.

@@ -4,14 +4,14 @@
 
 **Batas:** Penyimpanan browser tidak membagikan pengaturan dan tanda tangan ke akun pada perangkat lain melalui Go. Periksa kembali pratinjau pada browser yang digunakan.
 
-**Status.** Pengaturan kop, periode, dan tanda tangan raport disimpan di browser. Halaman ini dipakai oleh Admin dan Wali Kelas sesuai perannya.
+**Status.** Tahun ajaran aktif dibaca dari server. Pengaturan kop, semester, dan tanda tangan raport disimpan di browser. Halaman ini dipakai oleh Admin dan Wali Kelas sesuai perannya.
 
 **Bukti kode:** AppContext menyimpan pengaturan sekolah di localStorage; penyimpanan wali memakai rombel dan nama pemilik. Tanda tangan dari browser lain belum dibuktikan tersedia melalui server.
 
 ## Untuk Admin
 
 1. Buka **Pengaturan**. Isi data lembaga dan unggah logo di kartu **Kop Surat Resmi Lembaga**.
-2. Pada **Pengaturan Periode & Tanda Tangan**, isi tahun pelajaran, semester, batas pengiriman, tanggal pembagian, tempat, nama kepala madrasah, dan NIPY. Unggah tanda tangan bila tersedia.
+2. Pada **Pengaturan Periode & Tanda Tangan**, pilih tahun pelajaran dari Master Tahun Ajaran, lalu isi semester, batas pengiriman, tanggal pembagian, tempat, nama kepala madrasah, dan NIPY. Unggah tanda tangan bila tersedia. Saat disimpan, tahun yang dipilih menjadi tahun aktif untuk semua pengguna.
 3. Klik **Simpan Pengaturan Raport**. Buka Dashboard dan pratinjau Raport untuk memeriksa tampilan.
 
 ## Untuk Wali Kelas

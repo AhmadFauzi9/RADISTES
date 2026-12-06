@@ -2,9 +2,10 @@
 
 import ModuleHeading from '@/components/common/ModuleHeading';
 import RaportImageInput from '@/components/raport/RaportImageInput';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { getWaliReportSettings } from '@/lib/waliReportSettings';
+import { activateAcademicYear } from '@/lib/authApi';
 
 export default function PengaturanPage() {
   const { currentUser, isSuperAdmin, isWaliKelas } = useApp();
@@ -57,11 +58,22 @@ function WaliSettingsForm() {
 }
 
 function SchoolSettingsForm() {
-  const { schoolSettings, saveSchoolSettings, showToast } = useApp();
+  const { schoolSettings, saveSchoolSettings, showToast, academicYears, academicYearsLoaded, academicYearsError, refreshAcademicYears } = useApp();
 
   const [draft, setDraft] = useState({});
   const [isReadingImage, setIsReadingImage] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const yearInfoRef = useRef(null);
   const formData = { ...schoolSettings, ...draft };
+
+  useEffect(() => {
+    const closeInfo = event => {
+      const details = yearInfoRef.current;
+      if (details?.open && !details.querySelector('summary')?.contains(event.target)) details.open = false;
+    };
+    document.addEventListener('click', closeInfo);
+    return () => document.removeEventListener('click', closeInfo);
+  }, []);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -71,14 +83,25 @@ function SchoolSettingsForm() {
     }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (isReadingImage || !saveSchoolSettings({
-      ...formData,
-      nipyKepala: formData.nipyKepala.trim(),
-    })) return;
-    setDraft({});
-    showToast('Pengaturan lembaga & format raport STS berhasil diperbarui!', 'success');
+    if (isReadingImage || isSaving) return;
+    const selected = academicYears.find(item => item.nama === formData.tahunAjaran);
+    if (!selected) { showToast('Pilih tahun pelajaran yang tersedia di Master Tahun Ajaran.', 'warning'); return; }
+    setIsSaving(true);
+    try {
+      if (!selected.aktif) {
+        await activateAcademicYear(selected.id);
+        refreshAcademicYears();
+      }
+      if (!saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() })) {
+        if (!selected.aktif) showToast('Tahun pelajaran sudah diaktifkan, tetapi pengaturan lainnya belum tersimpan.', 'warning');
+        return;
+      }
+      setDraft({});
+      showToast('Pengaturan lembaga & format raport STS berhasil diperbarui!', 'success');
+    } catch (error) { showToast(error.message || 'Tahun pelajaran belum dapat diaktifkan.', 'warning'); }
+    finally { setIsSaving(false); }
   };
 
   return (
@@ -90,11 +113,12 @@ function SchoolSettingsForm() {
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
-        <section aria-labelledby="kop-surat-heading" className="module-panel">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
+        <section aria-labelledby="kop-surat-heading" className="module-panel min-w-0">
           <h2 id="kop-surat-heading" className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-800">
             <i className="fa-solid fa-school text-brand-600"></i> Kop Surat Resmi Lembaga
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4 text-xs">
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Yayasan / Naungan:</label>
               <input
@@ -135,7 +159,7 @@ function SchoolSettingsForm() {
                 className="module-control w-full"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Alamat Singkat Kop:</label>
               <input
                 type="text"
@@ -145,17 +169,17 @@ function SchoolSettingsForm() {
                 className="module-control w-full"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Alamat Lengkap & Kontak:</label>
               <textarea
                 name="alamatLengkap"
-                rows="2"
+                rows="3"
                 value={formData.alamatLengkap}
                 onChange={handleChange}
-                className="module-control w-full"
+                className="module-control w-full min-h-[50px] py-2.5"
               ></textarea>
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
               <RaportImageInput label="Logo kop raport" value={formData.logoKop}
                 onChange={logoKop => setDraft(previous => ({ ...previous, logoKop }))}
                 busy={isReadingImage} onBusyChange={setIsReadingImage} />
@@ -163,11 +187,11 @@ function SchoolSettingsForm() {
           </div>
         </section>
 
-        <section aria-labelledby="periode-raport-heading" className="module-panel">
+        <section aria-labelledby="periode-raport-heading" className="module-panel min-w-0">
           <h2 id="periode-raport-heading" className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-800">
             <i className="fa-solid fa-file-lines text-brand-600"></i> Pengaturan Periode & Tanda Tangan
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-4 text-xs">
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Judul Dokumen Raport:</label>
               <input
@@ -179,14 +203,28 @@ function SchoolSettingsForm() {
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Tahun Pelajaran:</label>
-              <input
-                type="text"
+              <div className="mb-1 flex items-center gap-1.5">
+                <label htmlFor="tahun-pelajaran" className="text-[11px] font-bold text-slate-600">Tahun Pelajaran:</label>
+                <details ref={yearInfoRef} className="relative inline-block text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-slate-500 [&::-webkit-details-marker]:hidden cursor-pointer">
+                  <summary aria-label="Informasi tahun pelajaran" className="flex h-4 w-4 cursor-pointer list-none items-center justify-center rounded-full text-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+                    <i aria-hidden="true" className="fa-solid fa-circle-info text-xs" />
+                  </summary>
+                  <p className="absolute left-[-100%] top-full z-20 mt-1 w-64 max-w-[70vw] rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-relaxed text-slate-600 shadow-lg">Pilihan berasal dari Master Tahun Ajaran dan berlaku untuk semua pengguna setelah disimpan.</p>
+                </details>
+              </div>
+              <select
+                id="tahun-pelajaran"
                 name="tahunAjaran"
-                value={formData.tahunAjaran}
+                aria-label="Tahun Pelajaran"
+                value={formData.tahunAjaran || ''}
                 onChange={handleChange}
+                disabled={!academicYearsLoaded || isSaving}
+                required
                 className="module-control w-full"
-              />
+              >
+                <option value="">{academicYearsError ? 'Gagal memuat tahun ajaran' : 'Pilih tahun pelajaran'}</option>
+                {academicYears.map(item => <option key={item.id} value={item.nama}>{item.nama}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">Semester:</label>
@@ -250,16 +288,19 @@ function SchoolSettingsForm() {
                 className="module-control w-full"
               />
             </div>
-            <RaportImageInput label="Tanda tangan kepala madrasah" value={formData.ttdKepala} signature
-              onChange={ttdKepala => setDraft(previous => ({ ...previous, ttdKepala }))}
-              busy={isReadingImage} onBusyChange={setIsReadingImage} />
+            <div className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
+              <RaportImageInput label="Tanda tangan kepala madrasah" value={formData.ttdKepala} signature
+                onChange={ttdKepala => setDraft(previous => ({ ...previous, ttdKepala }))}
+                busy={isReadingImage} onBusyChange={setIsReadingImage} />
+            </div>
           </div>
         </section>
+        </div>
 
         <div className="flex justify-end">
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="submit"
-            disabled={isReadingImage}
+            disabled={isReadingImage || isSaving || !academicYearsLoaded || Boolean(academicYearsError)}
             data-tooltip="Simpan Pengaturan Raport"
             aria-label="Simpan Pengaturan Raport"
           >

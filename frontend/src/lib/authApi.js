@@ -59,8 +59,32 @@ export function readWaliPeriods(signal) {
   return authRequest('/periode', { signal, requiresSession: true });
 }
 
+export function readAcademicYears(signal) {
+  return authRequest('/tahun-ajaran', { signal, requiresSession: true });
+}
+
+export function addAcademicYear(name) {
+  return authRequest('/tahun-ajaran', { method: 'POST', body: { nama: name }, requiresSession: true });
+}
+
+export function activateAcademicYear(id) {
+  return authRequest(`/tahun-ajaran/${encodeURIComponent(id)}/aktif`, { method: 'PUT', requiresSession: true });
+}
+
 export function readWaliClasses(periodId, signal) {
   return authRequest(`/rombel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function readMasterClasses(year, signal) {
+  return authRequest(`/master-kelas?tahun_ajaran=${encodeURIComponent(year)}`, { signal, requiresSession: true });
+}
+
+export function addMasterClass(year, code) {
+  return authRequest('/master-kelas', { method: 'POST', body: { tahun_ajaran: year, kode: code }, requiresSession: true });
+}
+
+export function deleteMasterClass(id) {
+  return authRequest(`/master-kelas/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true });
 }
 
 export function saveWaliAssignments(periodId, year, semester, rows) {

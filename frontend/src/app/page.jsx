@@ -52,14 +52,14 @@ export default function DashboardPage() {
   const deadlineLabel = schoolSettings.deadlineSetor && !Number.isNaN(deadline.getTime())
     ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(deadline)
     : 'Belum ditetapkan';
-  const assignments = teachingAssignments(currentUser, allMapel);
+  const assignments = teachingAssignments(currentUser, allMapel).filter(item => allClasses.some(cls => cls.id === item.classId));
   const taughtSubjectNames = allMapel
     .filter(subject => assignments.some(item => item.subjectKey === subject.key))
     .map(subject => subject.name)
     .join(', ');
-  const roster = Object.values(legerByClass).flat();
+  const roster = allClasses.flatMap(item => legerByClass[item.id] || []);
   const assignedTeachers = teachersList.filter(teacher => !teacher.isAdmin)
-    .map(teacher => ({ ...teacher, assignments: activeTeacherAssignments(teacher, allMapel) }))
+    .map(teacher => ({ ...teacher, assignments: activeTeacherAssignments(teacher, allMapel).filter(item => allClasses.some(cls => cls.id === item.classId)) }))
     .filter(teacher => teacher.assignments.length);
   const sentTeachers = assignedTeachers.filter(teacher => teacher.assignments.every(item =>
     submissionRecords[[teacher.username, item.classId, item.subjectKey].join(':')]?.sent

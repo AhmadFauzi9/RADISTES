@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
-	"time"
 
 	"radistes/backend/helper"
 	"radistes/backend/models"
@@ -23,10 +22,20 @@ func (c *Controller) TeacherAccounts(w http.ResponseWriter, r *http.Request, acc
 		helper.InternalError(w, "baca daftar akun guru", err)
 		return
 	}
+	for i := range accounts {
+		if len(accounts[i].EncryptedPassword) > 0 {
+			accounts[i].Password, err = helper.DecryptTeacherPassword(accounts[i].Code, accounts[i].EncryptedPassword)
+			if err != nil {
+				accounts[i].PasswordUnavailable = true
+			}
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	helper.JSON(w, http.StatusOK, accounts)
 }
 
 func (c *Controller) PrepareTeacherAccounts(w http.ResponseWriter, r *http.Request, account models.Account) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin yang bisa menyiapkan akun guru.")
 		return
@@ -39,9 +48,8 @@ func (c *Controller) PrepareTeacherAccounts(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	type issuedPassword struct {
-		Code     string    `json:"kode"`
-		Password string    `json:"password"`
-		Expires  time.Time `json:"berlaku_sampai"`
+		Code     string `json:"kode"`
+		Password string `json:"password"`
 	}
 	issued := []issuedPassword{}
 	more := len(teachers) > batchSize
@@ -78,15 +86,19 @@ func (c *Controller) PrepareTeacherAccounts(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		defer tx.Rollback()
-		expiresAt := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second)
 		for _, item := range pending {
-			created, err := models.CreateTeacherAccount(ctx, tx, item.teacher.ID, item.username, item.salt[:], item.hash, expiresAt)
+			encrypted, err := helper.EncryptTeacherPassword(item.teacher.Code, item.password)
+			if err != nil {
+				helper.InternalError(w, "amankan password guru", err)
+				return
+			}
+			created, err := models.CreateTeacherAccount(ctx, tx, item.teacher.ID, item.username, item.salt[:], item.hash, encrypted)
 			if err != nil {
 				helper.InternalError(w, "simpan akun guru", err)
 				return
 			}
 			if created {
-				issued = append(issued, issuedPassword{item.teacher.Code, item.password, expiresAt})
+				issued = append(issued, issuedPassword{item.teacher.Code, item.password})
 			}
 		}
 		if err := tx.Commit(); err != nil {
@@ -102,7 +114,7 @@ func (c *Controller) CreateTeacherTemporaryPassword(w http.ResponseWriter, r *ht
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin yang bisa membuat sandi sementara guru.")
 		return
 	}
-	password, err := temporaryTeacherPassword()
+	password, err := services.NewWaliTemporaryPassword()
 	if err != nil {
 		helper.InternalError(w, "buat sandi sementara guru", err)
 		return
@@ -114,8 +126,12 @@ func (c *Controller) CreateTeacherTemporaryPassword(w http.ResponseWriter, r *ht
 		helper.InternalError(w, "buat sandi sementara guru", err)
 		return
 	}
-	expiresAt := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second)
-	err = models.SetTeacherTemporaryPassword(r.Context(), c.DB, r.PathValue("kode"), salt[:], hash, expiresAt)
+	encrypted, err := helper.EncryptTeacherPassword(r.PathValue("kode"), password)
+	if err != nil {
+		helper.InternalError(w, "amankan password guru", err)
+		return
+	}
+	err = models.SetTeacherTemporaryPassword(r.Context(), c.DB, r.PathValue("kode"), salt[:], hash, encrypted)
 	if errors.Is(err, sql.ErrNoRows) {
 		helper.Problem(w, http.StatusNotFound, "Akun guru aktif tidak ditemukan.")
 		return
@@ -124,7 +140,8 @@ func (c *Controller) CreateTeacherTemporaryPassword(w http.ResponseWriter, r *ht
 		helper.InternalError(w, "simpan sandi sementara guru", err)
 		return
 	}
-	helper.JSON(w, http.StatusOK, map[string]any{"password": password, "berlaku_sampai": expiresAt})
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, http.StatusOK, map[string]any{"password": password})
 }
 
 func temporaryTeacherPassword() (string, error) {

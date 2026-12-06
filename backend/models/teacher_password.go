@@ -3,10 +3,9 @@ package models
 import (
 	"context"
 	"database/sql"
-	"time"
 )
 
-func SetTeacherTemporaryPassword(ctx context.Context, db *sql.DB, code string, salt, hash []byte, expiresAt time.Time) error {
+func SetTeacherTemporaryPassword(ctx context.Context, db *sql.DB, code string, salt, hash, encrypted []byte) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -19,7 +18,7 @@ func SetTeacherTemporaryPassword(ctx context.Context, db *sql.DB, code string, s
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE akun SET salt = ?, password_hash = ?, password_sementara_sampai = ? WHERE id = ?`, salt, hash, expiresAt, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE akun SET salt = ?, password_hash = ?, password_sementara_sampai = NULL, password_guru_terenkripsi = ? WHERE id = ?`, salt, hash, encrypted, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sesi WHERE akun_id = ?`, id); err != nil {

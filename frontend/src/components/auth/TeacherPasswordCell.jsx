@@ -4,11 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useApp } from '@/context/AppContext';
 import { createTeacherTemporaryPassword, prepareTeacherAccounts, readTeacherAccounts } from '@/lib/authApi';
 import { teacherUsernameLabel } from '@/lib/teacherAccounts';
+import useAppDialog from '@/components/common/useAppDialog';
 
 const TemporaryPasswords = createContext(null);
 
 export function TeacherPasswordProvider({ children }) {
   const { showToast } = useApp();
+  const dialog = useAppDialog();
   const [accounts, setAccounts] = useState([]);
   const [status, setStatus] = useState('loading');
   const [passwords, setPasswords] = useState(() => new Map());
@@ -55,7 +57,7 @@ export function TeacherPasswordProvider({ children }) {
   async function create(account) {
     const { kode, username } = account;
     if (requests.current.has(kode)) return;
-    if (!window.confirm(`Buat sandi sementara untuk ${username}? Sandi sebelumnya tidak bisa digunakan lagi dan guru akan keluar dari sesi yang aktif.`)) return;
+    if (!await dialog.open({ title: 'Reset Sandi Guru', message: `Buat sandi baru untuk ${username}? Sandi sebelumnya tidak bisa digunakan lagi dan guru akan keluar dari sesi yang aktif.`, confirmLabel: 'Reset Sandi' })) return;
 
     const controller = new AbortController();
     requests.current.set(kode, controller);
@@ -64,7 +66,8 @@ export function TeacherPasswordProvider({ children }) {
       const result = await createTeacherTemporaryPassword(kode, controller.signal);
       if (controller.signal.aborted) return;
       setPasswords(previous => new Map(previous).set(kode, result));
-      showToast('Sandi sementara dibuat. Gunakan tombol mata untuk melihatnya.');
+      setAccounts(previous => previous.map(item => item.kode === kode ? { ...item, password: result.password } : item));
+      showToast('Sandi baru dibuat. Gunakan tombol mata untuk melihatnya.');
     } catch (error) {
       if (!controller.signal.aborted) showToast(error.message, 'warning');
     } finally {
@@ -84,7 +87,7 @@ export function TeacherPasswordProvider({ children }) {
     }
   }
 
-  return <TemporaryPasswords.Provider value={{ accounts, status, load, passwords, pending, create, rememberNewAccounts }}>{children}</TemporaryPasswords.Provider>;
+  return <TemporaryPasswords.Provider value={{ accounts, status, load, passwords, pending, create, rememberNewAccounts }}>{children}{dialog.modal}</TemporaryPasswords.Provider>;
 }
 
 export function useTeacherAccounts(enabled, prepare = true) {
@@ -107,21 +110,21 @@ export default function TeacherAccountCells({ account, status }) {
 function TeacherPasswordControls({ account }) {
   const { passwords, pending, create } = useContext(TemporaryPasswords);
   const [revealed, setRevealed] = useState(null);
-  const temporary = passwords.get(account.kode);
-  const active = temporary && Date.parse(temporary.berlaku_sampai) > Date.now() ? temporary : null;
-  const visible = Boolean(active && revealed === active);
+  const password = account.password || passwords.get(account.kode)?.password;
+  const visible = Boolean(password && revealed === password);
 
   return (
     <div className="flex items-center gap-1.5">
-      {active && (
+      {account.password_tidak_tersedia && !password && <span className="text-rose-700">Sandi tidak tersedia</span>}
+      {password && (
         <>
           <span className="min-w-16 font-mono text-slate-700" aria-label={visible ? undefined : 'Sandi tersembunyi'}>
-            {visible ? active.password : '••••••••'}
+            {visible ? password : '••••••••'}
           </span>
-          <button type="button" aria-label={visible ? 'Sembunyikan sandi sementara' : 'Lihat sandi sementara'}
-            data-tooltip={visible ? 'Sembunyikan sandi sementara' : 'Lihat sandi sementara'}
+          <button type="button" aria-label={visible ? 'Sembunyikan sandi' : 'Lihat sandi'}
+            data-tooltip={visible ? 'Sembunyikan sandi' : 'Lihat sandi'}
             className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
-            onClick={() => setRevealed(visible ? null : active)}>
+            onClick={() => setRevealed(visible ? null : password)}>
             <i aria-hidden="true" className={visible ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'} />
           </button>
         </>
@@ -130,7 +133,7 @@ function TeacherPasswordControls({ account }) {
         data-tooltip="Reset sandi guru" disabled={pending.get(account.kode)}
         className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-brand-50 px-2 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
         onClick={() => create(account)}>
-        <i aria-hidden="true" className="fa-solid fa-key" />{!active && 'Reset Sandi'}
+        <i aria-hidden="true" className="fa-solid fa-key" />{!password && 'Reset Sandi'}
       </button>
     </div>
   );

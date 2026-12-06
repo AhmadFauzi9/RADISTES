@@ -4,9 +4,7 @@ import React, { createContext, useCallback, useContext, useState, useEffect, use
 import { useRouter } from 'next/navigation';
 import { 
   SCHOOL_INFO, 
-  DAFTAR_KELAS, 
   DAFTAR_GURU_SEKOLAH,
-  generateInitialLegerData, 
   hitungRankingLeger,
   hitungStatistikSiswa,
   roundLegerGrade
@@ -16,7 +14,7 @@ import { readStudentBiodata, storeStudentBiodata, studentBiodataKey, STUDENT_BIO
 import { readWaliReportSettings, storeWaliReportSettings, WALI_REPORT_SETTINGS_KEY } from '@/lib/waliReportSettings';
 import { activeLegerSubjects, readSubjectCatalog } from '@/lib/subjectCatalog';
 
-import { readSession, readWaliClasses, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
+import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 
 function portalAccount(profile, teachers) {
   if (!profile || !['admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
@@ -50,27 +48,19 @@ export function AppProvider({ children }) {
   const [waliReportSettings, setWaliReportSettings] = useState({});
   const [studentBiodata, setStudentBiodata] = useState({});
 
-  // Master Data 49 Kelas & Penugasan Wali Kelas
-  const [classesList, setClassesList] = useState(DAFTAR_KELAS);
-
-  async function syncWaliAssignment(user, signal) {
-    const assignment = user?.penugasan_wali?.[0];
-    if (user?.role !== 'walikelas' || !assignment?.periode_id) return;
-    try {
-      const result = await readWaliClasses(assignment.periode_id, signal);
-      if (signal?.aborted) return;
-      setClassesList(previous => previous.map(item => {
-        const saved = result.rombel.find(row => row.kode === item.id);
-        return saved ? { ...item, wali: saved.wali || '', telp: saved.telepon || '', waliKode: saved.kode_guru || '' } : item;
-      }));
-    } catch (error) {
-      if (error.name !== 'AbortError') console.error('Penugasan wali belum dapat dimuat.', error);
-    }
-  }
+  // Master kelas berdasarkan tahun ajaran dan penugasan wali.
+  const [classesList, setClassesList] = useState([]);
+  const [masterClassVersion, setMasterClassVersion] = useState(0);
+  const [masterClassError, setMasterClassError] = useState('');
 
   // Daftar Seluruh Guru di Sekolah (baik wali kelas maupun guru mapel murni)
   const [teachersList, setTeachersList] = useState(DAFTAR_GURU_SEKOLAH);
-  const [submissionRecords, setSubmissionRecords] = useState({});
+  const [submissionRecordsByPeriod, setSubmissionRecordsByPeriod] = useState({});
+  const periodKey = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
+  const submissionRecords = submissionRecordsByPeriod[periodKey] || {};
+  const setSubmissionRecords = update => setSubmissionRecordsByPeriod(previous => ({
+    ...previous, [periodKey]: typeof update === 'function' ? update(previous[periodKey] || {}) : update,
+  }));
   const [gradeDraftEdits, setGradeDraftEdits] = useState({});
 
   const recordSubmission = (classId, subjectKey, sent = false) => {
@@ -90,12 +80,70 @@ export function AppProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
+  const [academicYears, setAcademicYears] = useState([]);
+  const [academicYearsLoaded, setAcademicYearsLoaded] = useState(false);
+  const [academicYearsError, setAcademicYearsError] = useState('');
+  const [academicYearsVersion, setAcademicYearsVersion] = useState(0);
+
+  useEffect(() => {
+    if (!currentUser) { setAcademicYears([]); setAcademicYearsLoaded(false); return; }
+    const controller = new AbortController();
+    setAcademicYearsLoaded(false);
+    readAcademicYears(controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setAcademicYears(result.tahun_ajaran);
+      setAcademicYearsError('');
+      setSchoolSettings(previous => ({ ...previous, tahunAjaran: result.tahun_ajaran.find(item => item.aktif)?.nama || '' }));
+      setAcademicYearsLoaded(true);
+    }).catch(error => {
+      if (error.name === 'AbortError') return;
+      setAcademicYearsError(error.message);
+      setAcademicYears([]);
+      setSchoolSettings(previous => ({ ...previous, tahunAjaran: '' }));
+      setAcademicYearsLoaded(true);
+    });
+    return () => controller.abort();
+  }, [currentUser?.id, academicYearsVersion]);
 
   // Kelas Aktif yang sedang dibuka
-  const [selectedClassId, setSelectedClassId] = useState('8A');
+  const [selectedClassId, setSelectedClassId] = useState('');
+
+  useEffect(() => {
+    if (!currentUser || !academicYearsLoaded || !schoolSettings.tahunAjaran) { setClassesList([]); return; }
+    const controller = new AbortController();
+    setClassesList([]);
+    setMasterClassError('');
+    Promise.all([readMasterClasses(schoolSettings.tahunAjaran, controller.signal), readWaliPeriods(controller.signal)]).then(async ([result, periods]) => {
+      if (controller.signal.aborted) return;
+      const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
+      const assignments = period ? await readWaliClasses(period.id, controller.signal) : { rombel: [] };
+      if (controller.signal.aborted) return;
+      const classes = result.rombel.map(item => {
+        const saved = assignments.rombel.find(row => row.kode === item.kode);
+        return { id: item.kode, dbId: item.id, tingkat: item.kode[0], nama: item.kode, wali: saved?.wali || '', telp: saved?.telepon || '', waliKode: saved?.kode_guru || '' };
+      });
+      setClassesList(classes);
+      setSelectedClassId(previous => classes.some(item => item.id === previous) ? previous : (currentUser.kelasWali || classes[0]?.id || ''));
+    }).catch(error => { if (error.name !== 'AbortError') setMasterClassError(error.message); });
+    return () => controller.abort();
+  }, [currentUser?.id, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, masterClassVersion]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') { setMasterClassVersion(value => value + 1); setAcademicYearsVersion(value => value + 1); }
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
+  }, [currentUser?.id]);
 
   // Database Leger per Kelas
-  const [storedLegerByClass, setLegerByClass] = useState({});
+  const [legerByYear, setLegerByYear] = useState({});
+  const storedLegerByClass = legerByYear[schoolSettings.tahunAjaran] || {};
+  const setLegerByClass = useCallback(update => {
+    const year = schoolSettings.tahunAjaran;
+    setLegerByYear(previous => ({ ...previous, [year]: typeof update === 'function' ? update(previous[year] || {}) : update }));
+  }, [schoolSettings.tahunAjaran]);
   const legerByClass = useMemo(() => Object.fromEntries(
     Object.entries(storedLegerByClass).map(([classId, students]) => [
       classId,
@@ -107,37 +155,17 @@ export function AppProvider({ children }) {
   ), [storedLegerByClass, allMapel]);
 
   // Status Kunci Nilai Fix per Kelas
-  const [classStatus, setClassStatus] = useState({
-    '8A': { isLocked: false, isReadyToPrint: true },
-    '7K': { isLocked: false, isReadyToPrint: true }
-  });
+  const [classStatusByPeriod, setClassStatusByPeriod] = useState({});
+  const classStatus = classStatusByPeriod[periodKey] || {};
+  const setClassStatus = update => setClassStatusByPeriod(previous => ({
+    ...previous, [periodKey]: typeof update === 'function' ? update(previous[periodKey] || {}) : update,
+  }));
 
   // Notifikasi Toasts
   const [toasts, setToasts] = useState([]);
 
   // Notifikasi Setoran Guru Mapel (Inbox)
-  const [pendingSubmissions, setPendingSubmissions] = useState([
-    {
-      id: 1,
-      mapelKey: 'mat',
-      mapelName: 'Matematika',
-      kelasId: '8A',
-      guru: 'Ahmad Syahdan Asmara, S.Pd',
-      waktu: '10 menit lalu',
-      count: 29,
-      status: 'diterima'
-    },
-    {
-      id: 2,
-      mapelKey: 'tik',
-      mapelName: 'Informatika (DKN)',
-      kelasId: '7K',
-      guru: 'Hendra Wijaya, S.Kom',
-      waktu: '15 menit lalu',
-      count: 24,
-      status: 'diterima'
-    }
-  ]);
+  const pendingSubmissions = [];
 
   // Siswa yang sedang di-preview untuk cetak raport
   const [previewStudent, setPreviewStudent] = useState(null);
@@ -146,8 +174,6 @@ export function AppProvider({ children }) {
 
   // Inisialisasi Leger Awal (8A dan 7K)
   useEffect(() => {
-    setLegerByClass(Object.fromEntries(DAFTAR_KELAS.map(item => [item.id, generateInitialLegerData(item.id)])));
-
     try {
       setSchoolSettings(parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY)));
     } catch (error) {
@@ -184,7 +210,6 @@ export function AppProvider({ children }) {
       const user = portalAccount(profile, loadedTeachers);
       setCurrentUser(user);
       if (user?.kelasWali) setSelectedClassId(user.kelasWali);
-      syncWaliAssignment(user, session.signal);
     }).catch(error => {
       if (error.name !== 'AbortError') console.error(error);
     }).finally(() => {
@@ -207,7 +232,8 @@ export function AppProvider({ children }) {
     const handleStorage = (event) => {
       if (event.storageArea === localStorage && (event.key === SCHOOL_SETTINGS_KEY || event.key === null)) {
         try {
-          setSchoolSettings(parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY)));
+          const saved = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
+          setSchoolSettings(previous => ({ ...saved, tahunAjaran: previous.tahunAjaran }));
         } catch (error) {
           console.error(error);
         }
@@ -302,8 +328,9 @@ export function AppProvider({ children }) {
   const saveSchoolSettings = (settings) => {
     if (currentUser?.role !== 'admin') return false;
     try {
-      localStorage.setItem(SCHOOL_SETTINGS_KEY, JSON.stringify(settings));
-      setSchoolSettings(settings);
+      const updated = { ...settings, tahunAjaran: schoolSettings.tahunAjaran };
+      localStorage.setItem(SCHOOL_SETTINGS_KEY, JSON.stringify(updated));
+      setSchoolSettings(updated);
       return true;
     } catch (error) {
       console.error(error);
@@ -335,7 +362,6 @@ export function AppProvider({ children }) {
 
     if (user.kelasWali) setSelectedClassId(user.kelasWali);
     setCurrentUser(user);
-    syncWaliAssignment(user);
     setSessionExpired(false);
     showToast(`Login berhasil sebagai ${user.badge}.`, 'success');
     if (user.role === 'walikelas') router.replace('/');
@@ -357,7 +383,7 @@ export function AppProvider({ children }) {
   }
 
   // Mendapatkan Wali Kelas Aktif
-  const activeClassInfo = classesList.find(k => k.id === selectedClassId) || classesList[16];
+  const activeClassInfo = classesList.find(k => k.id === selectedClassId);
 
   // Mendapatkan data leger untuk kelas yang sedang aktif
   const currentLeger = legerByClass[selectedClassId] || [];
@@ -434,7 +460,7 @@ export function AppProvider({ children }) {
       return;
     }
     setLegerByClass(prev => {
-      const currentList = prev[targetClass] ? [...prev[targetClass]] : generateInitialLegerData(targetClass);
+      const currentList = prev[targetClass] ? [...prev[targetClass]] : [];
 
       const updatedList = currentList.map(student => {
         const matched = parsedScores.find(item => {
@@ -506,7 +532,7 @@ export function AppProvider({ children }) {
 
     setClassesList(updatedClasses);
 
-    showToast(`Berhasil mengimpor dan memperbarui penugasan 49 Wali Kelas!`, 'success');
+    showToast('Penugasan wali kelas berhasil diperbarui.', 'success');
   };
 
   // Modal Raport
@@ -585,6 +611,10 @@ export function AppProvider({ children }) {
     <AppContext.Provider
       value={{
         schoolSettings,
+        academicYears,
+        academicYearsLoaded,
+        academicYearsError,
+        refreshAcademicYears: () => setAcademicYearsVersion(value => value + 1),
         saveSchoolSettings,
         waliReportSettings,
         saveWaliReportSettings,
@@ -607,6 +637,8 @@ export function AppProvider({ children }) {
         setSelectedClassId,
         activeClassInfo,
         allClasses: classesList,
+        masterClassError,
+        refreshMasterClasses: () => setMasterClassVersion(value => value + 1),
         setClassesList,
         updateSingleWaliKelas,
         bulkImportWaliKelas,

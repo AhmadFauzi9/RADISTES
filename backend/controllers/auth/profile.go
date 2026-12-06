@@ -150,7 +150,7 @@ func (c *Controller) UpdatePassword(w http.ResponseWriter, r *http.Request, acco
 		helper.Problem(w, http.StatusTooManyRequests, "Server sedang memproses permintaan lain. Coba lagi.")
 		return
 	}
-	err := services.ChangePassword(r.Context(), c.DB, account.ID, session, input.Current, input.New)
+	err := services.ChangePassword(r.Context(), c.DB, account.ID, session, input.Current, input.New, account.GuruCode)
 	if errors.Is(err, services.ErrInvalidCredentials) {
 		helper.Problem(w, http.StatusForbidden, "Password saat ini salah atau sesi sudah berubah.")
 		return

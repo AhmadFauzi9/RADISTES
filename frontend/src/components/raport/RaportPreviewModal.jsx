@@ -56,7 +56,7 @@ export default function RaportPreviewModal() {
                 Preview Raport STS - {previewStudent.nama}
               </h3>
               <p className="text-[10px] text-slate-400 font-mono">
-                NIS: {previewStudent.nis} • Kelas {activeClassInfo?.nama || '8A'} • Rank #{previewStudent.ranking}
+                NIS: {previewStudent.nis} • Kelas {activeClassInfo?.nama || '—'} • Rank #{previewStudent.ranking}
               </p>
             </div>
           </div>

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"radistes/backend/helper"
 	"radistes/backend/models"
 )
 
@@ -63,7 +64,7 @@ func Login(ctx context.Context, db *sql.DB, username, password string) (string, 
 	return token, expiresAt, nil
 }
 
-func ChangePassword(ctx context.Context, db *sql.DB, id uint64, session [32]byte, current, next string) error {
+func ChangePassword(ctx context.Context, db *sql.DB, id uint64, session [32]byte, current, next string, teacherCode ...string) error {
 	salt, expected, err := models.AccountPassword(ctx, db, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrInvalidCredentials
@@ -85,7 +86,14 @@ func ChangePassword(ctx context.Context, db *sql.DB, id uint64, session [32]byte
 	if err != nil {
 		return err
 	}
-	if err := models.UpdateAccountPassword(ctx, db, id, session, expected, newSalt[:], newHash); errors.Is(err, sql.ErrNoRows) {
+	var encrypted []byte
+	if len(teacherCode) > 0 && teacherCode[0] != "" {
+		encrypted, err = helper.EncryptTeacherPassword(teacherCode[0], next)
+		if err != nil {
+			return err
+		}
+	}
+	if err := models.UpdateAccountPassword(ctx, db, id, session, expected, newSalt[:], newHash, encrypted); errors.Is(err, sql.ErrNoRows) {
 		return ErrInvalidCredentials
 	} else {
 		return err

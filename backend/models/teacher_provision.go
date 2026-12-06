@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"radistes/backend/third_party/mysql"
 )
@@ -34,7 +33,7 @@ func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]Unregis
 	return teachers, rows.Err()
 }
 
-func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, preferredUsername string, salt, hash []byte, expiresAt time.Time) (bool, error) {
+func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, preferredUsername string, salt, hash, encrypted []byte) (bool, error) {
 	var name string
 	err := tx.QueryRowContext(ctx, `SELECT nama FROM guru WHERE id = ? FOR UPDATE`, teacherID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -58,8 +57,8 @@ func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, pre
 		username = fallback
 	}
 	for suffix := 1; suffix <= 32; suffix++ {
-		_, err = tx.ExecContext(ctx, `INSERT INTO akun (guru_id, username, nama, salt, password_hash, password_sementara_sampai)
-			VALUES (?, ?, ?, ?, ?, ?)`, teacherID, username, name, salt, hash, expiresAt)
+		_, err = tx.ExecContext(ctx, `INSERT INTO akun (guru_id, username, nama, salt, password_hash, password_sementara_sampai, password_guru_terenkripsi)
+			VALUES (?, ?, ?, ?, ?, NULL, ?)`, teacherID, username, name, salt, hash, encrypted)
 		if err == nil {
 			return true, nil
 		}

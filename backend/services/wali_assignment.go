@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 
+	"radistes/backend/helper"
 	"radistes/backend/third_party/mysql"
 )
 
@@ -21,17 +21,17 @@ var waliYearPattern = regexp.MustCompile(`^[0-9]{4}/[0-9]{4}$`)
 // WaliAssignmentInput identifies an existing class in an existing STS period.
 // GuruID resolves an ambiguous name; zero requests exact-name matching.
 type WaliAssignmentInput struct {
-	Rombel  string `json:"rombel"`
-	Nama    string `json:"nama"`
-	Telepon string `json:"telepon"`
-	GuruID  uint64 `json:"guru_id,omitempty"`
+	Rombel      string `json:"rombel"`
+	Nama        string `json:"nama"`
+	Telepon     string `json:"telepon"`
+	GuruID      uint64 `json:"guru_id,omitempty"`
+	HanyaKosong bool   `json:"hanya_kosong,omitempty"`
 }
 
 type WaliCredential struct {
-	Kode          string    `json:"kode"`
-	Username      string    `json:"username"`
-	Password      string    `json:"password"`
-	BerlakuSampai time.Time `json:"berlaku_sampai"`
+	Kode     string `json:"kode"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 type WaliCandidate struct {
@@ -79,11 +79,10 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 	}
 	defer tx.Rollback()
 	if periodID == 0 {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES (?) ON DUPLICATE KEY UPDATE nama=VALUES(nama)", year); err != nil {
-			return nil, err
-		}
 		var yearID uint64
-		if err := tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", year).Scan(&yearID); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", year).Scan(&yearID); errors.Is(err, sql.ErrNoRows) {
+			return nil, &WaliInputError{Message: "Tahun ajaran belum tersedia di master."}
+		} else if err != nil {
 			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO periode_penilaian (tahun_ajaran_id,semester,jenis) VALUES (?,?,'STS') ON DUPLICATE KEY UPDATE jenis=VALUES(jenis)", yearID, semester); err != nil {
@@ -109,6 +108,12 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 	created := []WaliCredential{}
 	seenTeacher := map[uint64]bool{}
 	for i, input := range rows {
+		var masterID uint64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM master_kelas WHERE kode=? FOR UPDATE", input.Rombel).Scan(&masterID); errors.Is(err, sql.ErrNoRows) {
+			return nil, &WaliInputError{Row: i + 1, Message: "Kelas tidak tersedia di master kelas."}
+		} else if err != nil {
+			return nil, err
+		}
 		var classID uint64
 		err = tx.QueryRowContext(ctx, `SELECT r.id FROM rombel r
 			JOIN periode_penilaian p ON p.tahun_ajaran_id=r.tahun_ajaran_id
@@ -132,6 +137,15 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		if err != nil {
 			return nil, err
+		}
+		if input.HanyaKosong {
+			var occupied bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE periode_id=? AND rombel_id=?)", periodID, classID).Scan(&occupied); err != nil {
+				return nil, err
+			}
+			if occupied {
+				return nil, &WaliInputError{Row: i + 1, Message: "Kelas sudah memiliki wali. Muat ulang data sebelum melanjutkan."}
+			}
 		}
 		if input.Nama == "" {
 			assignments = append(assignments, resolved{classID: classID, row: i + 1})
@@ -197,14 +211,21 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 			if err != nil {
 				return nil, err
 			}
-			expires := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second)
-			base := WaliUsernameBase(input.Nama)
+			encrypted, err := helper.EncryptTeacherPassword(code, password)
+			if err != nil {
+				return nil, err
+			}
+			bases := WaliUsernameBases(input.Nama)
 			var username string
-			for suffix := 0; suffix < 1000; suffix++ {
-				username = WaliUsernameCandidate(base, suffix)
+			for attempt := 0; attempt < len(bases)+999; attempt++ {
+				if attempt < len(bases) {
+					username = bases[attempt]
+				} else {
+					username = WaliUsernameCandidate(bases[0], attempt-len(bases)+1)
+				}
 				_, err = tx.ExecContext(ctx, `INSERT INTO akun
-					(guru_id,username,nama,salt,password_hash,password_sementara_sampai)
-					VALUES (?,?,?,?,?,?)`, teacherID, username, input.Nama, salt[:], hash, expires)
+					(guru_id,username,nama,salt,password_hash,password_sementara_sampai,password_guru_terenkripsi)
+					VALUES (?,?,?,?,?,NULL,?)`, teacherID, username, input.Nama, salt[:], hash, encrypted)
 				if err == nil {
 					break
 				}
@@ -216,7 +237,7 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 			if err != nil {
 				return nil, fmt.Errorf("tidak dapat membuat username wali: %w", err)
 			}
-			created = append(created, WaliCredential{Kode: code, Username: username, Password: password, BerlakuSampai: expires})
+			created = append(created, WaliCredential{Kode: code, Username: username, Password: password})
 		} else if err != nil {
 			return nil, err
 		} else if !active {

@@ -347,9 +347,14 @@ export default function LegerPage() {
             <tbody className="divide-y divide-slate-200 font-sans">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={activeTab === 'nilai' ? allMapel.length + 9 : 15} className="py-8 text-center text-slate-400">
-                    <i className="fa-solid fa-inbox text-2xl mb-1 block"></i>
-                    Tidak ada siswa yang cocok dengan filter atau pencarian.
+                  <td
+                    colSpan={activeTab === 'nilai' ? allMapel.length + 9 : 15}
+                    className="py-8 px-4 align-middle text-slate-400"
+                  >
+                    <div className="flex items-center justify-center gap-2.5 text-center">
+                      <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
+                      <span>Tidak ada siswa yang cocok dengan filter atau pencarian.</span>
+                    </div>
                   </td>
                 </tr>
               ) : (
