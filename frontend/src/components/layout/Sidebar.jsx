@@ -25,66 +25,73 @@ export default function Sidebar({ collapsed }) {
       path: '/',
       visible: true 
     },
-    { 
-      key: 'data-siswa', 
-      title: 'Data Siswa',
-      icon: 'fa-users', 
-      path: '/data-siswa',
-      visible: isSuperAdmin || isWaliKelas
-    },
     {
       key: 'data-master',
       title: 'Data Master',
-      visible: isSuperAdmin,
+      visible: isSuperAdmin || isWaliKelas,
       children: [
-        { key: 'wali-kelas', title: 'Wali Kelas', icon: 'fa-user-tie', path: '/wali-kelas' },
-        { key: 'guru-mapel', title: 'Guru Mapel', icon: 'fa-chalkboard-user', path: '/guru-mapel' },
-        { key: 'mata-pelajaran', title: 'Mata Pelajaran', icon: 'fa-book-open', path: '/mata-pelajaran' },
+        { key: 'data-siswa', title: 'Data Siswa', icon: 'fa-users', path: '/data-siswa', visible: isSuperAdmin || isWaliKelas },
+        { key: 'master-kelas', title: 'Kelas & Tahun Ajaran', icon: 'fa-school', path: '/master-kelas', visible: isSuperAdmin },
+        { key: 'wali-kelas', title: 'Wali Kelas', icon: 'fa-user-tie', path: '/wali-kelas', visible: isSuperAdmin },
+        { key: 'guru-mapel', title: 'Guru Mapel', icon: 'fa-chalkboard-user', path: '/guru-mapel', visible: isSuperAdmin },
+        { key: 'mata-pelajaran', title: 'Mata Pelajaran', icon: 'fa-book-open', path: '/mata-pelajaran', visible: isSuperAdmin },
       ],
     },
-    { 
-      key: 'leger', 
-      title: 'Leger', 
-      icon: 'fa-table-list', 
-      path: '/leger', 
-      badge: isWaliKelas ? currentUser.kelasWali : null,
-      // Guru Mapel murni TIDAK BOLEH mengakses halaman Leger Raport!
-      visible: !isGuruMapelOnly 
-    },
-    { 
-      key: 'cetak-raport', 
-      title: 'Raport', 
-      icon: 'fa-print', 
-      path: '/cetak-raport', 
-      badge: isWaliKelas ? currentUser.kelasWali : null,
-      // Guru Mapel murni TIDAK BOLEH mencetak raport kelas!
-      visible: !isGuruMapelOnly 
-    },
-    { 
-      key: 'setor-nilai', 
-      title: 'Setor Nilai', 
-      icon: 'fa-file-excel', 
-      path: '/setor-nilai', 
-      notifCount: pendingSubmissions.length,
-      badge: isGuruMapelOnly ? 'Utama' : null,
-      visible: true 
-    },
     {
-      key: 'nilai-terbaik', title: 'Nilai Terbaik', icon: 'fa-trophy', path: '/nilai-terbaik',
-      visible: isGuruMapelOnly || isWaliKelas
+      key: 'penilaian-raport',
+      title: 'Penilaian & Raport',
+      visible: true,
+      children: [
+        { 
+          key: 'setor-nilai', 
+          title: 'Setor Nilai', 
+          icon: 'fa-file-excel', 
+          path: '/setor-nilai', 
+          notifCount: pendingSubmissions.length,
+          badge: isGuruMapelOnly ? 'Utama' : null,
+          visible: true 
+        },
+        { 
+          key: 'leger', 
+          title: 'Leger', 
+          icon: 'fa-table-list', 
+          path: '/leger', 
+          badge: isWaliKelas ? currentUser.kelasWali : null,
+          // Guru Mapel murni TIDAK BOLEH mengakses halaman Leger Raport!
+          visible: !isGuruMapelOnly 
+        },
+        { 
+          key: 'cetak-raport', 
+          title: 'Raport', 
+          icon: 'fa-print', 
+          path: '/cetak-raport', 
+          badge: isWaliKelas ? currentUser.kelasWali : null,
+          // Guru Mapel murni TIDAK BOLEH mencetak raport kelas!
+          visible: !isGuruMapelOnly 
+        },
+        {
+          key: 'nilai-terbaik',
+          title: 'Nilai Terbaik',
+          icon: 'fa-trophy',
+          path: '/nilai-terbaik',
+          visible: isGuruMapelOnly || isWaliKelas
+        },
+      ],
     },
     { 
       key: 'pengaturan', 
       title: 'Pengaturan', 
       visible: isSuperAdmin || isWaliKelas,
       children: [
-        { key: 'pengaturan-umum', title: 'Settings Raport', icon: 'fa-gear', path: '/pengaturan' },
-        ...(isSuperAdmin ? [{ key: 'master-kelas', title: 'Kelas & Tahun Ajaran', icon: 'fa-school', path: '/master-kelas' }] : []),
+        { key: 'pengaturan-umum', title: 'Settings Raport', icon: 'fa-gear', path: '/pengaturan', visible: true },
       ],
     }
   ];
 
-  const visibleMenus = ALL_MENU_ITEMS.filter(m => m.visible);
+  const visibleMenus = ALL_MENU_ITEMS
+    .filter(m => m.visible)
+    .map(m => m.children ? { ...m, children: m.children.filter(c => c.visible !== false) } : m)
+    .filter(m => !m.children || m.children.length > 0);
 
   function renderMenuLink(item) {
     const isActive = pathname === item.path || (item.path !== '/' && pathname.startsWith(item.path));
@@ -168,16 +175,17 @@ export default function Sidebar({ collapsed }) {
         </div>}
 
         {visibleMenus.map(item => item.children ? (
-          <React.Fragment key={item.key}>
-            <div role="group" aria-label={item.title}
-              className="my-1 flex shrink-0 flex-col items-stretch gap-1">
-              {!collapsed && <p className="flex items-center gap-2 whitespace-nowrap px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 after:h-px after:flex-1 after:bg-slate-700/80 after:content-['']">
+          <div key={item.key} role="group" aria-label={item.title}
+            className="my-1 flex shrink-0 flex-col items-stretch gap-1">
+            {collapsed ? (
+              <hr className="mx-2 my-1 border-slate-800" />
+            ) : (
+              <p className="flex items-center gap-2 whitespace-nowrap px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-400 after:h-px after:flex-1 after:bg-slate-700/80 after:content-['']">
                 {item.title}
-              </p>}
-              {item.children.map(renderMenuLink)}
-            </div>
-            <hr className="mx-2 my-1 border-slate-800" />
-          </React.Fragment>
+              </p>
+            )}
+            {item.children.map(renderMenuLink)}
+          </div>
         ) : renderMenuLink(item))}
 
         {/* Tombol Logout Sesuai ExamLAN Pro */}

@@ -109,7 +109,7 @@ function SchoolSettingsForm() {
       
       {/* Header Info */}
       <div className="module-panel space-y-3">
-        <ModuleHeading label="Konfigurasi Raport" title="Pengaturan Raport STS" description="Kelola kop surat, tahun pelajaran, dan tanda tangan raport." />
+        <ModuleHeading label="Pengaturan" title="Pengaturan Raport STS" description="Kelola kop surat, tahun pelajaran, dan tanda tangan raport." />
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
