@@ -1,0 +1,38 @@
+# Daftar Pekerjaan RADISTES yang Belum Selesai
+
+**Tanggal pemeriksaan:** 7 Desember 2026
+
+**Acuan:** [Master Plan Backend Go](master%20plan.md), kode pada working tree, dan panduan di `docs/menu/`.
+
+**Cakupan:** pekerjaan yang teridentifikasi dari pemeriksaan rencana, dokumentasi, dan kode terkait. Daftar ini bukan hasil audit menyeluruh setiap baris kode atau bukti bahwa aplikasi siap dipakai secara resmi. Kondisi dapat berubah setelah dokumen ini dibuat.
+
+Target awal tetap **satu rombel dan satu periode STS**, dari penyiapan data hingga cetak raport. Integrasi SI-MATSAMA merupakan tahap lanjutan. Perubahan tampilan atau perilaku mengikuti ketentuan persetujuan dalam pedoman proyek.
+
+## Prioritas untuk alur satu rombel dan satu periode
+
+- [x] **Tuntaskan master mata pelajaran bersama.** Katalog server menggunakan data awal browser Admin; penugasan dan koreksi memeriksa mapel aktif, sementara riwayat nilai tetap tersimpan. Uji database sintetis memeriksa migrasi, revisi, mapel tidak dikenal dan nonaktif, serta riwayat; uji browser memeriksa inisialisasi, edit dan status lintas sesi, filter Guru Mapel, serta pembacaan oleh akun guru. Bukti: [panduan mata pelajaran](docs/menu/08-mata-pelajaran.md), [layanan master](backend/services/subject_catalog.go), [uji integrasi](backend/services/student_management_integration_test.go). Pengujian dengan data sekolah tetap mengikuti butir pemeriksaan sebelum pemakaian sekolah di bawah.
+- [x] **Simpan pengaturan dan aset raport di server.** Kop, semester, logo dan tanda tangan disimpan di Go/MySQL. Pengaturan wali dikaitkan dengan guru, rombel dan periode; pengaturan awal diambil dari browser masing-masing sesuai keputusan pemilik. Uji database sintetis memeriksa akses, konflik dan pergantian wali; uji browser memeriksa perpindahan data, gambar tanpa perubahan, serta pratinjau Admin dari sesi wali. Bukti: [panduan pengaturan](docs/menu/13-pengaturan.md), [layanan pengaturan](backend/services/report_settings.go), [uji integrasi](backend/services/student_management_integration_test.go).
+- [x] **Sediakan penyelesaian penugasan guru mapel ganda yang sudah memiliki nilai.** Admin dapat mengakhiri penugasan yang tidak dipakai tanpa menghapus draft, setoran, atau nilai Leger, kemudian menugaskan guru pengganti. Penugasan yang diakhiri tidak lagi dapat dipakai guru untuk mengirim nilai. Diuji pada database sintetis; lihat [panduan guru mapel](docs/menu/07-guru-mapel.md) dan [uji integrasi](backend/services/student_management_integration_test.go).
+- [ ] **Tuntaskan pemeriksaan impor DKN.** Parser frontend melewati sebagian baris yang kosong atau nilainya tidak valid; pastikan pengguna mendapat hasil pemeriksaan yang memadai dan data tidak terlewat tanpa disadari. Bedakan impor ke draft guru dan impor langsung ke Leger Admin, lalu uji validasi, identitas siswa, nilai nol, dan dampak kunci. Setiap perubahan perilaku yang terlihat memerlukan persetujuan. Bukti: [modal impor DKN](frontend/src/components/import/ImportDknModal.jsx), [master plan, bagian 5](master%20plan.md).
+- [ ] **Uji perhitungan dan konflik nilai secara menyeluruh.** Draft dan setoran sudah tersimpan di server, sedangkan total, rata-rata, dan peringkat Leger masih dihitung frontend. Cocokkan hasil dengan aturan acuan untuk nol, kosong, desimal, nilai seri, mapel aktif, koreksi lintas sesi, serta penguncian yang bersamaan dengan pengiriman. Jangan menyatakan seluruh kriteria penilaian lulus hanya berdasarkan uji yang sudah ada. Bukti: [panduan Leger](docs/menu/11-leger.md), [master plan, tahap 3](master%20plan.md).
+- [ ] **Uji keluaran raport A4 satu siswa dan massal.** Periksa pratinjau, unduhan dan cetak: satu halaman per siswa, hasil filter, data orang tua, tanda tangan, catatan panjang, dan ketajaman aset. Uji pada lingkungan dan printer yang digunakan sekolah. Bukti: [panduan raport](docs/menu/12-raport.md), [template raport](frontend/src/components/raport/PrintableRaport.jsx).
+- [ ] **Tentukan penanganan data lama di browser.** Draft nilai lama tidak dipindahkan otomatis ke server. Pengaturan dan aset memiliki mekanisme data awal dari browser Admin dan masing-masing wali, tetapi data yang tidak cocok atau berasal dari perangkat lain tetap harus diperiksa. Jangan menganggap semua data lama sudah tersedia di MySQL.
+- [ ] **Putuskan aturan perpindahan siswa dan perlindungan riwayat.** Pastikan perubahan identitas atau keanggotaan pada periode lain tidak mengubah hasil historis secara tidak semestinya, dan sepakati perlakuan perpindahan rombel dalam satu semester sebelum raport resmi diterbitkan. Bukti: [master plan, bagian 4](master%20plan.md).
+
+## Pemeriksaan sebelum pemakaian sekolah
+
+- [ ] **Uji alur lengkap dengan data sintetis dan beberapa sesi:** Admin menyiapkan master dan siswa, guru menyimpan serta mengirim nilai, wali memeriksa, mengisi data pendukung, mengunci, lalu mencetak. Catat lingkungan, langkah, hasil aktual, dan perbedaan dari acuan frontend.
+- [ ] **Uji pada salinan data sekolah.** Cocokkan jumlah dan identitas siswa, kelas, penugasan, nilai, dan hasil raport untuk satu rombel dan satu periode. Uji pencadangan serta pemulihan sebelum peralihan; jangan langsung memigrasikan data sekolah tanpa pencocokan.
+- [ ] **Verifikasi layanan lingkungan nyata.** Periksa migrasi dan konfigurasi pada lingkungan sasaran serta, bila fitur email dipakai, pengiriman SMTP dan penerimaan email dengan akun uji. Pengujian terisolasi tidak membuktikan konfigurasi sekolah sudah benar. Lihat [panduan keamanan akun](docs/menu/03-keamanan-akun.md).
+- [ ] **Periksa kembali hak akses dan semua perilaku antarmuka yang relevan.** Bandingkan kondisi data setara pada frontend acuan dan implementasi berjalan untuk Admin, Wali Kelas, dan Guru Mapel; catat kasus yang belum diuji, termasuk kondisi gagal, impor besar, dan sesi bersamaan.
+- [ ] **Selaraskan dokumentasi setelah perubahan.** Periksa kembali indeks menu dan panduan yang masih menyebut perilaku lama atau memiliki keterangan berbeda, termasuk status hapus penugasan wali. Bedakan hasil baca kode dari hasil uji aplikasi berjalan. Bukti: [indeks panduan](docs/menu/README.md), [controller wali](backend/controllers/wali/controller.go).
+
+## Pekerjaan lain dan tahap lanjutan
+
+- [ ] **Riwayat aktivitas Admin:** pencatatan aktivitas umum dan API daftar belum terhubung; tentukan kejadian yang perlu dicatat. Bukti: [panduan aktivitas akun](docs/menu/04-riwayat-aktivitas.md).
+- [ ] **Integrasi SI-MATSAMA:** verifikasi kontrak dan instalasi, pemilik data, serta pencocokan identitas siswa, kelas, dan tahun ajaran. Pemetaan atau nama yang sama belum membuktikan sinkronisasi. Kerjakan setelah tahap aplikasi mandiri sesuai master plan dan keputusan pemilik. Bukti: [master kelas](docs/menu/14-master-kelas.md), [master tahun ajaran](docs/menu/15-master-tahun-ajaran.md).
+- [ ] **Penerbitan resmi dan arsip versi raport:** tetapkan aturan bersama pemilik sebelum membangun fitur penerbitan atau arsip; fitur tersebut belum termasuk bukti selesai pada alur cetak saat ini. Bukti: [master plan](master%20plan.md).
+
+## Bukti yang sudah ada dan batasnya
+
+Pada pekerjaan sebelumnya, tes Go dan 18 tes frontend dilaporkan lulus. Uji integrasi menggunakan database sintetis memeriksa antara lain penugasan ganda dan penolakan pengiriman pada data lama yang ganda. Uji browser sintetis memeriksa draft lintas sesi, setoran, Leger, data pendukung, kunci, dan status Admin. Hasil tersebut tidak membuktikan seluruh kasus di atas, data sekolah, hasil printer, atau kesiapan produksi. Pada pembuatan daftar ini tes tidak dijalankan ulang dan `pnpm build` tidak dijalankan.

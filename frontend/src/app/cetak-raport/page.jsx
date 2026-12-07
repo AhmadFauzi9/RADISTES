@@ -11,7 +11,6 @@ import RaportMetadata from '@/components/raport/RaportMetadata';
 import { prepareRaportPrint } from '@/lib/raportPrint';
 import { downloadLegerExcel } from '@/lib/legerExcel';
 import { subjectGrade } from '@/lib/masterData';
-import { studentBiodataKey } from '@/lib/studentBiodata';
 
 export default function CetakRaportPage() {
   const {
@@ -24,7 +23,6 @@ export default function CetakRaportPage() {
     allClasses,
     allMapel,
     legerByClass,
-    studentBiodata,
     classStatus,
     changeReportStudent,
     openRaportModal,
@@ -35,7 +33,7 @@ export default function CetakRaportPage() {
   const [sectionFilter, setSectionFilter] = useState(isWaliKelas ? currentUser?.kelasWali?.slice(1) || '' : '');
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [printJob, setPrintJob] = useState(null);
   const printRaportRef = useRef(null);
   const [editing, setEditing] = useState(null);
@@ -481,7 +479,7 @@ export default function CetakRaportPage() {
                 student={student}
                 subjects={allMapel}
                 classInfo={student.classInfo || activeClassInfo}
-                parentName={studentBiodata[studentBiodataKey(student.classInfo?.id ?? student.studentClassId, student.nis)]?.namaOrangTua}
+                parentName={student.namaOrangTua || ''}
                 schoolSettings={schoolSettings}
                 waliReportSettings={waliReportSettings}
                 totalStudents={(legerByClass[student.studentClassId] || []).length}

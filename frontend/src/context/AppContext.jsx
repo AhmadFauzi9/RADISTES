@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { 
   SCHOOL_INFO, 
@@ -9,10 +9,11 @@ import {
   roundLegerGrade
 } from '@/lib/masterData';
 import { readStudentBiodata, storeStudentBiodata, studentBiodataKey, STUDENT_BIODATA_KEY } from '@/lib/studentBiodata';
-import { readWaliReportSettings, storeWaliReportSettings, WALI_REPORT_SETTINGS_KEY } from '@/lib/waliReportSettings';
-import { activeLegerSubjects, readSubjectCatalog } from '@/lib/subjectCatalog';
+import { readWaliReportSettings } from '@/lib/waliReportSettings';
+import { activeLegerSubjects, readSubjectCatalog, isSubjectActive } from '@/lib/subjectCatalog';
+import { mergeStudentRosters } from '@/lib/studentRoster';
 
-import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
+import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, readTeachingClasses, readClassStudents, readLegerLocks, updateLegerLock, readClassLedger, correctClassLedger, saveReportSupport, readSubmissionStatuses, readSubjectCatalogFromServer, saveSubjectCatalogToServer, readReportSettings, saveReportSettings, readReportWaliSettings, saveReportWaliSettings, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 
 function portalAccount(profile, teachers) {
   if (!profile || !['admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
@@ -31,6 +32,8 @@ function portalAccount(profile, teachers) {
 
 const AppContext = createContext(null);
 const SCHOOL_SETTINGS_KEY = 'radistes_school_settings';
+const REPORT_FIELDS = ['yayasan','namaMadrasah','nsm','npsn','alamatKop','alamatLengkap','judulRaport','semester','ujian','tglRaport','titimangsa','kepalaMadrasah','nipKepala','nipyKepala','deadlineSetor','logoKop','ttdKepala'];
+const reportPayload = settings => Object.fromEntries(REPORT_FIELDS.map(key => [key, String(settings[key] ?? '')]));
 
 function parseSchoolSettings(value) {
   const saved = JSON.parse(value);
@@ -42,9 +45,15 @@ export function AppProvider({ children }) {
   const router = useRouter();
   // Pengaturan Sekolah & Raport
   const [schoolSettings, setSchoolSettings] = useState(SCHOOL_INFO);
-  const subjectCatalog = schoolSettings.subjectCatalog;
+  const [subjectCatalog, setSubjectCatalog] = useState([]);
+  const [subjectCatalogReady, setSubjectCatalogReady] = useState(false);
+  const subjectRevision = useRef(0);
+  const subjectSaving = useRef(false);
   const allMapel = useMemo(() => activeLegerSubjects(readSubjectCatalog(subjectCatalog)), [subjectCatalog]);
   const [waliReportSettings, setWaliReportSettings] = useState({});
+  const [reportSettingsReady, setReportSettingsReady] = useState(false);
+  const reportRevision = useRef(0);
+  const waliRevisions = useRef({});
   const [studentBiodata, setStudentBiodata] = useState({});
 
   // Master kelas berdasarkan tahun ajaran dan penugasan wali.
@@ -57,6 +66,8 @@ export function AppProvider({ children }) {
   const [teachersLoaded, setTeachersLoaded] = useState(false);
   const [teachersError, setTeachersError] = useState('');
   const [teachersVersion, setTeachersVersion] = useState(0);
+  const [rosterVersion, setRosterVersion] = useState(0);
+  const [rosterAccess, setRosterAccess] = useState(null);
   const [submissionRecordsByPeriod, setSubmissionRecordsByPeriod] = useState({});
   const periodKey = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const submissionRecords = submissionRecordsByPeriod[periodKey] || {};
@@ -64,6 +75,12 @@ export function AppProvider({ children }) {
     ...previous, [periodKey]: typeof update === 'function' ? update(previous[periodKey] || {}) : update,
   }));
   const [gradeDraftEdits, setGradeDraftEdits] = useState({});
+  const supportPending = useRef(new Map());
+  const supportVersions = useRef(new Map());
+  const supportQueues = useRef(new Map());
+  const gradeQueues = useRef(new Map());
+  const failedGradeWrites = useRef(new Map());
+  const sessionGeneration = useRef(0);
 
   const recordSubmission = (classId, subjectKey, sent = false) => {
     if (!currentUser || currentUser.role === 'admin') return;
@@ -80,6 +97,80 @@ export function AppProvider({ children }) {
 
   // User yang sedang Login (Default: null agar wajib login)
   const [currentUser, setCurrentUser] = useState(null);
+
+  useEffect(() => {
+    setReportSettingsReady(false);
+    if (!currentUser) return;
+    const controller = new AbortController();
+    (async () => {
+      let result = await readReportSettings(controller.signal);
+      if (!result.data && currentUser.role === 'admin') {
+        const local = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
+        try { await saveReportSettings(reportPayload(local), result.revision, controller.signal); }
+        catch (error) { if (error.status !== 422) throw error; const fresh = await readReportSettings(controller.signal); if (!fresh.data) throw error; }
+        result = await readReportSettings(controller.signal);
+      }
+      if (!result.data) throw new Error('Pengaturan raport belum disiapkan oleh Admin.');
+      if (!controller.signal.aborted) { reportRevision.current = result.revision; setSchoolSettings(previous => ({ ...previous, ...result.data })); setReportSettingsReady(true); }
+    })().catch(error => { if (error.name !== 'AbortError') showToast(error.message, 'warning'); });
+    return () => controller.abort();
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    setWaliReportSettings({}); waliRevisions.current = {};
+    if (!currentUser || !rosterAccess?.periodId) return;
+    const controller = new AbortController();
+    (async () => {
+      const data = await readReportWaliSettings(rosterAccess.periodId, controller.signal);
+      if (currentUser.role === 'walikelas') {
+        const item = data.wali.find(row => row.rombel === currentUser.kelasWali);
+        const old = readWaliReportSettings(localStorage)[item?.rombel];
+        if (item?.legacy_safe && item.revision === 0 && old?.owner === item.owner.trim().toLowerCase() && (old.nipy || old.signature)) {
+          try { item.revision = (await saveReportWaliSettings(item.rombel_id, rosterAccess.periodId, 0, old.nipy || '', old.signature || '', controller.signal)).revision; item.nipy = old.nipy || ''; item.signature = old.signature || ''; }
+          catch (error) { if (error.status !== 422) throw error; const fresh = await readReportWaliSettings(rosterAccess.periodId, controller.signal); const match = fresh.wali.find(row => row.rombel_id === item.rombel_id); if (!match?.revision) throw error; Object.assign(item, match); }
+        }
+      }
+      if (!controller.signal.aborted) { waliRevisions.current = Object.fromEntries(data.wali.map(item => [item.rombel, item.revision])); setWaliReportSettings(Object.fromEntries(data.wali.map(item => [item.rombel, { owner: item.owner.trim().toLowerCase(), nipy: item.nipy, signature: item.signature }]))); }
+    })().catch(error => { if (error.name !== 'AbortError') showToast(error.message, 'warning'); });
+    return () => controller.abort();
+  }, [currentUser?.id, rosterAccess?.periodId]);
+
+  useEffect(() => {
+    setSubjectCatalogReady(false);
+    setSubjectCatalog([]);
+    if (!currentUser) return;
+    const controller = new AbortController();
+    (async () => {
+      let data = await readSubjectCatalogFromServer(controller.signal);
+      if (!data.initialized && currentUser.role === 'admin') {
+        const local = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
+        const items = readSubjectCatalog(local.subjectCatalog).map(item => ({ ...item, active: isSubjectActive(item), parentId: item.parentId || '' }));
+        try { await saveSubjectCatalogToServer(items, data.revision, controller.signal); }
+        catch (error) {
+          if (error.status !== 422) throw error;
+          const current = await readSubjectCatalogFromServer(controller.signal);
+          if (!current.initialized) throw error;
+        }
+        data = await readSubjectCatalogFromServer(controller.signal);
+      }
+      if (!data.initialized) throw new Error('Master mata pelajaran belum disiapkan oleh Admin.');
+      if (!controller.signal.aborted) { subjectRevision.current = data.revision; setSubjectCatalog(data.items); setSubjectCatalogReady(true); }
+    })().catch(error => { if (error.name !== 'AbortError') showToast(error.message, 'warning'); });
+    return () => controller.abort();
+  }, [currentUser?.id]);
+
+  const saveSubjectCatalog = async items => {
+    if (currentUser?.role !== 'admin' || !subjectCatalogReady || subjectSaving.current) return false;
+    subjectSaving.current = true;
+    const previous = subjectCatalog;
+    try {
+      const normalized = readSubjectCatalog(items).map(item => ({ ...item, active: isSubjectActive(item), parentId: item.parentId || '' }));
+      setSubjectCatalog(normalized);
+      const result = await saveSubjectCatalogToServer(normalized, subjectRevision.current);
+      subjectRevision.current = result.revision; setSubjectCatalog(normalized); return true;
+    } catch (error) { setSubjectCatalog(previous); showToast(error.message, 'warning'); return false; }
+    finally { subjectSaving.current = false; }
+  };
   const [sessionExpired, setSessionExpired] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
   const [academicYears, setAcademicYears] = useState([]);
@@ -88,7 +179,7 @@ export function AppProvider({ children }) {
   const [academicYearsVersion, setAcademicYearsVersion] = useState(0);
 
   useEffect(() => {
-    if (!currentUser || !academicYearsLoaded || !schoolSettings.tahunAjaran) {
+    if (!currentUser || !reportSettingsReady || !academicYearsLoaded || !schoolSettings.tahunAjaran) {
       setTeachersList([]); setTeachersLoaded(false); return;
     }
     const controller = new AbortController();
@@ -113,7 +204,7 @@ export function AppProvider({ children }) {
       setTeachersError(''); setTeachersLoaded(true);
     }).catch(error => { if (error.name !== 'AbortError') { setTeachersList([]); setTeachersError(error.message); setTeachersLoaded(true); } });
     return () => controller.abort();
-  }, [currentUser?.id, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, teachersVersion]);
+  }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, teachersVersion]);
 
   useEffect(() => {
     if (!currentUser) { setAcademicYears([]); setAcademicYearsLoaded(false); return; }
@@ -139,7 +230,7 @@ export function AppProvider({ children }) {
   const [selectedClassId, setSelectedClassId] = useState('');
 
   useEffect(() => {
-    if (!currentUser || !academicYearsLoaded || !schoolSettings.tahunAjaran) { setClassesList([]); return; }
+    if (!currentUser || !reportSettingsReady || !academicYearsLoaded || !schoolSettings.tahunAjaran) { setClassesList([]); return; }
     const controller = new AbortController();
     setClassesList([]);
     setMasterClassError('');
@@ -156,12 +247,12 @@ export function AppProvider({ children }) {
       setSelectedClassId(previous => classes.some(item => item.id === previous) ? previous : (currentUser.kelasWali || classes[0]?.id || ''));
     }).catch(error => { if (error.name !== 'AbortError') setMasterClassError(error.message); });
     return () => controller.abort();
-  }, [currentUser?.id, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, masterClassVersion]);
+  }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, masterClassVersion]);
 
   useEffect(() => {
     if (!currentUser) return;
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') { setMasterClassVersion(value => value + 1); setAcademicYearsVersion(value => value + 1); setTeachersVersion(value => value + 1); }
+      if (document.visibilityState === 'visible') { setMasterClassVersion(value => value + 1); setAcademicYearsVersion(value => value + 1); setTeachersVersion(value => value + 1); setRosterVersion(value => value + 1); }
     };
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
@@ -169,11 +260,44 @@ export function AppProvider({ children }) {
 
   // Database Leger per Kelas
   const [legerByYear, setLegerByYear] = useState({});
-  const storedLegerByClass = legerByYear[schoolSettings.tahunAjaran] || {};
+  const storedLegerByClass = legerByYear[periodKey] || {};
   const setLegerByClass = useCallback(update => {
-    const year = schoolSettings.tahunAjaran;
-    setLegerByYear(previous => ({ ...previous, [year]: typeof update === 'function' ? update(previous[year] || {}) : update }));
-  }, [schoolSettings.tahunAjaran]);
+    setLegerByYear(previous => ({ ...previous, [periodKey]: typeof update === 'function' ? update(previous[periodKey] || {}) : update }));
+  }, [periodKey]);
+
+  useEffect(() => {
+    if (!currentUser || !reportSettingsReady || !academicYearsLoaded || !schoolSettings.tahunAjaran) return;
+    const controller = new AbortController();
+    setRosterAccess(null);
+    (async () => {
+      const periods = await readWaliPeriods(controller.signal);
+      const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
+      if (!period) { if (!controller.signal.aborted) setLegerByClass({}); return; }
+      const waliClasses = await readWaliClasses(period.id, controller.signal);
+      const teachingClasses = currentUser.role !== 'admin' ? await readTeachingClasses(period.id, controller.signal) : { rombel: [] };
+      const classes = [...new Map([...waliClasses.rombel, ...teachingClasses.rombel].map(item => [item.id, item])).values()];
+      const [lists, locks, ledgers, statuses] = await Promise.all([Promise.all(classes.map(item => readClassStudents(item.id, period.id, controller.signal))), readLegerLocks(period.id, controller.signal), Promise.all(classes.map(item => readClassLedger(item.id, period.id, controller.signal))), readSubmissionStatuses(period.id, controller.signal)]);
+      if (controller.signal.aborted) return;
+      lists.forEach((list,index) => list.siswa.forEach(student => { const key = `${period.id}:${list.rombel_id}:${student.id}`; const revision = ledgers[index].pendukung.find(item => item.siswa_id === student.id)?.revisi ?? 0; if (!supportPending.current.has(key) && revision >= (supportVersions.current.get(key) ?? 0)) supportVersions.current.set(key, revision); }));
+      setRosterAccess({ periodId: period.id, classes: Object.fromEntries(classes.map(item => [item.kode, item.id])) });
+      setClassStatus(previous => Object.fromEntries(classes.map(item => [item.kode, { ...previous[item.kode], isLocked: Boolean(locks.kunci.find(lock => lock.rombel_id === item.id)?.terkunci) }])));
+      setLegerByClass(previous => {
+        const merged = mergeStudentRosters(lists, previous, ledgers);
+        lists.forEach((list,index) => { merged[list.kode_rombel] = merged[list.kode_rombel].map(student => {
+          const key = `${period.id}:${list.rombel_id}:${student.id}`;
+          const pending = supportPending.current.get(key);
+          if (pending) return { ...student, ...pending };
+          const revision = ledgers[index].pendukung.find(item => item.siswa_id === student.id)?.revisi ?? 0;
+          const prior = previous[list.kode_rombel]?.find(item => item.id === student.id);
+          if (prior && revision < (supportVersions.current.get(key) ?? 0)) return { ...student, pengembanganDiri: prior.pengembanganDiri, akhlak: prior.akhlak, absensi: prior.absensi, catatanWali: prior.catatanWali };
+          return student;
+        }); });
+        return merged;
+      });
+      setSubmissionRecords(Object.fromEntries(statuses.setoran.map(item => [[item.kode_guru,item.rombel,item.mapel_kode].join(':'), { sent: item.revisi_terkirim !== null && item.revisi === item.revisi_terkirim, sentAt: item.revisi_terkirim !== null ? true : null }])));
+    })().catch(error => { if (error.name !== 'AbortError') { setLegerByClass({}); showToast(`Daftar siswa gagal dimuat: ${error.message}`, 'warning'); } });
+    return () => controller.abort();
+  }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, rosterVersion, setLegerByClass]);
   const legerByClass = useMemo(() => Object.fromEntries(
     Object.entries(storedLegerByClass).map(([classId, students]) => [
       classId,
@@ -210,11 +334,6 @@ export function AppProvider({ children }) {
       console.error(error);
     }
     try {
-      setWaliReportSettings(readWaliReportSettings(localStorage));
-    } catch (error) {
-      console.error(error);
-    }
-    try {
       setStudentBiodata(readStudentBiodata(localStorage));
     } catch (error) {
       console.error(error);
@@ -236,21 +355,6 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     const handleStorage = (event) => {
-      if (event.storageArea === localStorage && (event.key === SCHOOL_SETTINGS_KEY || event.key === null)) {
-        try {
-          const saved = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
-          setSchoolSettings(previous => ({ ...saved, tahunAjaran: previous.tahunAjaran }));
-        } catch (error) {
-          console.error(error);
-        }
-      }
-      if (event.storageArea === localStorage && (event.key === WALI_REPORT_SETTINGS_KEY || event.key === null)) {
-        try {
-          setWaliReportSettings(readWaliReportSettings(localStorage));
-        } catch (error) {
-          console.error(error);
-        }
-      }
       if (event.storageArea === localStorage && (event.key === STUDENT_BIODATA_KEY || event.key === null)) {
         try {
           setStudentBiodata(readStudentBiodata(localStorage));
@@ -274,6 +378,11 @@ export function AppProvider({ children }) {
 
   const clearLocalSession = useCallback(() => {
     setCurrentUser(null);
+    setLegerByYear({});
+    setRosterAccess(null);
+    setClassStatusByPeriod({});
+    sessionGeneration.current += 1;
+    supportPending.current.clear(); supportVersions.current.clear(); supportQueues.current.clear(); gradeQueues.current.clear(); failedGradeWrites.current.clear();
     setGradeDraftEdits({});
     setIsPreviewOpen(false);
   }, []);
@@ -321,32 +430,36 @@ export function AppProvider({ children }) {
     };
   }, [clearLocalSession, router, sessionAccountId, sessionDeadline]);
 
-  const saveSchoolSettings = (settings) => {
-    if (currentUser?.role !== 'admin') return false;
+  const saveSchoolSettings = async (settings) => {
+    if (currentUser?.role !== 'admin' || !reportSettingsReady) return false;
     try {
       const updated = { ...settings, tahunAjaran: schoolSettings.tahunAjaran };
-      localStorage.setItem(SCHOOL_SETTINGS_KEY, JSON.stringify(updated));
+      const saved = await saveReportSettings(reportPayload(updated), reportRevision.current);
+      reportRevision.current = saved.revision;
       setSchoolSettings(updated);
       return true;
     } catch (error) {
       console.error(error);
-      showToast('Pengaturan gagal disimpan ke browser. Periksa ruang penyimpanan atau coba logo yang lebih kecil.', 'warning');
+      showToast(error.message || 'Pengaturan gagal disimpan ke server.', 'warning');
       return false;
     }
   };
 
-  const saveWaliReportSettings = (settings) => {
+  const saveWaliReportSettings = async (settings) => {
     const classInfo = classesList.find(cls => cls.id === currentUser?.kelasWali);
-    if (currentUser?.role !== 'walikelas' || !classInfo?.wali) {
+    const classId = rosterAccess?.classes[currentUser?.kelasWali];
+    if (currentUser?.role !== 'walikelas' || !classInfo?.wali || !classId || !rosterAccess?.periodId) {
       showToast('Pengaturan tanda tangan hanya tersedia untuk wali kelas yang bertugas.', 'warning');
       return false;
     }
     try {
-      setWaliReportSettings(storeWaliReportSettings(localStorage, classInfo, settings));
+      const saved = await saveReportWaliSettings(classId, rosterAccess.periodId, waliRevisions.current[classInfo.id] ?? 0, settings.nipy.trim(), settings.signature || '');
+      waliRevisions.current[classInfo.id] = saved.revision;
+      setWaliReportSettings(previous => ({ ...previous, [classInfo.id]: { owner: classInfo.wali.trim().toLowerCase(), nipy: settings.nipy.trim(), signature: settings.signature || '' } }));
       return true;
     } catch (error) {
       console.error(error);
-      showToast('Pengaturan wali kelas gagal disimpan ke browser.', 'warning');
+      showToast(error.message || 'Pengaturan wali kelas gagal disimpan ke server.', 'warning');
       return false;
     }
   };
@@ -385,26 +498,33 @@ export function AppProvider({ children }) {
   const currentLeger = legerByClass[selectedClassId] || [];
 
   // Update nilai satu mapel untuk satu siswa
-  const updateStudentGrade = (nis, mapelKey, newValue) => {
-    setLegerByClass(prev => {
-      const classData = prev[selectedClassId] ? [...prev[selectedClassId]] : [];
-      const updatedList = classData.map(student => {
-        if (student.nis === nis) {
-          const newGrades = { ...student.grades, [mapelKey]: roundLegerGrade(newValue) };
-          return { ...student, grades: newGrades };
-        }
-        return student;
-      });
-
-      return {
-        ...prev,
-        [selectedClassId]: updatedList
-      };
-    });
+  const updateStudentGrade = async (nis, mapelKey, newValue) => {
+    const student = currentLeger.find(item => item.nis === nis);
+    const classId = rosterAccess?.classes[selectedClassId];
+    if (!student || !classId) { showToast('Siswa atau rombel belum tersedia di server.', 'warning'); return; }
+    const normalized = roundLegerGrade(newValue);
+    const key = `${rosterAccess.periodId}:${classId}:${student.id}:${mapelKey}`;
+    const generation = sessionGeneration.current;
+    const prior = gradeQueues.current.get(key) || Promise.resolve();
+    const next = prior.catch(() => {}).then(async () => {
+      if (generation !== sessionGeneration.current) return;
+      await correctClassLedger(classId, rosterAccess.periodId, [{ siswa_id: student.id, mapel_kode: mapelKey, nilai: normalized === '' ? null : normalized }]);
+      failedGradeWrites.current.delete(key);
+      setLegerByClass(prev => ({ ...prev, [selectedClassId]: (prev[selectedClassId] || []).map(item => item.id === student.id ? { ...item, grades: { ...item.grades, [mapelKey]: normalized } } : item) }));
+    }).catch(error => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.set(key, error.message); showToast(error.message, 'warning'); setRosterVersion(value => value + 1); });
+    gradeQueues.current.set(key, next);
+    await next;
   };
 
   // Update data pendukung (Pengembangan Diri, Akhlak, Absensi, Catatan)
   const updateStudentMeta = (nis, field, subfield, value) => {
+    const student = currentLeger.find(item => item.nis === nis);
+    const classId = rosterAccess?.classes[selectedClassId];
+    if (!student || !classId) { showToast('Siswa atau rombel belum tersedia di server.', 'warning'); return; }
+    const key = `${rosterAccess.periodId}:${classId}:${student.id}`;
+    const initial = supportPending.current.get(key) || { pengembanganDiri: student.pengembanganDiri, akhlak: student.akhlak, absensi: student.absensi, catatanWali: student.catatanWali };
+    const snapshot = subfield ? { ...initial, [field]: { ...initial[field], [subfield]: value } } : { ...initial, [field]: value };
+    supportPending.current.set(key, snapshot);
     setLegerByClass(prev => {
       const classData = prev[selectedClassId] ? [...prev[selectedClassId]] : [];
       const updatedList = classData.map(student => {
@@ -430,45 +550,63 @@ export function AppProvider({ children }) {
         [selectedClassId]: updatedList
       };
     });
+    const generation = sessionGeneration.current;
+    const prior = supportQueues.current.get(key) || Promise.resolve();
+    const next = prior.catch(() => {}).then(async () => { if (generation !== sessionGeneration.current) return; const saved = await saveReportSupport(classId, rosterAccess.periodId, student.id, supportVersions.current.get(key) ?? 0, snapshot); if (generation === sessionGeneration.current) supportVersions.current.set(key, saved.revisi); }).then(() => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.delete(key); if (supportPending.current.get(key) === snapshot) supportPending.current.delete(key); }).catch(error => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.set(key, error.message); showToast(`Data pendukung belum tersimpan: ${error.message}`, 'warning'); });
+    supportQueues.current.set(key, next);
   };
 
   // Kunci / Buka Leger Kelas
-  const toggleLockClass = (classId) => {
-    setClassStatus(prev => {
-      const current = prev[classId]?.isLocked || false;
-      const nextLocked = !current;
+  const flushGradeChanges = async classId => {
+    const classIdDb = rosterAccess?.classes[classId];
+    if (!classIdDb) { showToast('Rombel atau periode belum tersedia di server.', 'warning'); return false; }
+    const prefix = `${rosterAccess.periodId}:${classIdDb}:`;
+    const pending = [...supportQueues.current, ...gradeQueues.current].filter(([key]) => key.startsWith(prefix)).map(([, promise]) => promise);
+    await Promise.all(pending);
+    if ([...failedGradeWrites.current.keys()].some(key => key.startsWith(prefix))) { showToast('Ada perubahan yang gagal disimpan. Periksa pesan kesalahan dan coba ubah kembali.', 'warning'); return false; }
+    return true;
+  };
+
+  const toggleLockClass = async (classId) => {
+    const classIdDb = rosterAccess?.classes[classId];
+    if (!classIdDb) { showToast('Rombel atau periode belum tersedia di server.', 'warning'); return; }
+    const nextLocked = !classStatus[classId]?.isLocked;
+    try {
+      if (!await flushGradeChanges(classId)) return;
+      await updateLegerLock(classIdDb, rosterAccess.periodId, nextLocked);
+      setClassStatus(prev => ({ ...prev, [classId]: { ...prev[classId], isLocked: nextLocked, isReadyToPrint: true } }));
       showToast(nextLocked ? `Leger Kelas ${classId} telah DIKUNCI (Fix siap cetak)!` : `Kunci Leger Kelas ${classId} DIBUKA untuk diedit.`, nextLocked ? 'info' : 'warning');
-      return {
-        ...prev,
-        [classId]: {
-          ...prev[classId],
-          isLocked: nextLocked,
-          isReadyToPrint: true
-        }
-      };
-    });
+    } catch (error) { showToast(error.message, 'warning'); }
   };
 
   // Import Nilai dari File Excel DKN ke Leger Kelas
-  const importDknScores = (targetClass, targetMapelKey, parsedScores, successMessage) => {
+  const importDknScores = async (targetClass, targetMapelKey, parsedScores, successMessage) => {
     if (classStatus[targetClass]?.isLocked) {
       showToast('Leger kelas ini terkunci.', 'warning');
-      return;
+      return false;
     }
+    const classId = rosterAccess?.classes[targetClass];
+    const roster = legerByClass[targetClass] || [];
+    if (!classId) { showToast('Rombel belum tersedia di server.', 'warning'); return false; }
+    const changes = [];
+    const seen = new Set();
+    for (const item of parsedScores) {
+      const matches = roster.filter(student => item.nis ? String(item.nis) === String(student.nis) : Boolean(item.nama && item.nama.trim().toLowerCase() === student.nama.trim().toLowerCase()));
+      const score = roundLegerGrade(item.score);
+      if (matches.length !== 1 || seen.has(matches[0]?.id) || score === '' || score < 0 || score > 100) { showToast(`Periksa data siswa atau nilai pada baris ${item.no || '?'}.`, 'warning'); return false; }
+      seen.add(matches[0].id);
+      changes.push({ siswa_id: matches[0].id, mapel_kode: targetMapelKey, nilai: score });
+    }
+    if (!changes.length) { showToast('Tidak ada nilai yang cocok dengan siswa di rombel.', 'warning'); return false; }
+    try { await correctClassLedger(classId, rosterAccess.periodId, changes); }
+    catch (error) { showToast(error.message, 'warning'); return false; }
     setLegerByClass(prev => {
       const currentList = prev[targetClass] ? [...prev[targetClass]] : [];
 
       const updatedList = currentList.map(student => {
-        const matched = parsedScores.find(item => {
-          if (item.nis) return String(item.nis) === String(student.nis);
-          const normA = (item.nama || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-          const normB = (student.nama || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-          return Boolean(normA && normB && normA === normB);
-        });
-
-        const score = roundLegerGrade(matched?.score);
-        if (score !== '') {
-          const newGrades = { ...student.grades, [targetMapelKey]: score };
+        const matched = changes.find(item => item.siswa_id === student.id);
+        if (matched) {
+          const newGrades = { ...student.grades, [targetMapelKey]: matched.nilai };
           return { ...student, grades: newGrades };
         }
         return student;
@@ -482,6 +620,7 @@ export function AppProvider({ children }) {
 
     showToast(successMessage || `Berhasil mengimpor nilai DKN untuk Kelas ${targetClass}!`, 'success');
     if (successMessage) recordSubmission(targetClass, targetMapelKey, true);
+    return true;
   };
 
   // Ubah penugasan wali kelas pada data lokal portal
@@ -612,6 +751,9 @@ export function AppProvider({ children }) {
         academicYearsError,
         refreshAcademicYears: () => setAcademicYearsVersion(value => value + 1),
         saveSchoolSettings,
+        subjectCatalog,
+        subjectCatalogReady,
+        saveSubjectCatalog,
         waliReportSettings,
         saveWaliReportSettings,
         currentUser,
@@ -643,11 +785,13 @@ export function AppProvider({ children }) {
         allMapel,
         currentLeger,
         legerByClass,
+        refreshStudentRoster: () => setRosterVersion(value => value + 1),
         studentBiodata,
         saveStudentBiodata,
         importStudentBiodata,
         updateStudentGrade,
         updateStudentMeta,
+        flushGradeChanges,
         classStatus,
         toggleLockClass,
         importDknScores,

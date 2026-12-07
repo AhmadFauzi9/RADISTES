@@ -16,15 +16,15 @@ Mulai dari berkas **01 Login dan Setup Admin**, lalu ikuti nomor nama berkas sam
 | Profil Akun | Terhubung ke Go untuk Admin, Wali Kelas, dan Guru Mapel. | [Profil Akun](02-profil-akun.md) |
 | Keamanan Akun dan Lupa Password Admin | Terhubung ke Go. Pengiriman email memakai konfigurasi SMTP. | [Keamanan Akun](03-keamanan-akun.md) |
 | Aktivitas Akun Admin | Tampilan sudah ada. Pencatatan aktivitas dan API daftar belum terhubung. | [Aktivitas Akun](04-riwayat-aktivitas.md) |
-| Data Siswa | API Go untuk daftar dan biodata sudah ada. Halaman masih memakai data contoh dan menyimpan biodata di browser. | [Data Siswa](05-data-siswa.md) |
-| Data Master → Wali Kelas | Simpan dan impor penugasan menggunakan Go dan membuat akun baru jika diperlukan. Hapus melalui tabel masih lokal di frontend. | [Wali Kelas](06-wali-kelas.md) |
-| Data Master → Guru Mapel | Identitas, akun, dan penugasan terhubung ke Go/MySQL; katalog mapel masih di browser. | [Guru Mapel](07-guru-mapel.md) |
-| Data Master → Mata Pelajaran | Katalog, urutan, dan status aktif masih disimpan di browser. | [Mata Pelajaran](08-mata-pelajaran.md) |
+| Data Siswa | Identitas, biodata, keanggotaan, nilai dan data pendukung siswa terhubung ke Go/MySQL untuk periode STS. | [Data Siswa](05-data-siswa.md) |
+| Data Master → Wali Kelas | Simpan, impor, dan hapus penugasan menggunakan Go; akun baru dibuat jika diperlukan. | [Wali Kelas](06-wali-kelas.md) |
+| Data Master → Guru Mapel | Identitas, akun, dan penugasan terhubung ke Go/MySQL; mapel baru diperiksa terhadap katalog server. | [Guru Mapel](07-guru-mapel.md) |
+| Data Master → Mata Pelajaran | Katalog, urutan, dan status aktif disimpan di server; inisialisasi dan perubahan lintas sesi diuji dengan data sintetis. | [Mata Pelajaran](08-mata-pelajaran.md) |
 | Dashboard dan Nilai Terbaik | Ringkasan, penugasan, dan peringkat memakai data yang tersedia di frontend. | [Dashboard dan Nilai Terbaik](09-dashboard-dan-nilai-terbaik.md) |
-| Setor Nilai | Draft disimpan di browser. Status kirim dan hasil di Leger masih berjalan di memori aplikasi. | [Setor Nilai](10-setor-nilai.md) |
-| Leger | Nilai, koreksi, dan kunci kelas masih berjalan di memori aplikasi. | [Leger](11-leger.md) |
+| Setor Nilai | Draft, status kirim dan nilai Leger disimpan di Go/MySQL. | [Setor Nilai](10-setor-nilai.md) |
+| Leger | Nilai, koreksi, data pendukung dan kunci kelas disimpan di Go/MySQL; statistik dihitung frontend. | [Leger](11-leger.md) |
 | Raport | Pratinjau, cetak, dan ekspor memakai data dari frontend. | [Raport](12-raport.md) |
-| Pengaturan | Kop, periode, dan tanda tangan masih disimpan di browser. | [Pengaturan Raport](13-pengaturan.md) |
+| Pengaturan | Kop, semester, dan tanda tangan disimpan di server; aktivasi tahun adalah operasi terpisah. | [Pengaturan Raport](13-pengaturan.md) |
 
 Data yang tersimpan di browser mengikuti browser yang dipakai. Data di memori aplikasi bisa hilang saat halaman dimuat ulang. Data yang benar-benar disimpan melalui Go menggunakan database dan dapat dibaca lintas perangkat sesuai izin akun; hal ini tidak berlaku otomatis untuk semua menu.
 
@@ -33,9 +33,9 @@ Data yang tersimpan di browser mengikuti browser yang dipakai. Data di memori ap
 | Kelompok | Bukti kode yang dapat diperiksa | Batas kesimpulan |
 | --- | --- | --- |
 | Akun dan sesi | [Pemanggil API akun](../../frontend/src/lib/authApi.js) dan [pendaftaran rute Go](../../backend/routes/routes.go). | Rute yang tersedia belum membuktikan layanan, database, dan SMTP pada lingkungan tertentu berjalan. |
-| Siswa dan biodata | [Halaman Data Siswa](../../frontend/src/app/data-siswa/page.jsx), [penyimpanan biodata](../../frontend/src/lib/studentBiodata.js), dan [rute Go](../../backend/routes/routes.go). | API biodata tersedia terpisah; halaman masih memakai data frontend dan penyimpanan browser. |
-| Penugasan dan pengaturan | [AppContext](../../frontend/src/context/AppContext.jsx) menyimpan daftar guru dan pengaturan di browser; simpan, impor, dan hapus wali memakai [API penugasan](../../backend/controllers/wali/controller.go). | Pengaturan browser belum tersimpan di Go. |
-| Nilai dan raport | [Setor Nilai](../../frontend/src/app/setor-nilai/page.jsx), [penyimpanan draft](../../frontend/src/lib/gradeDraftStorage.js), [AppContext](../../frontend/src/context/AppContext.jsx), dan [template raport](../../frontend/src/components/raport/PrintableRaport.jsx). | Draft browser berbeda dari status kirim dan nilai di memori. Kode template belum membuktikan hasil cetak di printer. |
+| Siswa dan biodata | [Halaman Data Siswa](../../frontend/src/app/data-siswa/page.jsx), [layanan siswa](../../backend/services/student_management.go), dan [rute Go](../../backend/routes/routes.go). | Daftar siswa, nilai dan data pendukung siswa pada raport memakai server. |
+| Penugasan dan pengaturan | [AppContext](../../frontend/src/context/AppContext.jsx) membaca penugasan dan pengaturan melalui API; simpan, impor, dan hapus wali memakai [API penugasan](../../backend/controllers/wali/controller.go). | Pengujian data sekolah masih diperlukan. |
+| Nilai dan raport | [Setor Nilai](../../frontend/src/app/setor-nilai/page.jsx), [layanan penilaian](../../backend/services/penilaian.go), [AppContext](../../frontend/src/context/AppContext.jsx), dan [template raport](../../frontend/src/components/raport/PrintableRaport.jsx). | Draft, nilai, katalog dan pengaturan tersimpan di server. Kode template belum membuktikan hasil cetak di printer. |
 
 Tabel ini merangkum pemeriksaan statis terhadap jalur utama, bukan hasil menjalankan seluruh skenario pengguna. Catat hasil aktual dan lingkungan ketika melakukan pengujian.
 

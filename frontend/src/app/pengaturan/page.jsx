@@ -18,14 +18,19 @@ function WaliSettingsForm() {
   const { currentUser, allClasses, waliReportSettings, saveWaliReportSettings, showToast } = useApp();
   const [draft, setDraft] = useState({});
   const [isReadingImage, setIsReadingImage] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const classInfo = allClasses.find(cls => cls.id === currentUser.kelasWali);
   const formData = { nipy: '', signature: '', ...getWaliReportSettings(waliReportSettings, classInfo), ...draft };
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault();
-    if (isReadingImage || !saveWaliReportSettings(formData)) return;
-    setDraft({});
-    showToast('NIPY dan tanda tangan wali kelas berhasil disimpan.', 'success');
+    if (isReadingImage || isSaving) return;
+    setIsSaving(true);
+    try {
+      if (!await saveWaliReportSettings(formData)) return;
+      setDraft({});
+      showToast('NIPY dan tanda tangan wali kelas berhasil disimpan.', 'success');
+    } finally { setIsSaving(false); }
   }
 
   return (
@@ -47,7 +52,7 @@ function WaliSettingsForm() {
             busy={isReadingImage} onBusyChange={setIsReadingImage} />
         </div>
         <div className="flex justify-end border-t border-slate-100 pt-3">
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={isReadingImage}
+          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={isReadingImage || isSaving}
             data-tooltip="Simpan Pengaturan Wali Kelas" aria-label="Simpan Pengaturan Wali Kelas">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </button>
@@ -94,7 +99,7 @@ function SchoolSettingsForm() {
         await activateAcademicYear(selected.id);
         refreshAcademicYears();
       }
-      if (!saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() })) {
+      if (!await saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() })) {
         if (!selected.aktif) showToast('Tahun pelajaran sudah diaktifkan, tetapi pengaturan lainnya belum tersimpan.', 'warning');
         return;
       }

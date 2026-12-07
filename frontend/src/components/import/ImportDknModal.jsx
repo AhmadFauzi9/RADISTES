@@ -154,7 +154,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
   };
 
   // Simpan hasil import ke Leger
-  const handleApplyImport = () => {
+  const handleApplyImport = async () => {
     if (!allClasses.some(item => item.id === selectedClass)) {
       showToast('Pilih kelas yang tersedia di master kelas.', 'warning');
       return;
@@ -164,8 +164,8 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
       return;
     }
 
-    if (onImport) onImport(parsedData);
-    else importDknScores(selectedClass, selectedMapel, parsedData);
+    if (onImport) { if (await onImport(parsedData) === false) return; }
+    else if (!await importDknScores(selectedClass, selectedMapel, parsedData)) return;
     onClose();
   };
 

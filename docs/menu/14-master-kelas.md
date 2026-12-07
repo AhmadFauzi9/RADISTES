@@ -7,7 +7,7 @@
 3. Untuk menghapus kelas yang belum digunakan, klik **Hapus** dan konfirmasi. Server menolak penghapusan jika kelas sudah memiliki rombel pada tahun ajaran mana pun.
 4. Buka **Data Master → Wali Kelas** untuk menugaskan wali pada kelas yang sudah dibuat.
 
-**Batas:** Daftar kelas bersifat bersama, tetapi rombel dan penugasan disimpan per tahun ajaran dan periode. Misalnya, 7P tetap tersedia dalam daftar pada 2026/2027 walaupun hanya ada data untuk 2025/2026; data tahun sebelumnya tidak disalin. Nilai prototipe disimpan dalam memori per tahun ajaran dan belum menjadi data operasional backend.
+**Batas:** Daftar kelas bersifat bersama, tetapi rombel dan penugasan disimpan per tahun ajaran dan periode. Misalnya, 7P tetap tersedia dalam daftar pada 2026/2027 walaupun hanya ada data untuk 2025/2026; data tahun sebelumnya tidak disalin. Nilai disimpan per periode dan rombel pada backend.
 
 ## Persiapan integrasi SI-MATSAMA
 

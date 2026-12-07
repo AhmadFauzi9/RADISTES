@@ -2,9 +2,9 @@
 
 **Cakupan:** Pratinjau dan keluaran raport oleh Admin dan Wali Kelas.
 
-**Batas:** Keluaran mengikuti data frontend dan pengaturan browser yang tersedia. Pratinjau atau tombol cetak belum membuktikan hasil A4 dan cetak massal sesuai pada printer tertentu.
+**Batas:** Identitas, nilai, data pendukung, pengaturan dan tanda tangan dibaca dari server. Total dan peringkat masih dihitung frontend. Pratinjau atau tombol cetak belum membuktikan hasil A4 dan cetak massal sesuai pada printer tertentu.
 
-**Status.** Kode frontend menyediakan pratinjau, cetak, dan unduhan dari data frontend. Pengaturan raport dan tanda tangan masih mengikuti data yang tersedia di browser.
+**Status.** Kode frontend menyediakan pratinjau, cetak, dan unduhan menggunakan data dan pengaturan dari server.
 
 **Bukti kode:** Halaman menyiapkan data siswa dan memakai komponen pratinjau, template cetak, serta fungsi unduh PDF. Keberadaan komponen tidak membuktikan tampilan cetak dan hasil massal sesuai pada browser atau printer tertentu.
 

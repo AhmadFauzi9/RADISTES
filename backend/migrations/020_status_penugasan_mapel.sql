@@ -1,0 +1,1 @@
+ALTER TABLE penugasan_guru_mapel ADD COLUMN aktif BOOLEAN NOT NULL DEFAULT TRUE;

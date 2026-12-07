@@ -2,11 +2,15 @@
 
 **Cakupan:** Pengaturan raport oleh Admin dan Wali Kelas.
 
-**Batas:** Penyimpanan browser tidak membagikan pengaturan dan tanda tangan ke akun pada perangkat lain melalui Go. Periksa kembali pratinjau pada browser yang digunakan.
+**Batas:** Pengaturan dan aset dibaca dari Go/MySQL. Pengujian lintas sesi menggunakan data sintetis; hasil cetak pada perangkat sekolah masih perlu diperiksa.
 
-**Status.** Tahun ajaran aktif dibaca dari server. Pengaturan kop, semester, dan tanda tangan raport disimpan di browser. Halaman ini dipakai oleh Admin dan Wali Kelas sesuai perannya.
+**Status.** Tahun ajaran aktif, kop, semester, dan aset raport disimpan di server. Admin mengatur pengaturan sekolah; wali mengatur NIPY dan tanda tangannya sendiri untuk penugasan rombel dan periode yang aktif.
 
-**Bukti kode:** AppContext menyimpan pengaturan sekolah di localStorage; penyimpanan wali memakai rombel dan nama pemilik. Tanda tangan dari browser lain belum dibuktikan tersedia melalui server.
+**Data awal:** Pada penggunaan pertama setelah migrasi, Admin masuk dengan browser yang menyimpan pengaturan sekolah lama; data browser tersebut menjadi pengaturan awal server. Wali masuk dengan browser yang menyimpan data lamanya. Data wali dipindahkan hanya jika nama pemilik cocok dan unik; jika tidak, wali mengisi ulang melalui Pengaturan. Data yang sudah tersedia di server tidak ditimpa oleh data browser lama. Jika server belum disiapkan, Admin harus masuk terlebih dahulu.
+
+**Bukti kode:** [Layanan pengaturan](../../backend/services/report_settings.go) menyimpan pengaturan dan aset dengan revisi, serta mengikat data wali pada identitas guru, rombel, dan periode. [Pengujian integrasi](../../backend/services/student_management_integration_test.go) memeriksa akses, konflik revisi dan pergantian wali.
+
+Gambar disimpan dan dibaca dalam potongan kecil dalam satu transaksi agar pengaturan dengan logo dan tanda tangan tidak melampaui batas paket MySQL 1 MB. Data yang tersimpan dengan format sebelumnya tetap dapat dibaca; data gambar tidak dikompresi ulang. Setelah memperbarui aplikasi, mulai ulang backend agar migrasi [022](../../backend/migrations/022_potongan_aset_raport.sql) diterapkan.
 
 ## Untuk Admin
 
@@ -20,8 +24,8 @@
 2. Pilih PNG, JPEG, atau WebP hingga 1 MB. Periksa pratinjau gambar sebelum memilih **Simpan Pengaturan Wali Kelas**.
 3. Buka pratinjau Raport dari rombel asuh untuk memeriksa nama, NIPY, dan tanda tangan.
 
-**Contoh.** Ubah tanggal pembagian raport pada data contoh, simpan, lalu buka pratinjau `7A`. Periksa tanggal pada lembar raport. Saat memeriksa dari browser lain, ingat bahwa pengaturan ini belum dibagikan melalui Go.
+**Contoh.** Ubah tanggal pembagian raport pada data contoh, simpan, lalu buka pratinjau `7A`. Periksa tanggal pada lembar raport; muat ulang sesi lain untuk membaca perubahan terbaru.
 
-Halaman menyimpan pengaturan sekolah dan wali melalui AppContext. [Halaman Pengaturan](../../frontend/src/app/pengaturan/page.jsx) · [Input gambar](../../frontend/src/components/raport/RaportImageInput.jsx) · [Penyimpanan wali](../../frontend/src/lib/waliReportSettings.js)
+Halaman menyimpan pengaturan sekolah dan wali melalui API. [Halaman Pengaturan](../../frontend/src/app/pengaturan/page.jsx) · [Input gambar](../../frontend/src/components/raport/RaportImageInput.jsx) · [Migrasi database](../../backend/migrations/021_pengaturan_raport.sql)
 
-**Cek hasil.** Uji simpan, muat ulang, dan pratinjau di browser yang sama. Setelah dihubungkan ke Go, periksa bahwa Admin bisa melihat tanda tangan yang disimpan dari sesi Wali Kelas. [Rincian kontrol](../perilaku-frontend-radistes.md#pengaturan)
+**Cek hasil.** Uji simpan, muat ulang, dan pratinjau; periksa bahwa Admin bisa melihat tanda tangan dari sesi wali. Jika wali diganti, tanda tangan wali lama tidak otomatis dipakai untuk wali baru. [Rincian kontrol](../perilaku-frontend-radistes.md#pengaturan)

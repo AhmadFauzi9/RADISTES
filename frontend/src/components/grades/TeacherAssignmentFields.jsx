@@ -1,4 +1,4 @@
-export default function TeacherAssignmentFields({ classes, subjects, value, onChange }) {
+export default function TeacherAssignmentFields({ classes, subjects, value, onChange, lockedClassIds = [] }) {
   const levels = [...new Set(classes.map(item => item.tingkat))].sort();
   const { mapel, classIds } = value;
   const selectedSubject = subjects.some(subject => subject.key === mapel) ? mapel : '';
@@ -38,6 +38,7 @@ export default function TeacherAssignmentFields({ classes, subjects, value, onCh
                     <input
                       type="checkbox"
                       checked={classIds.includes(item.id)}
+                      disabled={lockedClassIds.includes(item.id)}
                       onChange={() => toggleClass(item.id)}
                       className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                     />

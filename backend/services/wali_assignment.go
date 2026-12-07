@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -192,7 +191,8 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		seenTeacher[teacherID] = true
 		var code string
-		if err := tx.QueryRowContext(ctx, "SELECT kode FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code); err != nil {
+		var schoolCode sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT kode,kode_kurikulum FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code, &schoolCode); err != nil {
 			return nil, err
 		}
 		var existingID uint64
@@ -215,27 +215,13 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 			if err != nil {
 				return nil, err
 			}
-			bases := WaliUsernameBases(input.Nama)
-			var username string
-			for attempt := 0; attempt < len(bases)+999; attempt++ {
-				if attempt < len(bases) {
-					username = bases[attempt]
-				} else {
-					username = WaliUsernameCandidate(bases[0], attempt-len(bases)+1)
-				}
-				_, err = tx.ExecContext(ctx, `INSERT INTO akun
-					(guru_id,username,nama,salt,password_hash,password_sementara_sampai,password_guru_terenkripsi)
-					VALUES (?,?,?,?,?,NULL,?)`, teacherID, username, input.Nama, salt[:], hash, encrypted)
-				if err == nil {
-					break
-				}
-				var duplicate *mysql.MySQLError
-				if !errors.As(err, &duplicate) || duplicate.Number != 1062 {
-					return nil, err
-				}
-			}
+			username, err := createNamedTeacherAccount(ctx, tx, teacherID, input.Nama, schoolCode.String, salt[:], hash, encrypted)
 			if err != nil {
-				return nil, fmt.Errorf("tidak dapat membuat username wali: %w", err)
+				var invalid *WaliInputError
+				if errors.As(err, &invalid) {
+					invalid.Row = i + 1
+				}
+				return nil, err
 			}
 			created = append(created, WaliCredential{Kode: code, Username: username, Password: password})
 		} else if err != nil {

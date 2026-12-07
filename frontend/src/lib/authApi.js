@@ -63,6 +63,19 @@ export function readTeachers(signal) {
   return authRequest('/guru', { signal, requiresSession: true });
 }
 
+export function readSubjectCatalogFromServer(signal) {
+  return authRequest('/mata-pelajaran', { signal, requiresSession: true });
+}
+
+export function saveSubjectCatalogToServer(items, revision, signal) {
+  return authRequest('/mata-pelajaran', { method: 'PUT', body: { items, revision }, signal, requiresSession: true });
+}
+
+export function readReportSettings(signal) { return authRequest('/pengaturan-raport', { signal, requiresSession: true }); }
+export function saveReportSettings(data, revision, signal) { return authRequest('/pengaturan-raport', { method: 'PUT', body: { data, revision }, signal, requiresSession: true }); }
+export function readReportWaliSettings(period, signal) { return authRequest(`/pengaturan-raport/wali?periode_id=${encodeURIComponent(period)}`, { signal, requiresSession: true }); }
+export function saveReportWaliSettings(classId, period, revision, nipy, signature, signal) { return authRequest(`/rombel/${encodeURIComponent(classId)}/pengaturan-raport?periode_id=${encodeURIComponent(period)}`, { method:'PUT', body:{revision,nipy,signature}, signal, requiresSession:true }); }
+
 export function addTeacher(schoolCode, name, teacherCode = '') {
   return authRequest('/guru', { method: 'POST', body: { kode_kurikulum: schoolCode, nama: name, kode_guru: teacherCode }, requiresSession: true });
 }
@@ -97,6 +110,74 @@ export function activateAcademicYear(id) {
 
 export function readWaliClasses(periodId, signal) {
   return authRequest(`/rombel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function readTeachingClasses(periodId, signal) {
+  return authRequest(`/rombel-mengajar?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function readLegerLocks(periodId, signal) {
+  return authRequest(`/kunci-leger?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function updateLegerLock(classId, periodId, locked) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/kunci-leger?periode_id=${encodeURIComponent(periodId)}`, { method: 'PUT', body: { terkunci: locked }, requiresSession: true });
+}
+
+export function readClassLedger(classId, periodId, signal) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/leger?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function correctClassLedger(classId, periodId, rows) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/leger?periode_id=${encodeURIComponent(periodId)}`, { method: 'PUT', body: { nilai: rows }, requiresSession: true });
+}
+
+export function saveReportSupport(classId, periodId, studentId, revision, data) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/pendukung-raport?periode_id=${encodeURIComponent(periodId)}`, { method: 'PUT', body: { siswa_id: studentId, revisi: revision, data }, requiresSession: true });
+}
+
+export function readGradeDraft(assignmentId, signal) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, { signal, requiresSession: true });
+}
+
+export function saveGradeDraftApi(assignmentId, revision, rows) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, { method: 'PUT', body: { revisi: revision, nilai: rows }, requiresSession: true });
+}
+
+export function submitGradeDraft(assignmentId, revision) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/setoran`, { method: 'POST', body: { revisi: revision }, requiresSession: true });
+}
+
+export function readSubmissionStatuses(periodId, signal) {
+  return authRequest(`/setoran?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function readClassStudents(classId, periodId, signal) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/siswa?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function addStudent(details) {
+  return authRequest('/siswa', { method: 'POST', body: details, requiresSession: true });
+}
+
+export function importStudents(year, semester, rows) {
+  return authRequest('/siswa/impor', { method: 'POST', body: { tahun_ajaran: year, semester, rows }, requiresSession: true });
+}
+
+export function editStudent(id, classId, periodId, details) {
+  return authRequest(`/siswa/${encodeURIComponent(id)}?rombel_id=${encodeURIComponent(classId)}&periode_id=${encodeURIComponent(periodId)}`, { method: 'PATCH', body: details, requiresSession: true });
+}
+
+export function endStudentMembership(id, classId, periodId) {
+  return authRequest(`/siswa/${encodeURIComponent(id)}/keanggotaan?rombel_id=${encodeURIComponent(classId)}&periode_id=${encodeURIComponent(periodId)}`, { method: 'DELETE', requiresSession: true });
+}
+
+export function readStudentMembershipHistory(periodId, signal) {
+  return authRequest(`/siswa/riwayat-keanggotaan?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function importStudentBiodataApi(periodId, rows) {
+  return authRequest(`/siswa/biodata/impor?periode_id=${encodeURIComponent(periodId)}`, { method: 'POST', body: { rows }, requiresSession: true });
 }
 
 export function readMasterClasses(year, signal) {

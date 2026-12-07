@@ -1,55 +1,42 @@
 # Data Siswa
 
-**Cakupan:** Biodata untuk Admin dan Wali Kelas; impor untuk Admin.
+**Cakupan:** Daftar siswa dan biodata satu periode STS; Admin mengelola identitas dan keanggotaan, Wali Kelas mengelola biodata rombelnya.
 
-**Batas:** API Go dan halaman frontend merupakan dua jalur yang belum terhubung. Keberadaan API tidak membuktikan edit melalui halaman tersimpan di MariaDB atau dapat dilihat dari sesi lain.
+**Sumber data:** Halaman Data Siswa membaca daftar dari Go/MySQL untuk tahun ajaran dan semester yang dipilih pada pengaturan. NIS dan NISN disimpan sebagai teks. Biodata dan identitas yang disimpan di halaman ini dibaca kembali dari database.
 
-**Status.** Halaman membaca daftar contoh dari frontend. Perubahan biodata di halaman disimpan di browser. Go sudah menyediakan API periode, rombel, daftar siswa, edit biodata, dan impor biodata. Halaman Data Siswa belum memanggil API tersebut.
+**Batas:** Daftar siswa, nama orang tua, nilai, draft, setoran dan data pendukung siswa dibaca dari server sesuai hak akses. Kunci server melindungi perubahan identitas, keanggotaan, nilai dan data pendukung pada rombel/periode tersebut. Katalog mapel, pengaturan kop dan tanda tangan raport berada di server. Total dan peringkat masih dihitung frontend. Tidak ada sinkronisasi ke SI-MATSAMA.
 
-**Bukti kode:** Halaman memakai AppContext dan penyimpanan biodata browser; rute dan layanan siswa Go tersedia terpisah. Uji integrasi dua sesi pada akhir dokumen merupakan target setelah halaman dihubungkan, bukan hasil yang telah dicapai.
+## Tambah siswa
 
-## Lihat dan edit biodata
+1. Login sebagai Admin dan pastikan tahun ajaran, semester, dan master kelas sudah benar.
+2. Pada **Data Siswa**, klik **Tambah Siswa**. Isi NIS, nama, kelas dan, jika ada, NISN dan keterangan. Jenis kelamin dapat dikosongkan sampai diketahui. Simpan.
+3. Sistem membuat periode dan rombel yang belum ada untuk tahun ajaran yang dipilih. Siswa dengan NIS yang sudah terdaftar digunakan kembali hanya jika identitas yang dimasukkan cocok; keanggotaan aktif ganda pada periode yang sama ditolak.
+4. Lengkapi biodata melalui tombol edit. Jika siswa sebelumnya dikeluarkan dari kelas yang sama pada periode tersebut, penambahan kembali mengaktifkan keanggotaan yang sama.
 
-1. Buka **Data Siswa**. Admin dapat memilih rombel. Wali Kelas langsung melihat rombel asuhnya. Gunakan kolom pencarian untuk menemukan siswa dari nama atau NIS.
-2. Klik ikon edit di baris siswa, lalu isi **Tempat Lahir**, **Tanggal Lahir**, dan **Nama Orang Tua**.
-3. Klik **Simpan**, lalu periksa kolom **TTL** dan **Nama Orang Tua**. Pada kondisi saat ini, hasil mengikuti browser yang menyimpan biodata.
+Contoh: masukkan NIS `00001` sebagai teks agar nol di depan tetap tersimpan.
 
-## Impor biodata untuk Admin
+## Impor data siswa
 
-1. Saring rombel atau daftar siswa yang diperlukan, lalu buka **Impor Biodata Excel**.
-2. Unduh template dari modal. Isi tempat lahir, tanggal lahir, dan nama orang tua. Pertahankan NIS dan rombel dari template. Kolom nama siswa digunakan untuk membantu Anda mengenali siswa.
-3. Unggah kembali dan periksa baris yang terbaca. Terapkan impor setelah NIS dan rombel cocok. Sel biodata yang kosong mempertahankan isian lama.
+1. Login sebagai Admin, pastikan tahun ajaran, semester, dan master kelas sudah benar, lalu tekan **Impor Siswa**.
+2. Unduh template dan isi kolom NIS, NISN (boleh kosong), Nama Siswa, Jenis Kelamin (`L`, `P`, atau kosong), Kelas, dan Keterangan. Tulis NIS dan NISN sebagai teks untuk mempertahankan nol di depan. File presensi sekolah dengan blok `Kelas / Bag`, kolom `INDUK`, dan `NAMA` juga dapat dipilih langsung. Nomor induk dibaca sebagai NIS, kelas dari tiap blok, dan jenis kelamin dibiarkan kosong; kolom absensi dan lembar wali kelas tidak diimpor.
+3. Pilih file Excel, lalu tekan **Impor Siswa**. Aplikasi menampilkan jumlah siswa tanpa memuat tabel pratinjau; file besar dikirim secara bertahap.
+4. Server memeriksa lagi NIS, NISN, identitas, kelas, dan keanggotaan dalam periode STS yang dipilih. Baris yang berhasil disimpan; baris yang gagal tetap ditampilkan bersama alasannya. Perbaiki langsung pada tabel lalu impor kembali. Jika hasil penyimpanan suatu baris tidak dapat dipastikan karena gangguan koneksi, periksa daftar siswa sebelum mencoba ulang.
+5. Impor siswa berbeda dari **Impor Biodata**, yang memperbarui biodata siswa yang sudah terdaftar dan tetap membatalkan seluruh kiriman jika ada baris salah.
 
-| NIS | Rombel | Nama Siswa | Tempat Lahir | Tanggal Lahir | Nama Orang Tua |
-| --- | --- | --- | --- | --- | --- |
-| `00001` | `7A` | Siswa Uji Satu | Banyuwangi | `15/08/2013` | Orang Tua Uji |
+Tahun pelajaran yang tercantum pada file presensi harus sama dengan tahun ajaran aktif. Kelas yang belum ada di master dan siswa tanpa NIS akan muncul dalam daftar baris gagal setelah impor; lengkapi atau perbaiki lalu coba lagi. Admin dapat melengkapi jenis kelamin melalui edit siswa.
 
-Contoh di atas memakai data uji. Excel menerima `DD/MM/YYYY` atau `YYYY-MM-DD`. Pada kontrak API Go, tanggal dikirim sebagai `YYYY-MM-DD` dan NIS sebagai teks agar nol di awal tetap terbaca. Pengiriman ke Go ini adalah alur API terpisah; halaman saat ini belum memanggil API tersebut.
+## Edit dan impor biodata
 
-## Alur data dan letak kode
+- Admin dapat mengubah nama, jenis kelamin, keterangan, tempat lahir, tanggal lahir dan nama orang tua. Wali Kelas hanya dapat mengubah biodata siswa pada rombel asuhnya.
+- Admin dapat mengunduh template sesuai filter, mengisi biodata, dan mengimpornya. NIS dan rombel harus cocok dengan keanggotaan aktif dalam periode; sel biodata kosong mempertahankan nilai lama. Jika ada baris yang tidak valid, seluruh impor dibatalkan.
+- Sistem memeriksa izin dan keanggotaan kembali saat menyimpan; jika penugasan wali berubah atau keanggotaan berakhir, pembaruan ditolak.
 
-| Bagian | Letak | Tugas |
-| --- | --- | --- |
-| Halaman dan data di browser | [Data Siswa](../../frontend/src/app/data-siswa/page.jsx), [AppContext](../../frontend/src/context/AppContext.jsx), [penyimpanan biodata](../../frontend/src/lib/studentBiodata.js) | Menampilkan daftar dan mengelola edit biodata di browser. |
-| Excel | [Modal impor](../../frontend/src/components/import/ImportStudentBiodataModal.jsx), [template dan pembaca Excel](../../frontend/src/lib/studentBiodataWorkbook.js) | Menyiapkan template, membaca file, dan memeriksa baris. |
-| Go | [Controller daftar](../../backend/controllers/siswa/controller.go), [controller biodata](../../backend/controllers/siswa/biodata.go), [layanan biodata](../../backend/services/biodata.go) | Memeriksa izin per rombel serta menyimpan biodata ke MariaDB. Impor Go membatalkan seluruh kiriman jika ada baris yang gagal. |
+## Keluarkan siswa dari periode
 
-| API yang tersedia | Pemakaian |
-| --- | --- |
-| `GET /api/v1/periode` | Baca periode yang tersedia untuk akun aktif. |
-| `GET /api/v1/rombel?periode_id=1` | Baca rombel pada periode tersebut. |
-| `GET /api/v1/rombel/1/siswa?periode_id=1` | Baca daftar siswa rombel. |
-| `PATCH /api/v1/siswa/1/biodata?rombel_id=1&periode_id=1` | Ubah biodata siswa. Admin dapat mengubah lintas rombel. Wali hanya bisa mengubah rombel asuhnya. |
-| `POST /api/v1/siswa/biodata/impor?periode_id=1` | Kirim baris biodata dari Excel sebagai JSON. Khusus Admin. |
+Admin dapat menekan ikon hapus lalu tombol konfirmasi pada baris siswa. Tindakan ini **mengakhiri keanggotaan pada rombel dan periode yang sedang dipilih**, bukan menghapus identitas siswa dari MySQL. Baris keanggotaan tetap disimpan dalam keadaan tidak aktif. Tombol **Riwayat** menampilkan pengakhiran serta status pengaktifan kembali pada periode tersebut. Waktu pengakhiran data lama yang sudah tidak aktif sebelum fitur riwayat dibuat ditampilkan sebagai tidak tercatat.
 
-Angka `1` di tabel hanya contoh ID. Baca ID yang benar dari API daftar sebelum membuat permintaan. Contoh isi permintaan edit satu siswa.
+## Bukti implementasi
 
-```json
-{
-  "tempat_lahir": "Banyuwangi",
-  "tanggal_lahir": "2013-08-15",
-  "nama_orang_tua": "Orang Tua Uji"
-}
-```
-
-**Cek saat integrasi.** Uji satu rombel. Edit siswa sebagai Wali Kelas, muat ulang, lalu periksa hasil dari sesi Admin. Coba NIS tidak cocok pada impor dan pastikan perubahan dari baris lain tidak ikut tersimpan. [Uji API MariaDB](../../backend/cmd/radistes/foundation_test.go)
+- [Halaman Data Siswa](../../frontend/src/app/data-siswa/page.jsx) memanggil API daftar, edit, tambah, pengakhiran keanggotaan, impor siswa, dan impor biodata. [Modal impor siswa](../../frontend/src/components/import/ImportStudentsModal.jsx) menampilkan baris yang gagal; [modal biodata](../../frontend/src/components/import/ImportStudentBiodataModal.jsx) menangani berkas biodata.
+- [Controller](../../backend/controllers/siswa/manage.go), [layanan siswa](../../backend/services/student_management.go), [layanan biodata](../../backend/services/biodata.go), [status dan riwayat](../../backend/migrations/016_riwayat_keanggotaan.sql), serta [kunci Leger](../../backend/services/leger_lock.go) mengatur penyimpanan dan akses. Guru mapel hanya mendapat daftar dasar untuk kelas yang diajar; NISN dan biodata pribadi dibatasi kepada Admin dan Wali Kelas yang bertugas.
+- [Uji MariaDB](../../backend/services/student_management_integration_test.go) menggunakan database uji terpisah untuk NIS dengan nol, pemeriksaan akses, pembatalan impor biodata, impor parsial, nilai dan retensi keanggotaan. Uji ini tidak membuktikan seluruh interaksi browser telah diperiksa.

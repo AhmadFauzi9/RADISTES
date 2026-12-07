@@ -12,6 +12,12 @@ func TestWaliUsernameBase(t *testing.T) {
 		{"Siti Nur Aminah", "siti"},
 		{"  Ahmad   Fauzi  ", "ahmad"},
 		{"Achmad Hadi Makin, S.Pd., Gr.", "achmad"},
+		{"Ah. Fauzi, S.Pd", "fauzi"},
+		{"Moh Fauzi", "fauzi"},
+		{"Moch. Fauzi", "fauzi"},
+		{"Muh Fauzi", "fauzi"},
+		{"Ah. Moh. Fauzi", "fauzi"},
+		{"Al Farisi", "alwali"},
 		{"A", "awali"},
 		{"Nama, S.Pd.", "nama"},
 		{"", "wali"},
@@ -30,6 +36,9 @@ func TestWaliUsernameBases(t *testing.T) {
 		want []string
 	}{
 		{"Achmad Hadi Makin, S.Pd., Gr.", []string{"achmad", "hadi"}},
+		{"Ah. Fauzi", []string{"fauzi"}},
+		{"Moh. Fauzi Ahmad", []string{"fauzi", "ahmad"}},
+		{"Moch Fauzi, S.Pd", []string{"fauzi"}},
 		{"Nama, S.Pd.", []string{"nama"}},
 		{"Siti Siti", []string{"siti"}},
 		{"A", []string{"awali"}},
@@ -40,18 +49,16 @@ func TestWaliUsernameBases(t *testing.T) {
 	}
 }
 
-func TestWaliUsernameCandidate(t *testing.T) {
-	base := WaliUsernameBase("Siti Nur")
-	if got := WaliUsernameCandidate(base, 1); got != "siti.1" {
-		t.Fatalf("unexpected collision candidate: %q", got)
+func TestUsernameWithCurriculumCode(t *testing.T) {
+	if got := UsernameWithCurriculumCode("fauzi", "35"); got != "fauzi35" {
+		t.Fatal(got)
 	}
-	longName := WaliUsernameBase(strings.Repeat("a", 100))
-	candidate := WaliUsernameCandidate(longName, 123)
-	if len(candidate) > 64 {
-		t.Fatalf("username too long: %d", len(candidate))
+	if got := UsernameWithCurriculumCode("fauzi", ""); got != "" {
+		t.Fatal(got)
 	}
-	if _, ok := NormalizeUsername(candidate); !ok {
-		t.Fatalf("collision username invalid: %q", candidate)
+	got := UsernameWithCurriculumCode(strings.Repeat("a", 64), "35")
+	if len(got) != 64 || !strings.HasSuffix(got, "35") {
+		t.Fatal(got)
 	}
 }
 

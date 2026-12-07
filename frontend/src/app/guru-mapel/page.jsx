@@ -18,7 +18,7 @@ import { saveSubjectTeacherAssignments, deleteSubjectTeacherAssignment, deleteTe
 const empty = { kode: '', nama: '', guruId: '', mapel: '', classIds: [] };
 
 export default function GuruMapelPage() {
-  const { isSuperAdmin, teachersList, teachersLoaded, teachersError, refreshTeachers, allClasses, allMapel, schoolSettings, showToast } = useApp();
+  const { isSuperAdmin, teachersList, teachersLoaded, teachersError, refreshTeachers, allClasses, allMapel, schoolSettings, subjectCatalog: serverSubjectCatalog, showToast } = useApp();
   const { accounts, status: accountStatus, rememberNewAccounts } = useTeacherAccounts(isSuperAdmin);
   const dialog = useAppDialog();
   const [form, setForm] = useState(empty);
@@ -39,6 +39,7 @@ export default function GuruMapelPage() {
   const [editing, setEditing] = useState(null);
   const [deletingKey, setDeletingKey] = useState(null);
   const [detailTeacherCode, setDetailTeacherCode] = useState(null);
+  const [selectedDetailKeys, setSelectedDetailKeys] = useState([]);
 
   if (!isSuperAdmin) {
     return (
@@ -57,7 +58,7 @@ export default function GuruMapelPage() {
   }
 
   async function handleDeleteTeacher(teacher) {
-    if (!await dialog.open({ title: 'Hapus Guru dan Akun', message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru yang masih mempunyai penugasan pada tahun mana pun tidak dapat dihapus.`, confirmLabel: 'Hapus' })) return;
+    if (!await dialog.open({ title: 'Hapus Guru dan Akun', message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru dengan penugasan aktif atau riwayat nilai dan pengaturan raport tidak dapat dihapus.`, confirmLabel: 'Hapus' })) return;
     try {
       await deleteTeacher(teacher.id);
       refreshTeachers();
@@ -196,6 +197,21 @@ export default function GuruMapelPage() {
     } catch (error) { showToast(error.message || 'Penugasan belum dihapus.', 'warning'); }
   }
 
+  async function handleDeleteSelectedAssignments(teacher, keys) {
+    const chosen = (teacher.assignments || []).filter(item => keys.includes([teacher.username, item.classId, item.subjectKey].join(':')));
+    if (!chosen.length) return;
+    if (!await dialog.open({ title: 'Hapus Penugasan Terpilih', message: `Hapus ${chosen.length} penugasan yang dipilih? Riwayat nilai yang sudah ada tetap disimpan.`, confirmLabel: 'Hapus Penugasan' })) return;
+    const failed = [];
+    for (const item of chosen) {
+      try { await deleteSubjectTeacherAssignment(item.id); }
+      catch (error) { failed.push({ ...item, message: error.message }); }
+    }
+    refreshTeachers();
+    setSelectedDetailKeys(failed.map(item => [teacher.username, item.classId, item.subjectKey].join(':')));
+    if (failed.length) showToast(`${chosen.length - failed.length} berhasil, ${failed.length} gagal. ${failed[0].message || 'Coba lagi.'}`, 'warning');
+    else showToast(`${chosen.length} penugasan berhasil dihapus.`, 'success');
+  }
+
   async function handleUpdateAssignment(event) {
     event.preventDefault();
     if (!editing) return;
@@ -273,7 +289,7 @@ export default function GuruMapelPage() {
   const availableSections = [...new Set(
     allClasses.filter(c => !levelFilter || c.tingkat === levelFilter).map(c => c.id.slice(1))
   )];
-  const subjectCatalog = readSubjectCatalog(schoolSettings.subjectCatalog);
+  const subjectCatalog = readSubjectCatalog(serverSubjectCatalog);
   const catalogByKey = new Map(subjectCatalog.map(subject => [subject.id, subject]));
   const activeSubjectKeys = new Set(allMapel.map(subject => subject.key));
   const effectiveSubjectFilter = catalogByKey.has(subjectFilter) ? subjectFilter : '';
@@ -287,16 +303,17 @@ export default function GuruMapelPage() {
   const pageRows = visible.slice(startIndex, startIndex + pageSize);
   const detailTeacher = teachersList.find(teacher => !teacher.isAdmin && teacher.username === detailTeacherCode);
 
-  function openEdit(teacher, subjectKey = '') {
+  function openEdit(teacher, subjectKey = '', keepDetailOpen = false) {
     setDeletingKey(null);
-    setDetailTeacherCode(null);
+    if (!keepDetailOpen) setDetailTeacherCode(null);
+    const selectedSubject = subjectKey || (teacher.assignments || []).find(item => activeSubjectKeys.has(item.subjectKey))?.subjectKey || '';
     setEditing({
       teacherUsername: teacher.username,
-      oldSubjectKey: subjectKey,
+      oldSubjectKey: selectedSubject,
       nama: teacher.nama,
-      mapel: activeSubjectKeys.has(subjectKey) ? subjectKey : '',
+      mapel: activeSubjectKeys.has(selectedSubject) ? selectedSubject : '',
       classIds: [...new Set((teacher.assignments || [])
-        .filter(assignment => assignment.subjectKey === subjectKey && allClasses.some(c => c.id === assignment.classId))
+        .filter(assignment => assignment.subjectKey === selectedSubject && allClasses.some(c => c.id === assignment.classId))
         .map(assignment => assignment.classId))],
     });
   }
@@ -461,7 +478,7 @@ export default function GuruMapelPage() {
                   <td className="font-bold text-slate-800"><div className="flex items-center gap-1.5"><i className="fa-solid fa-chalkboard-user text-slate-400 text-xs" /><span>{teacher.nama}</span></div></td>
                   <TeacherAccountCells account={teacherAccountForAssignment(teacher, accounts, teachersList)} status={accountStatus} />
                   <td className="text-center text-slate-600">{matching.length} penugasan{(levelFilter || classFilter || effectiveSubjectFilter) ? ' sesuai filter' : ''}</td>
-                  <td className="text-center"><div className="flex justify-center gap-1"><button data-module-action data-action-tone="info" type="button" onClick={() => { setDeletingKey(null); setDetailTeacherCode(teacher.username); }} data-tooltip="Detail Penugasan" aria-label={`Detail penugasan ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-list" /></button><button data-module-action data-action-tone="danger" type="button" onClick={() => handleDeleteTeacher(teacher)} data-tooltip="Hapus Guru dan Akun" aria-label={`Hapus guru dan akun ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-trash" /></button></div></td>
+                  <td className="text-center"><div className="flex justify-center gap-1"><button data-module-action data-action-tone="info" type="button" onClick={() => { setDeletingKey(null); setSelectedDetailKeys([]); setDetailTeacherCode(teacher.username); }} data-tooltip="Detail Penugasan" aria-label={`Detail penugasan ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-list" /></button><button data-module-action data-action-tone="info" type="button" disabled={!(teacher.assignments || []).some(item => activeSubjectKeys.has(item.subjectKey))} onClick={() => openEdit(teacher)} data-tooltip="Edit Penugasan" aria-label={`Edit penugasan ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-pen" /></button><button data-module-action data-action-tone="danger" type="button" onClick={() => handleDeleteTeacher(teacher)} data-tooltip="Hapus Guru dan Akun" aria-label={`Hapus guru dan akun ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-trash" /></button></div></td>
                 </tr>
               ))}
             </tbody>
@@ -481,45 +498,197 @@ export default function GuruMapelPage() {
       </div>
 
       {/* Detail menampilkan semua penugasan, termasuk yang tersembunyi filter tabel. */}
-      {detailTeacher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
-          <div role="dialog" aria-modal="true" aria-labelledby="detail-guru-heading" className="w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl max-h-[90vh] custom-scrollbar">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-              <div><p className="text-[10px] font-bold uppercase text-brand-600">Detail Penugasan</p><h2 id="detail-guru-heading" className="mt-1 text-base font-black text-slate-800">{detailTeacher.nama}</h2><p className="mt-1 text-xs text-slate-500">Kode: {detailTeacher.kodeKurikulum || '—'} · Semua kelas dan mata pelajaran</p></div>
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral" type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); }} data-tooltip="Tutup Detail" aria-label="Tutup Detail"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
+      {detailTeacher && (() => {
+        const detailAssignments = detailTeacher.assignments || [];
+        const allDetailKeys = detailAssignments.map(({ classId, subjectKey }) => [detailTeacher.username, classId, subjectKey].join(':'));
+        const isAllDetailSelected = allDetailKeys.length > 0 && allDetailKeys.every(key => selectedDetailKeys.includes(key));
+        const selectedCount = allDetailKeys.filter(key => selectedDetailKeys.includes(key)).length;
+
+        const toggleAllDetail = () => {
+          setSelectedDetailKeys(isAllDetailSelected ? [] : allDetailKeys);
+        };
+
+        const toggleDetailRow = (rowKey) => {
+          setSelectedDetailKeys(prev =>
+            prev.includes(rowKey) ? prev.filter(key => key !== rowKey) : [...prev, rowKey]
+          );
+        };
+
+        const toggleSubjectGroup = (groupKeys) => {
+          const allGroupSelected = groupKeys.length > 0 && groupKeys.every(key => selectedDetailKeys.includes(key));
+          setSelectedDetailKeys(prev =>
+            allGroupSelected
+              ? prev.filter(key => !groupKeys.includes(key))
+              : [...new Set([...prev, ...groupKeys])]
+          );
+        };
+
+        const subjectGroups = [];
+        const groupMap = new Map();
+        detailAssignments.forEach(({ classId, subjectKey }) => {
+          if (!groupMap.has(subjectKey)) {
+            const group = {
+              subjectKey,
+              subjectName: catalogByKey.get(subjectKey)?.name || subjectKey,
+              isActive: activeSubjectKeys.has(subjectKey),
+              items: [],
+            };
+            groupMap.set(subjectKey, group);
+            subjectGroups.push(group);
+          }
+          groupMap.get(subjectKey).items.push({
+            classId,
+            subjectKey,
+            rowKey: [detailTeacher.username, classId, subjectKey].join(':'),
+          });
+        });
+
+        return (
+        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
+          <div role="dialog" aria-modal="true" aria-labelledby="detail-guru-heading" className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 pb-3 sm:px-5 sm:pt-5">
+              <div><p className="text-[10px] font-bold uppercase text-brand-600">Detail Penugasan</p><h2 id="detail-guru-heading" className="mt-0.5 text-base font-black text-slate-800">{detailTeacher.nama}</h2><p className="mt-0.5 text-xs text-slate-500">Kode: {detailTeacher.kodeKurikulum || '—'} · Semua kelas dan mata pelajaran</p></div>
+              <button data-module-action data-action-variant="soft" data-action-tone="neutral" type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); setSelectedDetailKeys([]); }} data-tooltip="Tutup Detail" aria-label="Tutup Detail"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">
-                <thead className="bg-slate-100 text-[11px] font-bold"><tr><th scope="col" className="w-12 text-center">No</th><th scope="col">Kelas</th><th scope="col">Mata Pelajaran</th><th scope="col" className="w-28 text-center">Aksi</th></tr></thead>
-                <tbody className="divide-y divide-slate-200">
-                  {(detailTeacher.assignments || []).map(({ classId, subjectKey }, index) => {
-                    const rowKey = [detailTeacher.username, classId, subjectKey].join(':');
-                    return <tr key={rowKey}>
-                      <td className="text-center font-mono text-slate-500">{index + 1}</td>
-                      <td className="font-bold text-brand-700">{classId}</td>
-                      <td>{catalogByKey.get(subjectKey)?.name || subjectKey}{!activeSubjectKeys.has(subjectKey) && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">Nonaktif</span>}</td>
-                      <td><div className="flex items-center justify-center gap-1.5">
-                        {deletingKey === rowKey ? <>
-                          <button type="button" onClick={() => handleRemoveAssignment(detailTeacher.username, classId, subjectKey)} data-tooltip="Konfirmasi Hapus" aria-label={`Konfirmasi hapus ${classId}`} className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"><i aria-hidden="true" className="fa-solid fa-check" /></button>
-                          <button type="button" onClick={() => setDeletingKey(null)} data-tooltip="Batal" aria-label="Batal hapus" className="module-action border-slate-200 bg-white text-slate-600 hover:bg-slate-100"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
-                        </> : <>
-                          <button data-module-action data-action-tone="info" type="button" onClick={() => openEdit(detailTeacher, subjectKey)} data-tooltip="Edit Penugasan" aria-label={`Edit ${classId}`}><i aria-hidden="true" className="fa-solid fa-pen" /></button>
-                          <button type="button" onClick={() => setDeletingKey(rowKey)} data-tooltip="Hapus Penugasan" aria-label={`Hapus ${classId}`} className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"><i aria-hidden="true" className="fa-solid fa-trash" /></button>
-                        </>}
-                      </div></td>
-                    </tr>;
-                  })}
-                  {!detailTeacher.assignments?.length && <tr><td colSpan={4} className="py-8 text-center text-slate-400">Belum ada penugasan.</td></tr>}
-                </tbody>
-              </table>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80">
+
+            {!subjectGroups.length ? (
+              <div className="rounded-xl border border-slate-200 py-8 text-center text-xs text-slate-400">
+                Belum ada penugasan.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {subjectGroups.map(group => {
+                  const groupKeys = group.items.map(item => item.rowKey);
+                  const groupSelectedKeys = groupKeys.filter(key => selectedDetailKeys.includes(key));
+                  const groupSelectedCount = groupSelectedKeys.length;
+                  const isGroupSelected = groupKeys.length > 0 && groupSelectedCount === groupKeys.length;
+                  const colCount = group.items.length > 10 ? 3 : group.items.length > 5 ? 2 : 1;
+                  const chunkSize = Math.ceil(group.items.length / colCount);
+                  const chunks = Array.from({ length: colCount }, (_, colIdx) =>
+                    group.items.slice(colIdx * chunkSize, (colIdx + 1) * chunkSize)
+                  ).filter(chunk => chunk.length > 0);
+
+                  return (
+                    <div key={group.subjectKey} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                        <label className="flex cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isGroupSelected}
+                            onChange={() => toggleSubjectGroup(groupKeys)}
+                            aria-label={`Pilih semua kelas mapel ${group.subjectName}`}
+                            className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                          />
+                          <span className="text-[11px] font-semibold text-slate-500">Mapel:</span>
+                          <span className="font-bold text-slate-800">{group.subjectName}</span>
+                          {!group.isActive && (
+                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Nonaktif</span>
+                          )}
+                          <span className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                            {group.items.length} kelas
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            data-module-action
+                            data-action-tone="info"
+                            type="button"
+                            onClick={() => openEdit(detailTeacher, group.subjectKey, true)}
+                            data-tooltip={`Edit Penugasan ${group.subjectName}`}
+                            aria-label={`Edit penugasan ${group.subjectName}`}
+                            className="!h-8 !w-8 rounded-lg text-xs"
+                          >
+                            <i aria-hidden="true" className="fa-solid fa-pen" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={groupSelectedCount === 0}
+                            onClick={() => handleDeleteSelectedAssignments(detailTeacher, groupSelectedKeys)}
+                            data-tooltip={groupSelectedCount > 0 ? `${groupSelectedCount} penugasan terpilih` : 'Centang data untuk menghapus'}
+                            aria-label={groupSelectedCount > 0 ? `Hapus ${groupSelectedCount} penugasan terpilih` : 'Hapus penugasan terpilih'}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+                          >
+                            <i aria-hidden="true" className="fa-solid fa-trash" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={`grid grid-cols-1 gap-2 p-2.5 ${colCount === 3 ? 'md:grid-cols-2 lg:grid-cols-3' : colCount === 2 ? 'md:grid-cols-2' : ''}`}>
+                        {chunks.map((chunk, chunkIdx) => {
+                          const chunkKeys = chunk.map(item => item.rowKey);
+                          const isChunkSelected = chunkKeys.length > 0 && chunkKeys.every(key => selectedDetailKeys.includes(key));
+                          return (
+                          <div key={chunkIdx} className="overflow-x-auto rounded-lg border border-slate-200">
+                            <table className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">
+                              <thead className="bg-slate-100 text-[11px] font-bold">
+                                <tr>
+                                  <th scope="col" className="w-8 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChunkSelected}
+                                      onChange={() => toggleSubjectGroup(chunkKeys)}
+                                      aria-label={`Pilih semua kelas pada tabel ${chunkIdx + 1}`}
+                                      className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                    />
+                                  </th>
+                                  <th scope="col" className="w-10 text-center">No</th>
+                                  <th scope="col">Kelas</th>
+                                  <th scope="col" className="w-16 text-center">Aksi</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {chunk.map(({ classId, subjectKey, rowKey }, itemIdx) => {
+                                  const rowNumber = chunkIdx * chunkSize + itemIdx + 1;
+                                  const isChecked = selectedDetailKeys.includes(rowKey);
+                                  return (
+                                    <tr key={rowKey} className={isChecked ? 'bg-brand-50/40' : 'hover:bg-slate-50'}>
+                                      <td className="text-center">
+                                        <input
+                                          type="checkbox"
+                                          checked={isChecked}
+                                          onChange={() => toggleDetailRow(rowKey)}
+                                          aria-label={`Pilih ${classId}`}
+                                          className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                        />
+                                      </td>
+                                      <td className="text-center font-mono text-slate-500">{rowNumber}</td>
+                                      <td className="font-bold text-brand-700">{classId}</td>
+                                      <td>
+                                        <div className="flex items-center justify-center gap-1">
+                                          {deletingKey === rowKey ? (
+                                            <>
+                                              <button type="button" onClick={() => handleRemoveAssignment(detailTeacher.username, classId, subjectKey)} data-tooltip="Konfirmasi Hapus" aria-label={`Konfirmasi hapus ${classId}`} className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"><i aria-hidden="true" className="fa-solid fa-check" /></button>
+                                              <button type="button" onClick={() => setDeletingKey(null)} data-tooltip="Batal" aria-label="Batal hapus" className="module-action border-slate-200 bg-white text-slate-600 hover:bg-slate-100"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
+                                            </>
+                                          ) : (
+                                            <button type="button" onClick={() => setDeletingKey(rowKey)} data-tooltip="Hapus Penugasan" aria-label={`Hapus ${classId}`} className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"><i aria-hidden="true" className="fa-solid fa-trash" /></button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-              <button type="button" onClick={() => openEdit(detailTeacher)} className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700">Tambah Penugasan</button>
-              <button type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); }} className="module-control">Tutup</button>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
+              <button type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); setSelectedDetailKeys([]); }} className="module-control">Tutup</button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {isTeacherModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
@@ -540,13 +709,13 @@ export default function GuruMapelPage() {
 
       {/* Modal Edit Penugasan Guru */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <ModuleHeading
                 compact
                 label="Edit Data"
-                title={`Edit Penugasan (${editing.teacherUsername})`}
+                title={`Edit Penugasan (${editing.nama})`}
                 description="Perbarui semua rombel untuk penugasan mapel yang dibuka."
               />
               <button data-module-action data-action-variant="soft" data-action-tone="neutral"
@@ -568,11 +737,16 @@ export default function GuruMapelPage() {
                   className="module-control w-full"
                   placeholder="Nama lengkap guru"
                   value={editing.nama}
-                  onChange={event => setEditing({ ...editing, nama: event.target.value })}
+                  readOnly
                 />
               </div>
 
-              <TeacherAssignmentFields classes={allClasses} subjects={allMapel} value={editing} onChange={setEditing} />
+              <TeacherAssignmentFields classes={allClasses} subjects={allMapel.filter(subject => (teachersList.find(teacher => teacher.username === editing.teacherUsername)?.assignments || []).some(item => item.subjectKey === subject.key))} value={editing} onChange={next => {
+                if (next.mapel !== editing.mapel) {
+                  const teacher = teachersList.find(item => item.username === editing.teacherUsername);
+                  setEditing({ ...next, oldSubjectKey: next.mapel, classIds: [...new Set((teacher?.assignments || []).filter(item => item.subjectKey === next.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId))] });
+                } else setEditing(next);
+              }} />
               {editing.oldSubjectKey && !activeSubjectKeys.has(editing.oldSubjectKey) && (
                 <p className="text-xs text-slate-600">Mapel penugasan ini nonaktif. Pilih mapel aktif untuk menyimpan perubahan.</p>
               )}
@@ -638,7 +812,7 @@ export default function GuruMapelPage() {
                     value={form.kode}
                     onChange={event => {
                       const teacher = teachersList.find(item => item.kodeKurikulum === event.target.value);
-                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '' });
+                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '', classIds: (teacher?.assignments || []).filter(item => item.subjectKey === form.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
                     }}
                   >
                     <option value="">Pilih kode guru</option>
@@ -654,7 +828,7 @@ export default function GuruMapelPage() {
                     value={form.guruId}
                     onChange={event => {
                       const teacher = teachersList.find(item => String(item.id) === event.target.value);
-                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '' });
+                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '', classIds: (teacher?.assignments || []).filter(item => item.subjectKey === form.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
                     }}
                   >
                     <option value="">Pilih guru</option>
@@ -664,7 +838,13 @@ export default function GuruMapelPage() {
               </div>
               {teachersList.some(item => !item.kodeKurikulum) && <p className="text-xs text-slate-500">Guru yang belum memiliki kode kurikulum belum dapat dipilih.</p>}
 
-              <TeacherAssignmentFields classes={allClasses} subjects={allMapel} value={form} onChange={setForm} />
+              <TeacherAssignmentFields classes={allClasses} subjects={allMapel} value={form} lockedClassIds={(teachersList.find(item => String(item.id) === form.guruId)?.assignments || []).filter(item => item.subjectKey === form.mapel).map(item => item.classId)} onChange={next => {
+                if (next.mapel !== form.mapel) {
+                  const teacher = teachersList.find(item => String(item.id) === form.guruId);
+                  setForm({ ...next, classIds: (teacher?.assignments || []).filter(item => item.subjectKey === next.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
+                } else setForm(next);
+              }} />
+              <p className="text-[11px] text-slate-500">Rombel yang sudah ditugaskan tercentang dan hanya dapat diubah melalui tombol edit.</p>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button

@@ -2,11 +2,11 @@
 
 **Cakupan:** Pemeriksaan dan koreksi nilai oleh Admin dan Wali Kelas.
 
-**Batas:** Koreksi dan kunci di memori bukan penyimpanan permanen atau penguncian server. Uji lintas sesi baru dapat membuktikan alur setelah integrasi tersedia.
+**Batas:** Katalog mapel aktif, pengaturan, dan tanda tangan raport dibaca dari server; perhitungan total, rata-rata, serta peringkat masih menggunakan frontend. Lakukan uji sekolah pada data salinan sebelum pemakaian resmi.
 
-**Status.** Kode frontend menyediakan tabel, koreksi, data pendukung, peringkat, dan penguncian. Nilai dan kunci masih berada di memori aplikasi. Hasil bisa hilang saat halaman dimuat ulang.
+**Status.** Nilai, data pendukung, dan kunci periode/rombel disimpan di Go/MySQL. Koreksi serta impor nilai diperiksa terhadap keanggotaan dan kunci server.
 
-**Bukti kode:** AppContext menyimpan data Leger dan status kunci dalam state serta menghitung ulang statistik. Kunci ini membatasi alur frontend saat sesi berjalan; ketahanan dan perlindungan lewat API server belum dibuktikan.
+**Bukti kode:** [Layanan penilaian](../../backend/services/penilaian.go), [data pendukung](../../backend/services/raport_support.go), dan [kunci](../../backend/services/leger_lock.go) menyimpan perubahan dengan transaksi. AppContext membaca hasilnya dan menghitung statistik di frontend.
 
 1. Buka **Leger**. Admin memilih **Kelas** dan **Bagian**. Wali Kelas melihat rombel asuhnya.
 2. Cari siswa atau gunakan **Status Nilai**. Untuk koreksi, ketik angka pada sel mapel, lalu tekan Enter atau pindah fokus. Jika kelas terkunci, pilih **Buka kunci leger** dahulu.
@@ -17,4 +17,4 @@
 
 Frontend menghitung total, rata-rata, kelengkapan, dan peringkat dari mapel aktif. [Halaman Leger](../../frontend/src/app/leger/page.jsx) · [AppContext](../../frontend/src/context/AppContext.jsx) · [Ekspor Excel](../../frontend/src/lib/legerExcel.js)
 
-**Cek hasil.** Uji nilai 0, sel kosong, desimal, dan nilai seri. Gunakan Leger terkunci untuk memeriksa bahwa edit dan setoran tertolak. Saat nanti terhubung ke Go, cek hasil koreksi dari sesi Wali Kelas setelah Admin menyimpan. [Rincian kontrol](../perilaku-frontend-radistes.md#leger)
+**Cek hasil.** Uji nilai 0, sel kosong, desimal, dan nilai seri. Gunakan Leger terkunci untuk memeriksa bahwa edit dan setoran tertolak. Periksa hasil koreksi dari sesi Wali Kelas setelah Admin menyimpan. [Rincian kontrol](../perilaku-frontend-radistes.md#leger)

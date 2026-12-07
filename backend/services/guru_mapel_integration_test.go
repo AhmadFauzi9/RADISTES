@@ -47,6 +47,9 @@ func TestGuruMapelMariaDB(t *testing.T) {
 	if err := migrations.Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := services.SaveSubjectCatalog(ctx, db, []services.SubjectCatalogItem{{ID: "ipa", Name: "IPA", Code: "IPA", Active: true}, {ID: "ips", Name: "IPS", Code: "IPS", Active: true}, {ID: "mat", Name: "Matematika", Code: "MAT", Active: true}}, 0); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(ctx, "INSERT INTO guru (kode,nama) VALUES ('kode-uji','ACHMAD HADI MAKIN, S.Pd., Gr.')"); err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +81,25 @@ func TestGuruMapelMariaDB(t *testing.T) {
 	}
 	if err := services.RegisterMapelTeacher(ctx, db, "45", "Pendidik Baru", ""); err != nil {
 		t.Fatalf("register teacher: %v", err)
+	}
+	if err := services.RegisterMapelTeacher(ctx, db, "46", "Ah. Fauzi, S.Pd", ""); err != nil {
+		t.Fatalf("register abbreviated name: %v", err)
+	}
+	var abbreviatedUsername string
+	if err := db.QueryRowContext(ctx, "SELECT a.username FROM akun a JOIN guru g ON g.id=a.guru_id WHERE g.kode_kurikulum='46'").Scan(&abbreviatedUsername); err != nil || abbreviatedUsername != "fauzi" {
+		t.Fatalf("abbreviated username: %q %v", abbreviatedUsername, err)
+	}
+	if err := services.RegisterMapelTeacher(ctx, db, "47", "Moh. Fauzi", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT a.username FROM akun a JOIN guru g ON g.id=a.guru_id WHERE g.kode_kurikulum='47'").Scan(&abbreviatedUsername); err != nil || abbreviatedUsername != "fauzi47" {
+		t.Fatalf("username with curriculum code: %q %v", abbreviatedUsername, err)
+	}
+	if err := services.RegisterMapelTeacher(ctx, db, "77", "Fauzi48", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := services.RegisterMapelTeacher(ctx, db, "48", "Moch. Fauzi", ""); err == nil {
+		t.Fatal("occupied name and coded username must stop")
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM guru g JOIN akun a ON a.guru_id=g.id WHERE g.kode_kurikulum='45' AND NOT EXISTS (SELECT 1 FROM penugasan_guru_mapel p WHERE p.guru_id=g.id)").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("teacher without assignment: %d %v", count, err)
@@ -191,14 +213,20 @@ func TestGuruMapelMariaDB(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO kontak_guru (guru_id,telepon) VALUES (?,'08123')", unusedID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO penugasan_guru_mapel (periode_id,guru_id,rombel_id,mapel_kode,aktif) SELECT periode_id,?,rombel_id,mapel_kode,FALSE FROM penugasan_guru_mapel WHERE guru_id=? LIMIT 1`, unusedID, guruID); err != nil {
+		t.Fatal(err)
+	}
 	if got := deleteTeacher(unusedID, adminToken); got != http.StatusOK {
-		t.Fatalf("unused teacher delete: %d", got)
+		t.Fatalf("teacher with inactive assignment and no history: %d", got)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM guru WHERE id=?", unusedID).Scan(&count); err != nil || count != 0 {
 		t.Fatal("unused teacher not deleted")
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM akun WHERE guru_id=?", unusedID).Scan(&count); err != nil || count != 0 {
 		t.Fatal("unused account not deleted")
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=?", unusedID).Scan(&count); err != nil || count != 0 {
+		t.Fatal("inactive assignment not removed")
 	}
 	requestBody := []byte(fmt.Sprintf(`{"tahun_ajaran":"2026/2027","semester":"GANJIL","rows":[{"kode":"guru-sama","nama":"Guru Bersama, S.Pd.","kode_guru":%q,"rombel":"7A","mapel_kode":"ips"}]}`, issued[0].Kode))
 	callSave := func(token string) int {
@@ -256,7 +284,7 @@ func TestGuruMapelMariaDB(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT nama FROM guru WHERE id=?", guruID).Scan(&name); err != nil || name != "Guru Bersama, S.Pd." {
 		t.Fatalf("canonical name changed: %q %v", name, err)
 	}
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='ipa'", guruID).Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE aktif=TRUE AND guru_id=? AND mapel_kode='ipa'", guruID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("code assignment: %d %v", count, err)
 	}
 	byCode[0].TeacherCode = "guru-dua"

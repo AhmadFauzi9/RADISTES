@@ -3,7 +3,6 @@
 import React, { useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import { prepareRaportPrint } from '@/lib/raportPrint';
-import { studentBiodataKey } from '@/lib/studentBiodata';
 import PrintableRaport from './PrintableRaport';
 
 export default function RaportPreviewModal() {
@@ -16,7 +15,6 @@ export default function RaportPreviewModal() {
     allClasses,
     allMapel,
     legerByClass,
-    studentBiodata,
     schoolSettings, 
     waliReportSettings,
   } = useApp();
@@ -117,7 +115,7 @@ export default function RaportPreviewModal() {
             subjects={allMapel}
             schoolSettings={schoolSettings}
             classInfo={activeClassInfo}
-            parentName={studentBiodata[studentBiodataKey(previewClassId, previewStudent.nis)]?.namaOrangTua}
+            parentName={previewStudent.namaOrangTua || ''}
             waliReportSettings={waliReportSettings}
             totalStudents={currentLeger.length}
           />

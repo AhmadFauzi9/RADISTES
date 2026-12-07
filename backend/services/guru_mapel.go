@@ -5,13 +5,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"radistes/backend/helper"
-	"radistes/backend/models"
 )
 
 var mapelKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -119,7 +117,7 @@ func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		if !mapelKeyPattern.MatchString(replaceSubject) {
 			return &WaliInputError{Message: "Mapel asal tidak valid."}
 		}
-		result, deleteErr := tx.ExecContext(ctx, `DELETE p FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id WHERE p.periode_id=? AND g.kode=? AND p.mapel_kode=?`, periodID, replaceTeacher, replaceSubject)
+		result, deleteErr := tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id SET p.aktif=FALSE WHERE p.aktif=TRUE AND p.periode_id=? AND g.kode=? AND p.mapel_kode=?`, periodID, replaceTeacher, replaceSubject)
 		if deleteErr != nil {
 			return deleteErr
 		}
@@ -201,9 +199,52 @@ func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		if err = tx.QueryRowContext(ctx, "SELECT id FROM rombel WHERE tahun_ajaran_id=? AND kode=? FOR UPDATE", yearID, row.Class).Scan(&classID); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO penugasan_guru_mapel (periode_id,guru_id,rombel_id,mapel_kode) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=id`, periodID, teacherID, classID, row.Subject); err != nil {
+		if err = requireActiveSubject(ctx, tx, row.Subject); err != nil {
+			var invalid StudentInputError
+			if errors.As(err, &invalid) {
+				return &WaliInputError{Row: i + 1, Message: invalid.Error()}
+			}
 			return err
 		}
+		var existingTeacher uint64
+		err = tx.QueryRowContext(ctx, `SELECT guru_id FROM penugasan_guru_mapel WHERE aktif=TRUE AND periode_id=? AND rombel_id=? AND mapel_kode=? AND guru_id<>? LIMIT 1 FOR UPDATE`, periodID, classID, row.Subject, teacherID).Scan(&existingTeacher)
+		if err == nil {
+			return &WaliInputError{Row: i + 1, Message: "Mata pelajaran ini sudah ditugaskan kepada guru lain di kelas dan periode tersebut."}
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO penugasan_guru_mapel (periode_id,guru_id,rombel_id,mapel_kode) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE aktif=TRUE`, periodID, teacherID, classID, row.Subject); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// EndMapelAssignment retains the assignment identity, draft and submission history.
+func EndMapelAssignment(ctx context.Context, db *sql.DB, id uint64) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var period, class uint64
+	if err = tx.QueryRowContext(ctx, `SELECT periode_id,rombel_id FROM penugasan_guru_mapel WHERE id=? AND aktif=TRUE`, id).Scan(&period, &class); err != nil {
+		return err
+	}
+	if err = lockRombel(ctx, tx, period, class); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel SET aktif=FALSE WHERE id=? AND aktif=TRUE`, id)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
 	}
 	return tx.Commit()
 }
@@ -313,13 +354,15 @@ account:
 	if err != nil {
 		return 0, err
 	}
-	bases := WaliUsernameBases(name)
-	created, err := models.CreateTeacherAccount(ctx, tx, id, bases[0], salt[:], hash, encrypted, bases[1:]...)
-	if err != nil {
+	var schoolCode sql.NullString
+	if err = tx.QueryRowContext(ctx, "SELECT kode_kurikulum FROM guru WHERE id=? FOR UPDATE", id).Scan(&schoolCode); err != nil {
 		return 0, err
 	}
-	if !created {
-		return 0, fmt.Errorf("akun guru tidak dibuat")
+	if curriculumCodePattern.MatchString(row.Code) {
+		schoolCode.String = row.Code
+	}
+	if _, err = createNamedTeacherAccount(ctx, tx, id, name, schoolCode.String, salt[:], hash, encrypted); err != nil {
+		return 0, err
 	}
 	return id, nil
 }

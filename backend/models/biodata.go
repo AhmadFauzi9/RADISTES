@@ -25,7 +25,7 @@ func LockMembership(ctx context.Context, tx *sql.Tx, a Account, studentID, rombe
 		JOIN rombel r ON r.id = k.rombel_id
 		JOIN periode_penilaian p ON p.id = k.periode_id AND p.tahun_ajaran_id = r.tahun_ajaran_id
 		LEFT JOIN penugasan_wali pw ON pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id
-		WHERE k.siswa_id = ? AND k.rombel_id = ? AND k.periode_id = ?
+		WHERE k.siswa_id = ? AND k.rombel_id = ? AND k.periode_id = ? AND k.aktif = TRUE
 		  AND (? OR pw.guru_id = ?)
 		FOR UPDATE
 	`, studentID, rombelID, periodeID, a.Admin, a.GuruID).Scan(&id)
@@ -38,7 +38,7 @@ func StudentByNIS(ctx context.Context, tx *sql.Tx, periodeID uint64, rombel, nis
 		JOIN keanggotaan_rombel k ON k.siswa_id = s.id
 		JOIN rombel r ON r.id = k.rombel_id
 		JOIN periode_penilaian p ON p.id = k.periode_id AND p.tahun_ajaran_id = r.tahun_ajaran_id
-		WHERE k.periode_id = ? AND r.kode = ? AND s.nis = ? AND BINARY s.nis = BINARY ?
+		WHERE k.periode_id = ? AND k.aktif = TRUE AND r.kode = ? AND s.nis = ? AND BINARY s.nis = BINARY ?
 	`, periodeID, rombel, nis, nis).Scan(&studentID, &rombelID)
 	return
 }

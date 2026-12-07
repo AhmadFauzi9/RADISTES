@@ -30,8 +30,15 @@ func (c Controller) List(w http.ResponseWriter, r *http.Request, a models.Accoun
 			return
 		}
 		if !assigned {
-			helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses ke rombel ini.")
-			return
+			assigned, err = models.HasSubjectAssignment(ctx, c.DB, a.GuruID, rombelID, periodeID)
+			if err != nil {
+				helper.InternalError(w, "periksa izin mengajar", err)
+				return
+			}
+			if !assigned {
+				helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses ke rombel ini.")
+				return
+			}
 		}
 	}
 

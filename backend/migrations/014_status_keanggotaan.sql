@@ -1,0 +1,1 @@
+ALTER TABLE keanggotaan_rombel ADD COLUMN aktif BOOLEAN NOT NULL DEFAULT TRUE;

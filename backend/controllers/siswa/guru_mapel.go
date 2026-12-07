@@ -1,6 +1,7 @@
 package siswa
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
@@ -27,7 +28,7 @@ func (c Controller) SubjectTeacherAssignments(w http.ResponseWriter, r *http.Req
 	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.id,g.kode,g.nama,r.kode,p.mapel_kode
 		FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id
 		JOIN rombel r ON r.id=p.rombel_id JOIN periode_penilaian per ON per.id=p.periode_id
-		WHERE p.periode_id=? AND r.tahun_ajaran_id=per.tahun_ajaran_id AND (? OR g.id=?)
+		WHERE p.aktif=TRUE AND p.periode_id=? AND r.tahun_ajaran_id=per.tahun_ajaran_id AND (? OR g.id=?)
 		ORDER BY g.nama,g.id,r.kode,p.mapel_kode`, periodID, account.Admin, account.GuruID)
 	if err != nil {
 		helper.InternalError(w, "baca penugasan guru mapel", err)
@@ -99,18 +100,13 @@ func (c Controller) DeleteSubjectTeacherAssignment(w http.ResponseWriter, r *htt
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
 		return
 	}
-	result, err := c.DB.ExecContext(r.Context(), "DELETE FROM penugasan_guru_mapel WHERE id=?", id)
-	if err != nil {
-		helper.InternalError(w, "hapus penugasan guru mapel", err)
-		return
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		helper.InternalError(w, "hapus penugasan guru mapel", err)
-		return
-	}
-	if n == 0 {
+	err = services.EndMapelAssignment(r.Context(), c.DB, id)
+	if errors.Is(err, sql.ErrNoRows) {
 		helper.Problem(w, http.StatusNotFound, "Penugasan tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		helper.InternalError(w, "akhiri penugasan guru mapel", err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})

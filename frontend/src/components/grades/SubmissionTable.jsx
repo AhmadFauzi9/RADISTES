@@ -32,7 +32,7 @@ export default function SubmissionTable() {
 
         return {
           key: recordKey,
-          Kode: teacher.username,
+          Kode: teacher.kodeKurikulum || '—',
           Guru: teacher.nama,
           Kelas: assignment.classId,
           Mapel: allMapel.find(item => item.key === assignment.subjectKey)?.name || assignment.subjectKey,

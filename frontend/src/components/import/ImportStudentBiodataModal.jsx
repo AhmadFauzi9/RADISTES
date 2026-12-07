@@ -9,6 +9,7 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
   const [fileName, setFileName] = useState('');
   const [entries, setEntries] = useState([]);
   const [isReading, setIsReading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
   async function readFile(event) {
@@ -30,11 +31,12 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
     }
   }
 
-  function applyImport(event) {
+  async function applyImport(event) {
     event.preventDefault();
-    if (isReading || !entries.length || !onImport(entries)) return;
-    showToast(`Biodata ${entries.length} siswa berhasil diperbarui.`, 'success');
-    onClose();
+    if (isReading || isSaving || !entries.length) return;
+    setIsSaving(true);
+    try { if (await onImport(entries)) { showToast(`Biodata ${entries.length} siswa berhasil diperbarui.`, 'success'); onClose(); } }
+    finally { setIsSaving(false); }
   }
 
   return (
@@ -63,8 +65,8 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
         </div>
         {error && <p role="alert" className="text-rose-700">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-          <button type="button" onClick={onClose} className="module-control">Batal</button>
-          <button type="submit" disabled={isReading || !entries.length}
+          <button type="button" disabled={isSaving} onClick={onClose} className="module-control">Batal</button>
+          <button type="submit" disabled={isReading || isSaving || !entries.length}
             className="rounded-lg bg-brand-600 px-3 font-bold text-white hover:bg-brand-700 disabled:opacity-50">Impor Biodata</button>
         </div>
       </form>

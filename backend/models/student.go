@@ -25,6 +25,12 @@ func HasWaliAssignment(ctx context.Context, db *sql.DB, guruID sql.NullInt64, ro
 	return assigned, err
 }
 
+func HasSubjectAssignment(ctx context.Context, db *sql.DB, guruID sql.NullInt64, rombelID, periodeID uint64) (bool, error) {
+	var assigned bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM penugasan_guru_mapel WHERE aktif=TRUE AND guru_id=? AND rombel_id=? AND periode_id=?)`, guruID, rombelID, periodeID).Scan(&assigned)
+	return assigned, err
+}
+
 func RombelCode(ctx context.Context, db *sql.DB, rombelID, periodeID uint64) (string, error) {
 	var code string
 	err := db.QueryRowContext(ctx, `
@@ -36,14 +42,20 @@ func RombelCode(ctx context.Context, db *sql.DB, rombelID, periodeID uint64) (st
 
 func Roster(ctx context.Context, db *sql.DB, a Account, rombelID, periodeID uint64) ([]Student, error) {
 	rows, err := db.QueryContext(ctx, `
-        SELECT s.id, s.nis, s.nisn, s.nama, s.lp, s.keterangan, s.tempat_lahir,
-               DATE_FORMAT(s.tanggal_lahir, '%Y-%m-%d'), s.nama_orang_tua
+        SELECT s.id, s.nis,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.nisn ELSE NULL END,
+               s.nama, COALESCE(s.lp,''),
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.keterangan ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.tempat_lahir ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN DATE_FORMAT(s.tanggal_lahir, '%Y-%m-%d') ELSE NULL END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.nama_orang_tua ELSE '' END
         FROM keanggotaan_rombel k JOIN siswa s ON s.id = k.siswa_id
-        WHERE k.rombel_id = ? AND k.periode_id = ?
+        WHERE k.rombel_id = ? AND k.periode_id = ? AND k.aktif = TRUE
           AND (? OR EXISTS (SELECT 1 FROM penugasan_wali pw
-                            WHERE pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id AND pw.guru_id = ?))
+                            WHERE pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id AND pw.guru_id = ?)
+                 OR EXISTS (SELECT 1 FROM penugasan_guru_mapel m WHERE m.aktif=TRUE AND m.rombel_id=k.rombel_id AND m.periode_id=k.periode_id AND m.guru_id=?))
         ORDER BY k.urutan
-    `, rombelID, periodeID, a.Admin, a.GuruID)
+	`, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, rombelID, periodeID, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,7 @@
 
 **Status.** Ringkasan ditampilkan menurut peran akun. Nilai dan penugasan yang dipakai kartu berasal dari data yang tersedia di frontend.
 
-**Bukti kode:** Dashboard dan halaman Nilai Terbaik memakai data AppContext dan aturan penugasan frontend. Notifikasi demo dan status setoran di memori tidak membuktikan kiriman server.
+**Bukti kode:** Dashboard dan halaman Nilai Terbaik memakai data AppContext, nilai dari server, dan aturan penugasan frontend. Notifikasi demo bukan bukti pengiriman; periksa status penugasan dan Leger server.
 
 1. Setelah login, buka **Dashboard**. Admin melihat ringkasan sekolah. Wali Kelas melihat informasi sesuai rombel asuh. Guru Mapel melihat kelas dan mapel yang diampu, progres nilai, dan tenggat.
 2. Guru Mapel dapat membuka **Setor Nilai** dari Dashboard. Jika memiliki beberapa penugasan, kartu **3 Nilai Terbaik** berpindah otomatis setiap 6 detik. Gunakan panah untuk berpindah atau tombol jeda untuk menghentikan pergantian sementara.

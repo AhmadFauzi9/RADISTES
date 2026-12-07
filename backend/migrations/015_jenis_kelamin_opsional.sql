@@ -1,0 +1,1 @@
+ALTER TABLE siswa MODIFY COLUMN lp ENUM('L', 'P') NULL;

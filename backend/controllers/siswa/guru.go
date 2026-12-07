@@ -105,12 +105,25 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		return
 	}
 	var used bool
-	if err = tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE guru_id=?) OR EXISTS(SELECT 1 FROM penugasan_guru_mapel WHERE guru_id=?)", id, id).Scan(&used); err != nil {
+	if err = tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE guru_id=?) OR EXISTS(SELECT 1 FROM penugasan_guru_mapel WHERE guru_id=? AND aktif=TRUE)", id, id).Scan(&used); err != nil {
 		helper.InternalError(w, "periksa penugasan", err)
 		return
 	}
 	if used {
-		helper.Problem(w, http.StatusConflict, "Guru masih memiliki penugasan pada suatu periode dan tidak dapat dihapus.")
+		helper.Problem(w, http.StatusConflict, "Guru masih memiliki penugasan aktif pada suatu periode dan tidak dapat dihapus.")
+		return
+	}
+	var history bool
+	if err = tx.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM penugasan_guru_mapel p WHERE p.guru_id=? AND (EXISTS(SELECT 1 FROM draft_penilaian d WHERE d.penugasan_id=p.id) OR EXISTS(SELECT 1 FROM draft_nilai d WHERE d.penugasan_id=p.id) OR EXISTS(SELECT 1 FROM setoran_nilai s WHERE s.penugasan_id=p.id))) OR EXISTS(SELECT 1 FROM pengaturan_raport_wali WHERE guru_id=?)`, id, id).Scan(&history); err != nil {
+		helper.InternalError(w, "periksa riwayat guru", err)
+		return
+	}
+	if history {
+		helper.Problem(w, http.StatusConflict, "Guru tidak memiliki penugasan aktif, tetapi memiliki riwayat nilai atau pengaturan raport yang harus dipertahankan.")
+		return
+	}
+	if _, err = tx.ExecContext(r.Context(), "DELETE FROM penugasan_guru_mapel WHERE guru_id=? AND aktif=FALSE", id); err != nil {
+		helper.InternalError(w, "hapus penugasan nonaktif guru", err)
 		return
 	}
 	for _, query := range []string{"DELETE FROM akun WHERE guru_id=? AND is_admin=FALSE", "DELETE FROM kontak_guru WHERE guru_id=?", "DELETE FROM guru WHERE id=?"} {

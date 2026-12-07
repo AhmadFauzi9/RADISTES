@@ -1,22 +1,20 @@
 package services
 
 import (
+	"context"
 	"crypto/rand"
-	"fmt"
+	"database/sql"
+	"errors"
 	"math/big"
 	"strings"
+
+	"radistes/backend/third_party/mysql"
 )
 
-// WaliUsernameBase derives a valid username from a name without claiming it is unique.
-// The caller must resolve collisions in the same transaction that creates the account.
-func WaliUsernameBase(name string) string {
-	fields := strings.Fields(name)
-	if len(fields) == 0 {
-		return "wali"
-	}
+func usernameFromWord(word string) string {
 	var result strings.Builder
 	separator := false
-	for _, r := range strings.ToLower(fields[0]) {
+	for _, r := range strings.ToLower(word) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			if separator && result.Len() > 0 && result.Len() < 63 {
 				result.WriteByte('.')
@@ -36,30 +34,68 @@ func WaliUsernameBase(name string) string {
 	return username
 }
 
-// WaliUsernameBases tries the first two name words, excluding trailing titles.
+// WaliUsernameBases skips common abbreviated given names when a usable name follows.
 func WaliUsernameBases(name string) []string {
 	fields := strings.Fields(name)
-	bases := []string{WaliUsernameBase(name)}
-	if len(fields) > 1 && !strings.Contains(fields[0], ",") && !strings.ContainsAny(fields[1], ".,") {
-		second := WaliUsernameBase(fields[1])
-		if second != bases[0] {
-			bases = append(bases, second)
+	if len(fields) == 0 {
+		return []string{"wali"}
+	}
+	isAbbreviation := func(word string) bool {
+		clean := strings.ToLower(strings.TrimRight(word, "."))
+		return clean == "ah" || clean == "m" || clean == "moh" || clean == "moch" || clean == "muh" || clean == "mch" || (strings.HasSuffix(word, ".") && len(clean) <= 2)
+	}
+	start := 0
+	for start+1 < len(fields) && isAbbreviation(fields[start]) && !strings.Contains(fields[start], ",") {
+		next := strings.TrimRight(fields[start+1], ",")
+		if strings.Contains(next, ".") && !isAbbreviation(next) {
+			break
+		}
+		start++
+	}
+	bases := []string{usernameFromWord(fields[start])}
+	if start+1 < len(fields) && !strings.Contains(fields[start], ",") && !strings.ContainsAny(strings.TrimRight(fields[start+1], ","), ".,") {
+		next := usernameFromWord(fields[start+1])
+		if next != bases[0] {
+			bases = append(bases, next)
 		}
 	}
 	return bases
 }
 
-// WaliUsernameCandidate retains the name-derived base when a username is taken.
-// Number zero uses the unmodified base; later candidates append a numeric suffix.
-func WaliUsernameCandidate(base string, number int) string {
-	if number <= 0 {
-		return base
+// WaliUsernameBase returns the first candidate; uniqueness is checked by the caller.
+func WaliUsernameBase(name string) string { return WaliUsernameBases(name)[0] }
+
+// UsernameWithCurriculumCode appends the school's numeric teacher code.
+func UsernameWithCurriculumCode(base, code string) string {
+	if !curriculumCodePattern.MatchString(code) {
+		return ""
 	}
-	suffix := fmt.Sprintf(".%d", number)
-	if len(base)+len(suffix) > 64 {
-		base = strings.TrimRight(base[:64-len(suffix)], ".")
+	if len(base)+len(code) > 64 {
+		base = strings.TrimRight(base[:64-len(code)], ".")
 	}
-	return base + suffix
+	return base + code
+}
+
+func createNamedTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, name, schoolCode string, salt, hash, encrypted []byte) (string, error) {
+	bases := WaliUsernameBases(name)
+	candidates := append([]string{}, bases...)
+	if coded := UsernameWithCurriculumCode(bases[0], schoolCode); coded != "" {
+		candidates = append(candidates, coded)
+	}
+	for _, username := range candidates {
+		_, err := tx.ExecContext(ctx, `INSERT INTO akun (guru_id,username,nama,salt,password_hash,password_sementara_sampai,password_guru_terenkripsi) VALUES (?,?,?,?,?,NULL,?)`, teacherID, username, name, salt, hash, encrypted)
+		if err == nil {
+			return username, nil
+		}
+		var duplicate *mysql.MySQLError
+		if !errors.As(err, &duplicate) || duplicate.Number != 1062 {
+			return "", err
+		}
+	}
+	if !curriculumCodePattern.MatchString(schoolCode) {
+		return "", &WaliInputError{Message: "Username berdasarkan nama sudah digunakan. Isi kode kurikulum guru terlebih dahulu melalui menu Guru Mapel."}
+	}
+	return "", &WaliInputError{Message: "Username berdasarkan nama dan kode kurikulum sudah digunakan. Periksa data akun guru sebelum melanjutkan."}
 }
 
 // NewWaliTemporaryPassword returns a six-character password using crypto/rand.

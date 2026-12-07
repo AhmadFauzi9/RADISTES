@@ -6,19 +6,19 @@ import { useApp } from '@/context/AppContext';
 import { isSubjectActive, readSubjectCatalog, setSubjectActive } from '@/lib/subjectCatalog';
 
 export default function MataPelajaranPage() {
-  const { isSuperAdmin, schoolSettings, saveSchoolSettings, showToast } = useApp();
+  const { isSuperAdmin, subjectCatalog, subjectCatalogReady, saveSubjectCatalog, showToast } = useApp();
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
 
   if (!isSuperAdmin) return <p className="module-panel text-sm text-slate-600">Menu Mata Pelajaran tersedia untuk administrator.</p>;
 
-  const subjects = readSubjectCatalog(schoolSettings.subjectCatalog);
+  const subjects = readSubjectCatalog(subjectCatalog);
   const activeCount = subjects.filter(isSubjectActive).length;
   const parents = new Map(subjects.map(subject => [subject.id, subject.code]));
   const hasChildren = subjects.some(subject => subject.parentId === editing?.id);
 
   function saveCatalog(subjectCatalog) {
-    return saveSchoolSettings({ ...schoolSettings, subjectCatalog: readSubjectCatalog(subjectCatalog) });
+    return saveSubjectCatalog(subjectCatalog);
   }
 
   function moveSubject(index, direction) {
@@ -29,7 +29,7 @@ export default function MataPelajaranPage() {
     saveCatalog(reordered);
   }
 
-  function saveEdit(event) {
+  async function saveEdit(event) {
     event.preventDefault();
     const code = editing.code.trim().toUpperCase();
     const name = editing.name.trim();
@@ -42,20 +42,22 @@ export default function MataPelajaranPage() {
       return;
     }
     const updated = subjects.map(subject => subject.id === editing.id ? { ...subject, ...editing, code, name } : subject);
-    if (saveCatalog(updated)) {
+    if (await saveCatalog(updated)) {
       setEditing(null);
       showToast('Mata pelajaran berhasil diperbarui.', 'success');
     }
   }
 
-  function deleteSubject(id) {
+  async function deleteSubject(id) {
     const updated = subjects.filter(subject => subject.id !== id)
       .map(subject => subject.parentId === id ? { ...subject, parentId: '' } : subject);
-    if (saveCatalog(updated)) {
+    if (await saveCatalog(updated)) {
       setDeleting(null);
       showToast('Mata pelajaran berhasil dihapus dari daftar.', 'success');
     }
   }
+
+  if (!subjectCatalogReady) return <p className="module-panel text-sm text-slate-600">Master mata pelajaran belum tersedia.</p>;
 
   return (
     <div className="space-y-4">

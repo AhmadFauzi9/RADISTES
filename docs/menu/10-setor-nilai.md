@@ -2,11 +2,15 @@
 
 **Cakupan:** Pengisian dan pengiriman nilai guru serta pemantauan Admin.
 
-**Batas:** Simpan draft di browser dan status kirim di memori memiliki ketahanan yang berbeda. Status pada satu sesi tidak membuktikan nilai tersedia di sesi wali atau perangkat lain.
+**Batas:** Katalog mapel, penugasan, dan pengaturan raport dibaca dari server. Pengujian lintas sesi memakai data sintetis, bukan data sekolah.
 
-**Status.** Draft tersimpan di browser. Status pengiriman dan hasil Leger masih berada di memori frontend. Pengiriman lintas akun atau perangkat menunggu integrasi Go.
+Pada tabel status Admin, kolom **Kode** menampilkan kode kurikulum guru. Jika kode belum ditetapkan, tabel menampilkan `—`; identitas internal tetap dipakai untuk menghubungkan status setoran.
 
-**Bukti kode:** Halaman membaca dan menyimpan draft melalui gradeDraftStorage, lalu meneruskan nilai dan status ke AppContext. Penyimpanan draft yang berhasil tidak sama dengan keberhasilan kirim ke backend.
+**Status.** Draft, revisi setoran, dan nilai Leger disimpan melalui Go/MySQL. Pengiriman membutuhkan STS untuk seluruh siswa aktif. Pengulangan kirim pada revisi yang sama tidak membuat setoran baru.
+
+**Bukti kode:** Halaman memanggil API draft dan setoran; [layanan penilaian](../../backend/services/penilaian.go) memeriksa penugasan, revisi, siswa aktif, rentang nilai dan kunci dalam transaksi. Penyimpanan draft tidak mengubah Leger sampai kirim berhasil.
+
+Pengiriman ditolak jika terdapat lebih dari satu guru aktif untuk mata pelajaran, rombel, dan periode yang sama. Minta Admin memeriksa dan mengakhiri penugasan yang tidak digunakan; sistem tidak memilih guru atau menghapus riwayat nilai secara otomatis.
 
 ## Untuk guru
 
@@ -26,5 +30,5 @@
 ## Letak kode dan cara menguji
 
 - [Halaman Setor Nilai](../../frontend/src/app/setor-nilai/page.jsx) dan [tabel Admin](../../frontend/src/components/grades/SubmissionTable.jsx) menampilkan dua alur tersebut.
-- [Penyimpanan draft](../../frontend/src/lib/gradeDraftStorage.js), [aturan DKN](../../frontend/src/lib/dknScores.js), dan [modal impor](../../frontend/src/components/import/ImportDknModal.jsx) menangani data yang diisi atau diunggah.
+- [API](../../frontend/src/lib/authApi.js), [aturan DKN](../../frontend/src/lib/dknScores.js), dan [modal impor](../../frontend/src/components/import/ImportDknModal.jsx) menangani data yang diisi atau diunggah. Draft lama di browser tidak otomatis dipindahkan ke server.
 - Uji draft setelah muat ulang, kirim dengan isian lengkap, edit setelah kirim, lalu kirim ulang. Coba juga saat Leger terkunci. [Kontrol guru](../perilaku-frontend-radistes.md#setor-nilai-untuk-guru) · [Kontrol Admin](../perilaku-frontend-radistes.md#setor-nilai-untuk-admin) · [Modal Impor DKN](../perilaku-frontend-radistes.md#modal-impor-dkn)

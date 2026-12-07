@@ -53,6 +53,7 @@ export default function LegerPage() {
     currentLeger, 
     updateStudentGrade, 
     updateStudentMeta,
+    flushGradeChanges,
     classStatus, 
     toggleLockClass,
     openRaportModal, 
@@ -131,8 +132,8 @@ export default function LegerPage() {
     .sort((a, b) => (b.totalNilai || 0) - (a.totalNilai || 0))
     .slice(0, 10);
 
-  const handleSaveLeger = () => {
-    showToast(`Data Leger Kelas ${effectiveClassId} berhasil disimpan ke sistem!`, 'success');
+  const handleSaveLeger = async () => {
+    if (await flushGradeChanges(effectiveClassId)) showToast(`Data Leger Kelas ${effectiveClassId} berhasil disimpan ke sistem!`, 'success');
   };
 
   const handleExportExcel = () => downloadLegerExcel({

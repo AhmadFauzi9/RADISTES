@@ -90,6 +90,9 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		}
 	})
 	t.Run("username mencoba nama kedua sebelum angka", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, "INSERT INTO guru(kode,nama,kode_kurikulum) VALUES ('test-kode-35','Achmad Hadi Tiga','35')"); err != nil {
+			t.Fatal(err)
+		}
 		rows := []services.WaliAssignmentInput{
 			{Rombel: "8A", Nama: "Achmad Hadi Satu"},
 			{Rombel: "8B", Nama: "Achmad Hadi Dua"},
@@ -99,10 +102,34 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		if err != nil || len(issued) != 3 {
 			t.Fatalf("create: count=%d err=%v", len(issued), err)
 		}
-		for i, want := range []string{"achmad", "hadi", "achmad.1"} {
+		for i, want := range []string{"achmad", "hadi", "achmad35"} {
 			if issued[i].Username != want {
 				t.Errorf("username[%d] = %q, want %q", i, issued[i].Username, want)
 			}
+		}
+	})
+	t.Run("username melewati singkatan dan menangani benturan", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, "INSERT INTO guru(kode,nama,kode_kurikulum) VALUES ('test-kode-36','Moch. Fauzi','36')"); err != nil {
+			t.Fatal(err)
+		}
+		rows := []services.WaliAssignmentInput{
+			{Rombel: "8A", Nama: "Ah. Fauzi Uji"},
+			{Rombel: "8B", Nama: "Moh. Fauzi Ahmad"},
+			{Rombel: "8C", Nama: "Moch. Fauzi"},
+		}
+		issued, err := services.SaveWaliAssignments(ctx, db, 0, "2034/2035", "GANJIL", rows)
+		if err != nil || len(issued) != 3 {
+			t.Fatalf("create: count=%d err=%v", len(issued), err)
+		}
+		for i, want := range []string{"fauzi", "ahmad", "fauzi36"} {
+			if issued[i].Username != want {
+				t.Errorf("username[%d] = %q, want %q", i, issued[i].Username, want)
+			}
+		}
+		_, err = services.SaveWaliAssignments(ctx, db, 0, "2034/2035", "GANJIL", []services.WaliAssignmentInput{{Rombel: "8A", Nama: "Ah. Fauzi Ahmad Empat"}})
+		var inputErr *services.WaliInputError
+		if !errors.As(err, &inputErr) || !strings.Contains(inputErr.Message, "kode kurikulum") {
+			t.Fatalf("missing curriculum code: %v", err)
 		}
 	})
 	t.Run("nama sama memerlukan pilihan", func(t *testing.T) {

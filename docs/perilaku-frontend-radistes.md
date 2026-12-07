@@ -153,7 +153,7 @@ Berlaku untuk Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar. Tanpa 
 | **Kolom tujuan isi nilai cepat**, **Isi Nilai Cepat**, **Terapkan … ke Semua Siswa** | Pilihan awal adalah **Nilai STS**. Pilih STS atau satu kolom UH, masukkan angka 0–100, lalu klik ikon sekali. Hanya kolom yang dipilih yang diisi, untuk seluruh siswa rombel termasuk halaman lain. Isian kosong atau di luar rentang menampilkan peringatan. |
 | **Unduh Template DKN** | Mengunduh satu template Excel untuk kelas dan mapel aktif. Template memuat semua siswa di rombel. Sel UH 1–5 dan STS dapat diisi. Kolom rumus rata-rata serta ketercapaian dikunci. |
 | **Impor Nilai DKN** | Membuka modal impor dengan rombel dan mapel terkunci pada pilihan toolbar. **Masukkan ke Draf** menyalin hasil untuk NIS yang cocok. |
-| **Simpan Draft Nilai** | Menyimpan perubahan ke browser untuk kombinasi akun, tahun ajaran, semester, rombel, dan mapel. Tombol aktif setelah draft dimuat dan ada perubahan. Draft yang disimpan bisa dibuka kembali. |
+| **Simpan Draft Nilai** | Menyimpan perubahan ke server untuk penugasan guru, tahun ajaran, semester, rombel, dan mapel. Tombol aktif setelah draft dimuat dan ada perubahan. Draft yang disimpan bisa dibuka kembali; konflik revisi ditolak. |
 | **Kirim Nilai ke Wali Kelas** | Memvalidasi STS dan rata-rata seluruh rombel, menyimpan STS asli, lalu mengirim rata-rata ke Leger. Status menjadi **Sudah dikirim**. Edit berikutnya mengubah status menjadi **Perubahan belum dikirim** sampai dikirim ulang. |
 | Leger terkunci | Input sel, isi cepat, impor, simpan draft, dan kirim dinonaktifkan. Template masih dapat diunduh. |
 
@@ -178,7 +178,7 @@ Rujukan kode. [Tabel pemantauan setoran](../frontend/src/components/grades/Submi
 | Sel data pendukung | Ketik jenis kegiatan, predikat huruf, dan catatan wali. Pilih nilai kelakuan, kerajinan, serta kerapian dari **Sangat Baik**, **Baik**, **Cukup**, dan **Kurang**. Isi angka hari sakit, izin, dan alpa. Perubahan masuk ke data siswa saat diketik atau dipilih. |
 | **Impor DKN Excel** | Hanya Admin. Modal memperbolehkan memilih kelas dan mapel tujuan, kemudian menerapkan nilai langsung ke Leger. |
 | **Kunci leger / Buka kunci leger** | Admin dan Wali dapat berganti antara mode edit dan baca. Saat terkunci, nilai dan data pendukung tidak bisa diedit melalui sel, serta impor atau setoran ke rombel tersebut ditolak. Pratinjau dan ekspor masih bisa dibuka. |
-| **Simpan leger** | Menampilkan pesan simpan. Pada acuan, perubahan Leger berada di memori aplikasi. |
+| **Simpan leger** | Menunggu perubahan yang sedang dikirim dan menampilkan pesan berhasil jika tidak ada perubahan yang gagal disimpan. |
 | **Ekspor leger Excel** | Mengunduh rekap model RDM untuk semua siswa pada rombel aktif. Pencarian dan filter status di tabel tidak membatasi hasil ekspor ini. |
 | **Cetak raport PDF** pada toolbar dan **Cetak Raport Kelas …** pada petunjuk | Membuka halaman Raport. Tombol ini tidak langsung membuka dialog printer. |
 | Ikon printer **Pratinjau dan Cetak Raport** / **Cetak Raport** di tabel | Membuka pratinjau siswa dari tabel utama atau peringkat. **Peringkat 10 Besar** memakai total nilai seluruh rombel, termasuk siswa di luar filter tabel utama. |
@@ -221,7 +221,7 @@ Rujukan kode. [Halaman Raport](../frontend/src/app/cetak-raport/page.jsx) · [Mo
 | --- | --- |
 | Admin, kartu **Kop Surat Resmi Lembaga** | Isi Yayasan/Naungan, Nama Madrasah/Sekolah, NSM, NPSN, Alamat Singkat Kop, serta Alamat Lengkap & Kontak. Klik pilihan file **Logo kop raport** untuk mengganti gambar. Isian memengaruhi kop dan tampilan terkait setelah disimpan. |
 | Admin, kartu **Pengaturan Periode & Tanda Tangan** | Isi Judul Dokumen Raport, Tahun Pelajaran, pilihan Semester Ganjil/Genap, tanggal **Batas Akhir Pengiriman Nilai**, teks **Tanggal Pembagian Raport**, Tempat Titimangsa, Nama Kepala Madrasah, dan NIPY. Gunakan pilihan file tanda tangan untuk mengganti gambar kepala madrasah. **Simpan Pengaturan Raport** menyimpan isian kedua kartu. |
-| Wali Kelas | Isi **NIPY Wali Kelas** dan pilih gambar tanda tangan. Klik **Simpan Pengaturan Wali Kelas** untuk rombel asuh. Tanda tangan tampil di pratinjau dan keluaran raport yang dibuka oleh Wali Kelas maupun Admin pada browser yang memakai pengaturan tersebut. |
+| Wali Kelas | Isi **NIPY Wali Kelas** dan pilih gambar tanda tangan. Klik **Simpan Pengaturan Wali Kelas** untuk rombel asuh. Pengaturan dibaca dari server oleh Wali Kelas maupun Admin untuk periode dan penugasan yang sesuai. |
 | Pilih gambar, pratinjau, **Hapus tanda tangan** | Pilih PNG, JPEG, atau WebP maksimal 1 MB. File valid ditampilkan tanpa mengurangi resolusi aslinya. File tidak valid menampilkan peringatan dan isian sebelumnya tetap ada. **Hapus tanda tangan** muncul jika ada gambar tanda tangan dan baru berlaku setelah pengaturan disimpan. Tombol simpan serta input gambar nonaktif ketika gambar sedang dibaca. |
 
 Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Input gambar](../frontend/src/components/raport/RaportImageInput.jsx)
@@ -243,7 +243,7 @@ Rujukan kode. [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Peran
 2. Klik **Impor Biodata Excel**, lalu unduh template. Pastikan kolom **NIS**, **Rombel**, dan **Nama Siswa** berisi daftar siswa dari seluruh hasil filter. Nama dipakai sebagai referensi. Aplikasi mencari siswa terdaftar dari pasangan NIS dan rombel. Simpan NIS sebagai teks agar nol di awal tetap ada.
 3. Isi **Tempat Lahir**, **Tanggal Lahir**, atau **Nama Orang Tua**. Gunakan tanggal `DD/MM/YYYY`, `YYYY-MM-DD`, atau sel tanggal Excel. Sisakan salah satu kolom kosong dan pastikan isian lama pada kolom itu tetap ada setelah impor.
 4. Coba impor file dengan baris duplikat, tanggal tidak valid, atau siswa yang tidak ditemukan. Aplikasi harus menampilkan nomor baris dan membatalkan seluruh impor.
-5. Masuk sebagai Wali Kelas dan buka **Data Siswa**. Pastikan biodata yang sama tampil untuk rombelnya dan dapat diedit satu per satu. Periksa nama orang tua di **Pratinjau Raport**. Pada versi sekarang, kedua peran membaca data yang sama dari penyimpanan browser.
+5. Masuk sebagai Wali Kelas dan buka **Data Siswa**. Pastikan biodata yang sama tampil untuk rombelnya dan dapat diedit satu per satu. Halaman Data Siswa dan nama orang tua di Pratinjau Raport membaca data dari server.
 
 ### B. Atur Wali Kelas
 
@@ -302,8 +302,8 @@ Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Unggah g
 
 ## 5. Siapkan perubahan saat pindah ke backend Go
 
-1. **Hubungkan data yang tersisa.** Login, sesi, dan penugasan Guru Mapel menggunakan server. Pengaturan, katalog, tanda tangan, biodata, dan draft di portal masih tersimpan di browser sampai disambungkan pada tahap terkait. Peran login tetap ditetapkan server.
-2. **Simpan data operasional di server.** Data siswa dan nilai frontend belum terhubung sepenuhnya ke Go. Simpan, impor, dan penghapusan penugasan wali memakai Go. Koreksi nilai, status setoran, serta kunci Leger ada di memori frontend dan dapat hilang setelah muat ulang. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.
+1. **Hubungkan data yang tersisa.** Login, sesi, siswa, penugasan, draft, setoran, nilai, data pendukung siswa, kunci, katalog, pengaturan, dan tanda tangan menggunakan server. Peran login tetap ditetapkan server.
+2. **Periksa batas operasional.** Total dan peringkat masih dihitung di frontend berdasarkan katalog aktif dari server; keluaran raport dan data sekolah masih memerlukan pengujian lanjutan. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.
 3. **Hubungkan tombol dengan hasil yang nyata.** Tombol **Simpan Leger** saat ini menampilkan pesan sukses. Hubungkan ke penyimpanan server. Sinkronkan notifikasi dengan setoran aktual.
 4. **Lengkapi tambah dan hapus.** Tombol **Tambah Siswa** masih berupa contoh. Menghapus penugasan wali mengosongkan penugasan pada periode terkait tanpa menghapus kelas dari master. Menghapus siswa di **Raport** menghilangkan baris dari Leger aktif di frontend; penonaktifan keanggotaan dan riwayat nilai memerlukan implementasi backend.
 5. **Putuskan aturan penguncian dan penerbitan.** Saat ini tenggat ditampilkan sebagai pengingat, Leger dapat dikunci sebelum nilainya lengkap, dan pengguna dapat membuka pratinjau atau mencetak sebelum Leger dikunci. Sebelum menerapkan aturan di Go, tentukan batas pengiriman, hak buka kunci, syarat nilai lengkap, dan kapan raport dianggap resmi terbit.

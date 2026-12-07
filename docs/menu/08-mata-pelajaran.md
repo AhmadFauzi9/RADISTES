@@ -2,11 +2,11 @@
 
 **Cakupan:** Pengaturan katalog mata pelajaran oleh Admin.
 
-**Batas:** Perubahan katalog mengikuti penyimpanan browser. Dokumen ini tidak membuktikan katalog yang sama tersedia pada perangkat lain atau tersimpan di Go.
+**Batas:** Katalog bersama disimpan di Go/MySQL. Uji browser lintas sesi memakai data sintetis; pembandingan seluruh perilaku dengan acuan dan pemeriksaan data sekolah masih diperlukan.
 
-**Status.** Admin dapat mengatur daftar mapel di frontend. Perubahan katalog tersimpan pada browser melalui pengaturan sekolah.
+**Status.** Saat Admin pertama kali masuk setelah migrasi, katalog yang ada di browser Admin digunakan untuk mengisi master yang masih kosong. Jika browser tersebut belum memiliki katalog khusus, digunakan katalog bawaan. Setelah terisi, server menjadi sumber katalog untuk semua akun. Server menolak inisialisasi jika katalog browser tidak memuat kode mapel yang sudah digunakan penugasan atau nilai; gunakan browser Admin yang memuat data tersebut dan periksa kembali.
 
-**Bukti kode:** AppContext membaca dan menyimpan pengaturan sekolah di localStorage; katalog aktif diturunkan dari pengaturan itu. Uji urutan dan relasi induk–submapel dengan data contoh sebelum menyatakan perilaku sesuai acuan.
+**Bukti kode:** [Layanan master](../../backend/services/subject_catalog.go) menyimpan identitas, urutan, induk dan status dalam transaksi serta menolak revisi yang sudah berubah. [AppContext](../../frontend/src/context/AppContext.jsx) membaca katalog melalui API. Penghapusan dari daftar mempertahankan baris identitas di database agar rujukan nilai lama tidak terhapus.
 
 1. Buka **Data Master → Mata Pelajaran**. Centang mapel yang perlu tampil di Leger.
 2. Gunakan **Pindah ke atas** dan **Pindah ke bawah** untuk menyusun urutan yang juga akan dipakai di Leger.
@@ -14,6 +14,6 @@
 
 **Contoh.** Aktifkan **PAI** jika ingin satu kolom gabungan. Sistem akan menonaktifkan empat submapel agama. Jika ingin kolom terpisah, aktifkan submapel dan cek bahwa PAI menjadi nonaktif. Aturan yang sama berlaku antara **MULOK** dan submapelnya.
 
-Halaman menyimpan katalog melalui AppContext. Fungsi katalog memeriksa induk, anak, urutan, dan status aktif sebelum daftar dipakai pada Leger dan pilihan penugasan. [Halaman Mata Pelajaran](../../frontend/src/app/mata-pelajaran/page.jsx) · [Aturan katalog](../../frontend/src/lib/subjectCatalog.js) · [AppContext](../../frontend/src/context/AppContext.jsx)
+Halaman menyimpan katalog melalui API. Server memeriksa mapel aktif saat menyimpan penugasan baru dan koreksi Leger; penugasan dan nilai yang sudah tersimpan tidak dihapus saat mapel dinonaktifkan. [Halaman Mata Pelajaran](../../frontend/src/app/mata-pelajaran/page.jsx) · [Aturan katalog](../../frontend/src/lib/subjectCatalog.js) · [Migrasi](../../backend/migrations/019_master_mata_pelajaran.sql)
 
 **Cek hasil.** Ubah susunan dua mapel, lalu buka Leger dan periksa urutannya. Aktifkan induk dan submapel secara bergantian. [Rincian kontrol](../perilaku-frontend-radistes.md#data-master-mata-pelajaran)

@@ -1,0 +1,56 @@
+package services
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"radistes/backend/models"
+)
+
+func lockRombel(ctx context.Context, tx *sql.Tx, periodID, classID uint64) error {
+	var id uint64
+	return tx.QueryRowContext(ctx, `SELECT r.id FROM rombel r JOIN periode_penilaian p ON p.tahun_ajaran_id=r.tahun_ajaran_id WHERE r.id=? AND p.id=? FOR UPDATE`, classID, periodID).Scan(&id)
+}
+
+func ensureRosterUnlocked(ctx context.Context, tx *sql.Tx, periodID, classID uint64) error {
+	if err := lockRombel(ctx, tx, periodID, classID); err != nil {
+		return err
+	}
+	var locked bool
+	err := tx.QueryRowContext(ctx, "SELECT terkunci FROM kunci_leger WHERE periode_id=? AND rombel_id=? FOR UPDATE", periodID, classID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if locked {
+		return studentInputError("Leger kelas terkunci; buka kunci sebelum melakukan perubahan.")
+	}
+	return nil
+}
+
+func SetLegerLock(ctx context.Context, db *sql.DB, account models.Account, periodID, classID uint64, locked bool) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = lockRombel(ctx, tx, periodID, classID); err != nil {
+		return err
+	}
+	if !account.Admin {
+		var assigned uint64
+		err = tx.QueryRowContext(ctx, "SELECT guru_id FROM penugasan_wali WHERE periode_id=? AND rombel_id=? AND guru_id=? FOR UPDATE", periodID, classID, account.GuruID).Scan(&assigned)
+		if errors.Is(err, sql.ErrNoRows) {
+			return studentInputError("Hanya Admin atau Wali Kelas yang bertugas dapat mengubah kunci.")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO kunci_leger (periode_id,rombel_id,terkunci,diperbarui_pada) VALUES (?,?,?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE terkunci=VALUES(terkunci),diperbarui_pada=VALUES(diperbarui_pada)", periodID, classID, locked); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

@@ -2,7 +2,7 @@
 
 **Cakupan:** Penugasan wali dan akun guru oleh Admin.
 
-**Batas:** Tahun ajaran mengikuti Master Tahun Ajaran di server; semester mengikuti Pengaturan pada browser Admin. Periode STS dibuat saat penyimpanan berhasil jika belum ada. Penghapusan penugasan mengosongkan penugasan pada periode yang dipilih; kelas tetap ada di master.
+**Batas:** Tahun ajaran mengikuti Master Tahun Ajaran di server; semester mengikuti Pengaturan raport di server. Periode STS dibuat saat penyimpanan berhasil jika belum ada. Penghapusan penugasan mengosongkan penugasan pada periode yang dipilih; kelas tetap ada di master.
 
 **Status.** Simpan melalui formulir dan impor Excel mengirim penugasan ke Go. Akun guru yang cocok digunakan kembali; untuk guru yang belum memiliki akun, server membuat akun dan sandi enam karakter. Penugasan yang tersimpan dibaca kembali saat halaman dimuat.
 
@@ -16,7 +16,7 @@
 
 Untuk menambahkan satu penugasan, klik tombol **Tambah Penugasan Wali Kelas** di toolbar, pilih kelas dan bagian yang belum memiliki wali, lalu isi nama dan nomor telepon dan klik **Simpan**. Formulir tidak meminta username atau password; akun baru dibuat saat penyimpanan jika guru belum memiliki akun.
 
-**Contoh.** Untuk mengatur wali kelas **7A**, pilih **Kelas 7** dan **Bagian A**, lalu ubah nama dan nomor telepon. Setelah tersimpan, akun baru mendapat username dari nama depan: **Achmad Hadi Makin, S.Pd., Gr.** menjadi `achmad`, dan sandi awal enam karakter. Jika `achmad` telah dipakai, server mencoba kata kedua, yaitu `hadi`. Jika keduanya sudah dipakai atau tidak ada kata kedua, server menambahkan angka pada nama depan, misalnya `achmad.1`. Username yang terlalu pendek ditambah `wali` agar memenuhi ketentuan minimal tiga karakter. Akun yang sudah ada tetap menggunakan username sebelumnya; guru dapat mengubahnya melalui Profil. Jika nama cocok dengan beberapa guru, masukkan nomor pilihan pada modal atau batalkan penyimpanan.
+**Contoh.** Untuk mengatur wali kelas **7A**, pilih **Kelas 7** dan **Bagian A**, lalu ubah nama dan nomor telepon. Setelah tersimpan, akun baru mendapat username dari nama depan: **Achmad Hadi Makin, S.Pd., Gr.** menjadi `achmad`, dan sandi awal enam karakter. Jika `achmad` telah dipakai, server mencoba kata berikutnya, yaitu `hadi`. Jika nama diawali singkatan seperti **Ah.**, **Moh.**, **Moch.**, atau **Muh.**, sistem memakai kata nama berikutnya: **Ah. Fauzi, S.Pd.** menjadi `fauzi`. Jika kandidat nama sudah dipakai, sistem menambahkan kode kurikulum guru pada kandidat pertama, misalnya `fauzi35`. Jika kode belum tersedia atau gabungannya sudah dipakai, penyimpanan dihentikan dan Admin perlu memeriksa data guru. Jika tidak ada kata nama berikutnya, username yang terlalu pendek ditambah `wali` agar memenuhi ketentuan minimal tiga karakter. Akun yang sudah ada tetap menggunakan username sebelumnya; guru dapat mengubahnya melalui Profil. Jika nama cocok dengan beberapa guru, masukkan nomor pilihan pada modal atau batalkan penyimpanan.
 
 ## Impor dan ekspor penugasan
 

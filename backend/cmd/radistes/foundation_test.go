@@ -53,7 +53,7 @@ func TestFoundationMariaDB(t *testing.T) {
 		}
 	}
 	var versions int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 6 {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 22 {
 		t.Fatalf("migration count = %d, error: %v", versions, err)
 	}
 	password := rand.Text()

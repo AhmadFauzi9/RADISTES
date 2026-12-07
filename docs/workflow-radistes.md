@@ -15,7 +15,7 @@ Panduan ini mengikuti frontend pada commit `5ba399b` dengan pembaruan setup dan 
 
 Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTES](menu/README.md).
 
-**Batas operasional:** langkah dalam panduan ini menjelaskan cara memakai frontend dan hasil yang perlu diperiksa. Draft, pengaturan, dan sebagian data induk tersimpan di browser; nilai Leger dan status pengiriman masih di memori. Status kirim pada satu sesi belum membuktikan bahwa wali di perangkat lain sudah menerima nilai.
+**Batas operasional:** draft, setoran, nilai Leger, data pendukung siswa, katalog mapel, pengaturan raport dan tanda tangan disimpan di server. Uji lintas sesi dilakukan dengan data sintetis dan belum menggantikan pemeriksaan sekolah sebelum pemakaian resmi.
 
 ## Sebelum penggunaan pertama
 
@@ -112,7 +112,7 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 1. Buka **Setor Nilai**. Pilih **Kelas**, **Bagian**, lalu **Mata Pelajaran yang Diampu**. Jika tidak ada pilihan mengajar, minta Admin memeriksa penugasan.
 2. Isi **Nilai STS** untuk setiap siswa dan **UH 1–5** jika tersedia. Untuk mengisi angka yang sama, pilih kolom tujuan, ketik angka 0–100 di **Isi Nilai Cepat**, lalu klik **Terapkan … ke Semua Siswa**. Aksi ini berlaku pada kolom pilihan di seluruh rombel.
 3. Jika memakai Excel, klik **Unduh Template DKN** dari toolbar. Isi UH dan STS di file. Buka **Impor Nilai DKN**, pilih file, lalu klik **Masukkan ke Draf** setelah data terbaca. Cek nama siswa dan angka pada tabel.
-4. Periksa **Rata-rata** dan **Ketercapaian** di semua halaman. Klik **Simpan Draft Nilai** jika pekerjaan akan dilanjutkan nanti. Draft tersimpan di browser dan nilai Leger masih mengikuti setoran sebelumnya.
+4. Periksa **Rata-rata** dan **Ketercapaian** di semua halaman. Klik **Simpan Draft Nilai** jika pekerjaan akan dilanjutkan nanti. Draft tersimpan di server dan nilai Leger masih mengikuti setoran sebelumnya.
 5. Klik **Kirim Nilai ke Wali Kelas** saat STS dan perhitungan sudah valid untuk seluruh siswa. Pastikan status menjadi **Sudah dikirim**. Jika kelas terkunci, hubungi pihak yang mengelola Leger untuk membuka kunci sebelum koreksi dan pengiriman.
 6. Jika guru mengubah draft setelah mengirim, status menjadi **Perubahan belum dikirim**. Klik kirim lagi setelah koreksi selesai agar Leger memakai nilai terbaru.
 
@@ -157,4 +157,4 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 
 ## Penyimpanan pada versi frontend saat ini
 
-Biodata, pengaturan, tanda tangan, katalog mapel, dan draft yang disimpan berada di browser. Penugasan Guru Mapel dan Wali Kelas menggunakan Go/MySQL; penghapusan penugasan tidak menghapus kelas dari master. Leger dan status pengiriman berada di memori aplikasi dan dapat hilang setelah muat ulang. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radistes.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)
+Halaman Data Siswa, penugasan guru, draft, setoran, nilai Leger, data pendukung siswa, katalog mapel, pengaturan raport, tanda tangan dan status kunci menggunakan Go/MySQL. Total dan peringkat masih dihitung frontend. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radistes.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)
