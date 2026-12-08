@@ -12,7 +12,7 @@ import { useApp } from '@/context/AppContext';
 import { usePathname } from 'next/navigation';
 
 export default function AppLayout({ children }) {
-  const { currentUser, isAuthLoaded, isPreviewOpen, previewStudent } = useApp();
+  const { currentUser, isAuthLoaded, isPreviewOpen, previewStudent, subjectCatalogReady, subjectCatalogError, subjectCatalogSaving, subjectCatalogUncertain, masterClassesLoaded, masterClassError, academicYearsError } = useApp();
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   useEffect(() => {
@@ -42,6 +42,11 @@ export default function AppLayout({ children }) {
     );
   }
 
+  const blockedByCatalog = (!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain) && ['/guru-mapel', '/setor-nilai', '/leger', '/cetak-raport', '/nilai-terbaik'].includes(pathname);
+  const waliArea = currentUser.role === 'walikelas' && ['/data-siswa', '/leger', '/cetak-raport', '/pengaturan'].includes(pathname);
+  const waliScopeUnavailable = waliArea && (!masterClassesLoaded || masterClassError || academicYearsError);
+  const noWaliClass = waliArea && !currentUser.kelasWali;
+
   // Jika sudah login, tampilkan aplikasi utama
   return (
     <div
@@ -53,7 +58,9 @@ export default function AppLayout({ children }) {
         <Header sidebarCollapsed={sidebarCollapsed} onToggleSidebar={() => setSidebarCollapsed(value => !value)} />
         <div className="radistes-main-content w-full px-3 py-5 sm:px-6 lg:px-8">
           <div className="radistes-content min-w-0 space-y-4">
-            <TeacherPasswordProvider key={currentUser.id}>{children}</TeacherPasswordProvider>
+            <TeacherPasswordProvider key={currentUser.id}>
+              {blockedByCatalog ? <p role={subjectCatalogUncertain || subjectCatalogError ? 'alert' : 'status'} className="module-panel text-sm text-amber-800">{subjectCatalogUncertain ? 'Hasil perubahan mata pelajaran belum pasti. Muat ulang halaman dan periksa katalog sebelum melanjutkan.' : subjectCatalogSaving ? 'Tunggu penyimpanan mata pelajaran selesai sebelum melanjutkan.' : subjectCatalogError ? 'Master mata pelajaran tidak dapat dimuat. Periksa koneksi atau hubungi Admin, lalu muat ulang.' : 'Memuat master mata pelajaran...'}</p> : waliScopeUnavailable ? <p role={masterClassError || academicYearsError ? 'alert' : 'status'} className="module-panel text-sm text-slate-600">Data tahun ajaran atau kelas belum tersedia. Periksa koneksi dan tahun aktif.</p> : noWaliClass ? <p role="status" className="module-panel text-sm text-slate-600">Tidak ada penugasan wali kelas pada periode aktif. Periksa tahun dan semester atau hubungi Admin.</p> : children}
+            </TeacherPasswordProvider>
           </div>
         </div>
       <footer className="w-full border-t border-slate-200 bg-white py-3 px-4 text-center text-xs text-slate-500">

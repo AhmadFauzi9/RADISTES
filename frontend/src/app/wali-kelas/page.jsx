@@ -42,6 +42,7 @@ export default function WaliKelasPage() {
   const [serverClasses, setServerClasses] = useState([]);
   const [waliReady, setWaliReady] = useState(false);
   const [waliLoadError, setWaliLoadError] = useState(false);
+  const [waliUncertain, setWaliUncertain] = useState(false);
   const allClasses = contextClasses.map(item => {
     const saved = serverClasses.find(row => row.kode === item.id);
     return { ...item, wali: saved?.wali || '', telp: saved?.telepon || '', waliKode: saved?.kode_guru || '' };
@@ -67,6 +68,7 @@ export default function WaliKelasPage() {
 
   useEffect(() => {
     if (!isSuperAdmin) return;
+    if (waliUncertain) { setWaliReady(false); return; }
     const controller = new AbortController();
     setWaliReady(false);
     setWaliLoadError(false);
@@ -87,10 +89,10 @@ export default function WaliKelasPage() {
     return () => controller.abort();
   // The period is selected by the existing report settings.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperAdmin, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList]);
+  }, [isSuperAdmin, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList, waliUncertain]);
 
   async function saveToServer(rows) {
-    if (savingWali || !waliReady) return false;
+    if (savingWali || !waliReady || waliUncertain) return false;
     setSavingWali(true);
     try {
       const periodId = await currentPeriod();
@@ -108,6 +110,12 @@ export default function WaliKelasPage() {
             return { classes: null, pending };
           }
         } catch (error) {
+          if (!error.status || error.status === 408 || error.status >= 500) {
+            setWaliUncertain(true);
+            setWaliReady(false);
+            showToast('Hasil penyimpanan belum dapat dipastikan. Muat ulang dan periksa penugasan sebelum mencoba lagi.', 'warning');
+            return false;
+          }
           const { candidates, row } = error.details || {};
           if (!Array.isArray(candidates) || !candidates.length || !pending[row - 1]) throw error;
           const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`).join('\n');
@@ -196,8 +204,8 @@ export default function WaliKelasPage() {
   };
 
   const handleImportWali = async (items) => {
-    const rows = items.filter(item => allClasses.some(cls => cls.id === item.kelas))
-      .map(item => ({ rombel: item.kelas, nama: item.wali, telepon: item.telp }));
+    if (items.some(item => !allClasses.some(cls => cls.id === item.kelas))) { showToast('Ada kelas yang tidak tersedia di master kelas. Periksa file sebelum mengimpor.', 'warning'); return false; }
+    const rows = items.map(item => ({ rombel: item.kelas, nama: item.wali, telepon: item.telp }));
     if (!rows.length) { showToast('Tidak ada rombel yang cocok untuk diimpor.', 'warning'); return false; }
     const saved = await saveToServer(rows);
     if (!saved) return false;
@@ -267,6 +275,7 @@ export default function WaliKelasPage() {
   return (
     <div className="space-y-4">
       {dialog.modal}
+      {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penyimpanan belum dapat dipastikan. Muat ulang halaman dan periksa penugasan sebelum mencoba lagi.</p>}
       {/* Header Info */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -292,8 +301,8 @@ export default function WaliKelasPage() {
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Status Data:</span>
-            <span className={`font-bold ${waliLoadError ? 'text-rose-700' : 'text-emerald-700'}`}>
-              {waliLoadError ? 'Gagal memuat data' : waliReady ? 'Sinkronisasi Aktif' : 'Memuat data'}
+            <span className={`font-bold ${waliUncertain || waliLoadError ? 'text-rose-700' : 'text-emerald-700'}`}>
+              {waliUncertain ? 'Hasil belum pasti' : waliLoadError ? 'Gagal memuat data' : waliReady ? 'Sinkronisasi Aktif' : 'Memuat data'}
             </span>
           </div>
         </div>
@@ -576,6 +585,7 @@ export default function WaliKelasPage() {
             </div>
 
             <form onSubmit={handleSaveEditWali} className="space-y-3 text-xs">
+              {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Hasil penyimpanan belum dapat dipastikan. Tutup formulir, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
               <fieldset>
                 <legend className="text-[11px] font-bold text-slate-600 mb-2">
                   Rombel tujuan
@@ -653,7 +663,7 @@ export default function WaliKelasPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingWali}
+                  disabled={savingWali || !waliReady}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
@@ -670,7 +680,8 @@ export default function WaliKelasPage() {
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onApply={handleImportWali}
-        isSaving={savingWali}
+        isSaving={savingWali || !waliReady}
+        uncertain={waliUncertain}
         classes={allClasses}
       />
     </div>

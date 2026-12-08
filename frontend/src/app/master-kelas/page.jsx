@@ -8,18 +8,21 @@ import useAppDialog from '@/components/common/useAppDialog';
 import MasterTahunAjaran from '@/components/master/MasterTahunAjaran';
 
 export default function MasterKelasPage() {
-  const { isSuperAdmin, allClasses, schoolSettings, academicYears, masterClassError, refreshMasterClasses, showToast } = useApp();
+  const { isSuperAdmin, allClasses, schoolSettings, academicYears, academicYearsLoaded, academicYearsError, masterClassError, masterClassesLoaded, refreshMasterClasses, showToast } = useApp();
   const [level, setLevel] = useState('7');
   const [section, setSection] = useState('A');
   const [busy, setBusy] = useState(false);
   const dialog = useAppDialog();
   const year = schoolSettings.tahunAjaran;
+  const classDataReady = Boolean(year && masterClassesLoaded && !masterClassError && !academicYearsError);
+  const classStatus = academicYearsError || masterClassError ? 'Tidak tersedia' : !academicYearsLoaded ? 'Memuat...' : !year ? 'Pilih tahun aktif' : !masterClassesLoaded ? 'Memuat...' : '';
+  const activeYearStatus = academicYearsError ? 'Tidak tersedia' : !academicYearsLoaded ? 'Memuat...' : academicYears.find(item => item.aktif)?.nama || 'Belum dipilih';
 
   if (!isSuperAdmin) return <p className="module-panel text-sm text-slate-600">Master Kelas hanya tersedia untuk Admin.</p>;
 
   async function add(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !classDataReady) return;
     setBusy(true);
     try {
       await addMasterClass(year, level + section);
@@ -30,7 +33,7 @@ export default function MasterKelasPage() {
   }
 
   async function remove(item) {
-    if (busy || !await dialog.open({ title: 'Hapus Kelas', message: `Hapus ${item.id} dari master kelas semua tahun ajaran?`, confirmLabel: 'Hapus' })) return;
+    if (busy || !classDataReady || !await dialog.open({ title: 'Hapus Kelas', message: `Hapus ${item.id} dari master kelas semua tahun ajaran?`, confirmLabel: 'Hapus' })) return;
     setBusy(true);
     try {
       await deleteMasterClass(item.dbId);
@@ -57,16 +60,16 @@ export default function MasterKelasPage() {
         <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs sm:grid-cols-5">
           <div className="col-span-2 sm:col-span-1">
             <span className="block text-[10px] text-slate-400">Tahun Aktif</span>
-            <span className="font-bold text-brand-700">{academicYears.find(item => item.aktif)?.nama || 'Belum dipilih'}</span>
+            <span className="font-bold text-brand-700">{activeYearStatus}</span>
           </div>
           <div>
             <span className="block text-[10px] text-slate-400">Total Kelas</span>
-            <span className="font-bold text-slate-800">{allClasses.length} Kelas</span>
+            <span className="font-bold text-slate-800">{classStatus || `${allClasses.length} Kelas`}</span>
           </div>
           {['7', '8', '9'].map(value => (
             <div key={value}>
               <span className="block text-[10px] text-slate-400">Tingkat {value}</span>
-              <span className="font-bold text-slate-800">{allClasses.filter(item => item.tingkat === value).length} Kelas</span>
+              <span className="font-bold text-slate-800">{classStatus || `${allClasses.filter(item => item.tingkat === value).length} Kelas`}</span>
             </div>
           ))}
         </div>
@@ -84,7 +87,7 @@ export default function MasterKelasPage() {
             <p className="mt-0.5 text-xs text-slate-500">Daftar rombel kelas berlaku untuk semua tahun ajaran.</p>
           </div>
           <span className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-[11px] font-bold text-brand-700">
-            Total: {allClasses.length} Kelas
+            {classStatus || `Total: ${allClasses.length} Kelas`}
           </span>
         </div>
 
@@ -108,7 +111,7 @@ export default function MasterKelasPage() {
             </span>
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || !classDataReady}
               className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-brand-600 px-4 font-bold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-50"
             >
               <i aria-hidden="true" className="fa-solid fa-plus" />
@@ -135,7 +138,7 @@ export default function MasterKelasPage() {
                     <span>Tingkat {grade}</span>
                   </h3>
                   <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">
-                    {classes.length} Kelas
+                    {classStatus || `${classes.length} Kelas`}
                   </span>
                 </div>
                 <div className="max-h-[480px] overflow-x-auto custom-scrollbar">
@@ -157,7 +160,7 @@ export default function MasterKelasPage() {
                               data-module-action
                               data-action-tone="danger"
                               type="button"
-                              disabled={busy}
+                              disabled={busy || !classDataReady}
                               onClick={() => remove(item)}
                               data-tooltip="Hapus Kelas"
                               aria-label={`Hapus kelas ${item.id}`}
@@ -167,7 +170,7 @@ export default function MasterKelasPage() {
                           </td>
                         </tr>
                       ))}
-                      {!classes.length && !masterClassError && (
+                      {!classes.length && classDataReady && (
                         <tr>
                           <td colSpan={3} className="py-10 px-4 align-middle text-slate-400">
                             <div className="flex items-center justify-center gap-2">

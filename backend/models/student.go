@@ -42,14 +42,16 @@ func RombelCode(ctx context.Context, db *sql.DB, rombelID, periodeID uint64) (st
 
 func Roster(ctx context.Context, db *sql.DB, a Account, rombelID, periodeID uint64) ([]Student, error) {
 	rows, err := db.QueryContext(ctx, `
-        SELECT s.id, s.nis,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.nisn ELSE NULL END,
-               s.nama, COALESCE(s.lp,''),
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.keterangan ELSE '' END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.tempat_lahir ELSE '' END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN DATE_FORMAT(s.tanggal_lahir, '%Y-%m-%d') ELSE NULL END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN s.nama_orang_tua ELSE '' END
+        SELECT s.id, CASE WHEN h.siswa_id IS NOT NULL THEN h.nis ELSE s.nis END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nisn ELSE s.nisn END ELSE NULL END,
+               CASE WHEN h.siswa_id IS NOT NULL THEN h.nama ELSE s.nama END, COALESCE(CASE WHEN h.siswa_id IS NOT NULL THEN h.lp ELSE s.lp END,''),
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.keterangan ELSE s.keterangan END ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.tempat_lahir ELSE s.tempat_lahir END ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN DATE_FORMAT(CASE WHEN h.siswa_id IS NOT NULL THEN h.tanggal_lahir ELSE s.tanggal_lahir END, '%Y-%m-%d') ELSE NULL END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nama_orang_tua ELSE s.nama_orang_tua END ELSE '' END
         FROM keanggotaan_rombel k JOIN siswa s ON s.id = k.siswa_id
+        LEFT JOIN kunci_leger l ON l.periode_id=k.periode_id AND l.rombel_id=k.rombel_id AND l.terkunci=TRUE
+        LEFT JOIN identitas_siswa_terkunci h ON h.periode_id=k.periode_id AND h.rombel_id=k.rombel_id AND h.siswa_id=k.siswa_id AND l.terkunci=TRUE
         WHERE k.rombel_id = ? AND k.periode_id = ? AND k.aktif = TRUE
           AND (? OR EXISTS (SELECT 1 FROM penugasan_wali pw
                             WHERE pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id AND pw.guru_id = ?)

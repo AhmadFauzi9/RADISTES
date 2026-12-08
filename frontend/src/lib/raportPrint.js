@@ -57,8 +57,9 @@ export function fitRaportSignature(image) {
 
 export async function waitForRaportImages(container) {
   const images = container?.querySelectorAll('img') ?? [];
-  await Promise.allSettled(Array.from(images, async image => {
-    await image.decode();
+  await Promise.all(Array.from(images, async image => {
+    try { await image.decode(); }
+    catch { throw new Error('Gambar logo atau tanda tangan gagal dimuat. Periksa pengaturan gambar sebelum mencetak.'); }
     if (image.hasAttribute('data-raport-signature')) fitRaportSignature(image);
   }));
 }

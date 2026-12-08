@@ -266,8 +266,9 @@ export function hitungRankingLeger(studentsList) {
     return b.rataRata - a.rataRata;
   });
 
-  sorted.forEach((item, rIdx) => {
-    item.ranking = rIdx + 1;
+  let ranked = 0;
+  sorted.forEach(item => {
+    item.ranking = item.countFilled === 0 ? null : ++ranked;
   });
 
   sorted.sort((a, b) => a.originalIndex - b.originalIndex);

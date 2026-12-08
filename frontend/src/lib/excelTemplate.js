@@ -49,7 +49,9 @@ export async function createExcelTemplate(ExcelJS, {
   for (const r of fullWidthRows) sheet.mergeCells(r + 1, 1, r + 1, widths.length);
   if (hasFormulas) {
     workbook.calcProperties.fullCalcOnLoad = true;
-    await sheet.protect('', { autoFilter: filter });
+    // Excel's normal paste can include formatting. Allow it while retaining
+    // locked identity and formula cells; input cells remain unlocked above.
+    await sheet.protect('', { autoFilter: filter, formatCells: true });
   }
   return workbook;
 }

@@ -93,6 +93,9 @@ func InsertSession(ctx context.Context, db *sql.DB, hash [32]byte, accountID uin
 		hash[:], expiresAt, expiresAt, id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO aktivitas_akun_admin (akun_id,aktivitas,waktu) SELECT id,'masuk',UTC_TIMESTAMP(6) FROM akun WHERE id=? AND is_admin=TRUE`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

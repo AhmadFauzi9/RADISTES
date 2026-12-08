@@ -6,6 +6,8 @@
 
 **Batas:** Daftar siswa, nama orang tua, nilai, draft, setoran dan data pendukung siswa dibaca dari server sesuai hak akses. Kunci server melindungi perubahan identitas, keanggotaan, nilai dan data pendukung pada rombel/periode tersebut. Katalog mapel, pengaturan kop dan tanda tangan raport berada di server. Total dan peringkat masih dihitung frontend. Tidak ada sinkronisasi ke SI-MATSAMA.
 
+Jika daftar siswa atau master gagal dimuat, atau periode belum tersedia, ringkasan jumlah menampilkan `—` dan tabel menjelaskan data belum tersedia. Angka nol ditampilkan setelah sumber yang diperlukan berhasil dimuat dan daftar memang kosong. Periksa tahun aktif dan koneksi bila data tidak tersedia.
+
 ## Tambah siswa
 
 1. Login sebagai Admin dan pastikan tahun ajaran, semester, dan master kelas sudah benar.
@@ -20,20 +22,29 @@ Contoh: masukkan NIS `00001` sebagai teks agar nol di depan tetap tersimpan.
 1. Login sebagai Admin, pastikan tahun ajaran, semester, dan master kelas sudah benar, lalu tekan **Impor Siswa**.
 2. Unduh template dan isi kolom NIS, NISN (boleh kosong), Nama Siswa, Jenis Kelamin (`L`, `P`, atau kosong), Kelas, dan Keterangan. Tulis NIS dan NISN sebagai teks untuk mempertahankan nol di depan. File presensi sekolah dengan blok `Kelas / Bag`, kolom `INDUK`, dan `NAMA` juga dapat dipilih langsung. Nomor induk dibaca sebagai NIS, kelas dari tiap blok, dan jenis kelamin dibiarkan kosong; kolom absensi dan lembar wali kelas tidak diimpor.
 3. Pilih file Excel, lalu tekan **Impor Siswa**. Aplikasi menampilkan jumlah siswa tanpa memuat tabel pratinjau; file besar dikirim secara bertahap.
-4. Server memeriksa lagi NIS, NISN, identitas, kelas, dan keanggotaan dalam periode STS yang dipilih. Baris yang berhasil disimpan; baris yang gagal tetap ditampilkan bersama alasannya. Perbaiki langsung pada tabel lalu impor kembali. Jika hasil penyimpanan suatu baris tidak dapat dipastikan karena gangguan koneksi, periksa daftar siswa sebelum mencoba ulang.
+4. Server memeriksa lagi NIS, NISN, identitas, kelas, dan keanggotaan dalam periode STS yang dipilih. Baris yang berhasil disimpan; baris yang perlu diperiksa tetap ditampilkan bersama keterangannya. Perbaiki kesalahan pada tabel lalu impor kembali. Jika hasil penyimpanan suatu batch tidak dapat dipastikan karena gangguan koneksi atau respons tidak lengkap, sebagian baris mungkin sudah tersimpan: periksa daftar siswa sebelum mencoba ulang. Batch berikutnya tidak dikirim otomatis setelah gangguan tersebut.
 5. Impor siswa berbeda dari **Impor Biodata**, yang memperbarui biodata siswa yang sudah terdaftar dan tetap membatalkan seluruh kiriman jika ada baris salah.
 
 Tahun pelajaran yang tercantum pada file presensi harus sama dengan tahun ajaran aktif. Kelas yang belum ada di master dan siswa tanpa NIS akan muncul dalam daftar baris gagal setelah impor; lengkapi atau perbaiki lalu coba lagi. Admin dapat melengkapi jenis kelamin melalui edit siswa.
 
 ## Edit dan impor biodata
 
+Saat tambah atau edit siswa sedang disimpan, isian dan penutupan formulir ditahan sampai respons diterima. Saat impor biodata berlangsung, pemilihan file juga ditahan. Jika permintaan ditolak, isian tetap tersedia. Jika respons tambah, edit, pengakhiran, atau impor biodata terputus, 408, atau 5xx, hasilnya belum pasti dan aksi perubahan pada halaman ditahan: tutup formulir, muat ulang, lalu periksa data server sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses; penahanan hanya berlaku selama halaman itu terbuka dan tidak berlaku pada tab lain.
+
 - Admin dapat mengubah nama, jenis kelamin, keterangan, tempat lahir, tanggal lahir dan nama orang tua. Wali Kelas hanya dapat mengubah biodata siswa pada rombel asuhnya.
 - Admin dapat mengunduh template sesuai filter, mengisi biodata, dan mengimpornya. NIS dan rombel harus cocok dengan keanggotaan aktif dalam periode; sel biodata kosong mempertahankan nilai lama. Jika ada baris yang tidak valid, seluruh impor dibatalkan.
 - Sistem memeriksa izin dan keanggotaan kembali saat menyimpan; jika penugasan wali berubah atau keanggotaan berakhir, pembaruan ditolak.
+- Jika Leger rombel dan periode terkait terkunci, formulir edit menonaktifkan identitas dan biodata untuk Admin maupun Wali; server juga menolak impor biodata sampai kunci dibuka. Saat penguncian, identitas dan biodata siswa aktif disalin untuk rombel dan periode tersebut; perubahan pada periode lain tidak mengubah salinan yang dibaca selama terkunci. Membuka kunci kembali menggunakan data induk terbaru; mengunci kembali mengambil salinan baru. Untuk Leger yang sudah terkunci sebelum migrasi 024, salinan awal mencerminkan data saat migrasi, bukan data historis yang tidak tersedia. Ini belum merupakan arsip raport resmi. Formulir terkunci diuji pada browser dengan data sintetis untuk kedua peran.
 
 ## Keluarkan siswa dari periode
 
 Admin dapat menekan ikon hapus lalu tombol konfirmasi pada baris siswa. Tindakan ini **mengakhiri keanggotaan pada rombel dan periode yang sedang dipilih**, bukan menghapus identitas siswa dari MySQL. Baris keanggotaan tetap disimpan dalam keadaan tidak aktif. Tombol **Riwayat** menampilkan pengakhiran serta status pengaktifan kembali pada periode tersebut. Waktu pengakhiran data lama yang sudah tidak aktif sebelum fitur riwayat dibuat ditampilkan sebagai tidak tercatat.
+
+Jika riwayat gagal dimuat atau periode STS belum tersedia, modal menampilkan pesan tidak tersedia; keadaan ini tidak berarti riwayat kosong. Tutup dan buka kembali setelah memeriksa periode atau koneksi. Modal ditutup jika akun atau periode berubah, dan permintaan lama dibatalkan.
+
+Untuk perpindahan dalam satu periode, akhiri keanggotaan rombel asal dan tambahkan siswa dengan identitas yang sama ke rombel tujuan. Nilai dan data pendukung tetap terkait rombel asal, tidak disalin otomatis ke rombel tujuan. Pastikan guru dan wali memeriksa serta melengkapi nilai di rombel tujuan. Jika kembali ke rombel asal dalam periode yang sama, keanggotaan lama diaktifkan kembali; data asal yang masih tersimpan dapat terlihat kembali. Prosedur ini belum menerbitkan atau mengarsipkan raport resmi.
+
+Jika raport sudah diterbitkan sebelum perpindahan, versi yang tersimpan tetap terkait rombel dan periode asal. Uji MariaDB sintetis memeriksa bahwa sumber dan PDF versi lama tetap sama setelah perubahan identitas dan perpindahan; akses arsip mengikuti Admin dan wali yang saat ini bertugas pada rombel asal. Penerbitan melalui browser masih memerlukan pemeriksaan isi oleh Admin karena server tidak membuktikan kesesuaian visual PDF dengan sumber. [Aturan arsip](../aturan-penerbitan-dan-arsip-raport.md)
 
 ## Bukti implementasi
 

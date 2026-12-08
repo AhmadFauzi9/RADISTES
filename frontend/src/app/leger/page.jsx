@@ -51,6 +51,7 @@ export default function LegerPage() {
     allClasses,
     allMapel, 
     currentLeger, 
+    rosterError,
     updateStudentGrade, 
     updateStudentMeta,
     flushGradeChanges,
@@ -128,8 +129,8 @@ export default function LegerPage() {
 
   const completeCount = currentLeger.filter(student => hitungStatistikSiswa(student.grades, allMapel).isComplete).length;
 
-  const top10Students = [...currentLeger]
-    .sort((a, b) => (b.totalNilai || 0) - (a.totalNilai || 0))
+  const top10Students = currentLeger.filter(student => student.ranking != null)
+    .sort((a, b) => a.ranking - b.ranking)
     .slice(0, 10);
 
   const handleSaveLeger = async () => {
@@ -354,14 +355,14 @@ export default function LegerPage() {
                   >
                     <div className="flex items-center justify-center gap-2.5 text-center">
                       <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
-                      <span>Tidak ada siswa yang cocok dengan filter atau pencarian.</span>
+                      <span role={rosterError ? 'alert' : undefined}>{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Tidak ada siswa yang cocok dengan filter atau pencarian.'}</span>
                     </div>
                   </td>
                 </tr>
               ) : (
                 filteredStudents.map((student) => {
                   const grades = student.grades || {};
-                  const isTop3 = student.ranking <= 3;
+                  const isTop3 = student.ranking != null && student.ranking <= 3;
 
                   return (
                     <tr
@@ -423,10 +424,10 @@ export default function LegerPage() {
                           })}
 
                           <td className="py-1.5 px-2 text-center border-r border-slate-200 font-mono font-bold text-slate-900 bg-indigo-50/30">
-                            {student.totalNilai}
+                            {student.countFilled > 0 ? student.totalNilai : '–'}
                           </td>
                           <td className="py-1.5 px-2 text-center border-r border-slate-200 font-mono font-bold text-brand-700 bg-indigo-50/30">
-                            {student.rataRata}
+                            {student.countFilled > 0 ? student.rataRata : '–'}
                           </td>
                           <td className="py-1.5 px-2 text-center border-r border-slate-200 font-mono font-black text-amber-900 bg-amber-50/40">
                             <span className={`inline-block px-1.5 py-0.5 rounded-md text-xs ${
@@ -434,7 +435,7 @@ export default function LegerPage() {
                               student.ranking === 2 ? 'bg-slate-400 text-white' :
                               student.ranking === 3 ? 'bg-amber-700 text-white' : ''
                             }`}>
-                              {student.ranking}
+                              {student.ranking ?? '–'}
                             </span>
                           </td>
                         </>
@@ -465,10 +466,11 @@ export default function LegerPage() {
                           <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                             <select
                               disabled={isLocked}
-                              value={student.akhlak?.kelakuan?.ket || 'Baik'}
-                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kelakuan', { nilai: 85, ket: e.target.value })}
+                              value={student.akhlak?.kelakuan?.ket || ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kelakuan', { nilai: e.target.value ? 85 : '', ket: e.target.value })}
                               className="text-xs bg-transparent outline-none cursor-pointer"
                             >
+                              <option value="">Belum diisi</option>
                               <option>Sangat Baik</option>
                               <option>Baik</option>
                               <option>Cukup</option>
@@ -478,10 +480,11 @@ export default function LegerPage() {
                           <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                             <select
                               disabled={isLocked}
-                              value={student.akhlak?.kerajinan?.ket || 'Baik'}
-                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kerajinan', { nilai: 85, ket: e.target.value })}
+                              value={student.akhlak?.kerajinan?.ket || ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kerajinan', { nilai: e.target.value ? 85 : '', ket: e.target.value })}
                               className="text-xs bg-transparent outline-none cursor-pointer"
                             >
+                              <option value="">Belum diisi</option>
                               <option>Sangat Baik</option>
                               <option>Baik</option>
                               <option>Cukup</option>
@@ -491,10 +494,11 @@ export default function LegerPage() {
                           <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                             <select
                               disabled={isLocked}
-                              value={student.akhlak?.kerapian?.ket || 'Baik'}
-                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kerapian', { nilai: 85, ket: e.target.value })}
+                              value={student.akhlak?.kerapian?.ket || ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'akhlak', 'kerapian', { nilai: e.target.value ? 85 : '', ket: e.target.value })}
                               className="text-xs bg-transparent outline-none cursor-pointer"
                             >
+                              <option value="">Belum diisi</option>
                               <option>Sangat Baik</option>
                               <option>Baik</option>
                               <option>Cukup</option>
@@ -506,8 +510,8 @@ export default function LegerPage() {
                               type="number"
                               min="0"
                               disabled={isLocked}
-                              value={student.absensi?.sakit ?? 0}
-                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'sakit', Number(e.target.value))}
+                              value={student.absensi?.sakit ?? ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'sakit', e.target.value === '' ? null : Number(e.target.value))}
                               className="w-10 text-center font-mono text-xs outline-none bg-transparent"
                             />
                           </td>
@@ -516,8 +520,8 @@ export default function LegerPage() {
                               type="number"
                               min="0"
                               disabled={isLocked}
-                              value={student.absensi?.izin ?? 0}
-                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'izin', Number(e.target.value))}
+                              value={student.absensi?.izin ?? ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'izin', e.target.value === '' ? null : Number(e.target.value))}
                               className="w-10 text-center font-mono text-xs outline-none bg-transparent"
                             />
                           </td>
@@ -526,8 +530,8 @@ export default function LegerPage() {
                               type="number"
                               min="0"
                               disabled={isLocked}
-                              value={student.absensi?.alpa ?? 0}
-                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'alpa', Number(e.target.value))}
+                              value={student.absensi?.alpa ?? ''}
+                              onChange={(e) => updateStudentMeta(student.nis, 'absensi', 'alpa', e.target.value === '' ? null : Number(e.target.value))}
                               className="w-10 text-center font-mono text-xs outline-none bg-transparent"
                             />
                           </td>
@@ -674,6 +678,7 @@ export default function LegerPage() {
 
       {/* Modal Import DKN Excel */}
       <ImportDknModal
+        key={`${effectiveClassId || ''}:${isDknModalOpen}`}
         isOpen={isDknModalOpen}
         onClose={() => setIsDknModalOpen(false)}
         targetClass={effectiveClassId}

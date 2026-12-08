@@ -41,6 +41,10 @@ export function signOut() {
   return authRequest('/auth/logout', { method: 'POST' });
 }
 
+export function readAccountActivity(signal) {
+  return authRequest('/me/aktivitas', { signal, requiresSession: true });
+}
+
 export function readTeacherAccounts(signal) {
   return authRequest('/akun-guru', { signal, requiresSession: true });
 }

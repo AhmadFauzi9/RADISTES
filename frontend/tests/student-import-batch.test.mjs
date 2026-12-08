@@ -40,3 +40,19 @@ test('baris yang seluruhnya tidak valid tetap ditampilkan tanpa memanggil server
   assert.equal(calls, 0);
   assert.deepEqual(result.remaining, [7]);
 });
+
+test('respons kegagalan yang tidak cocok atau ganda dianggap tidak pasti', async () => {
+  const rows = [{row_number: 1, error: ''}, {row_number: 2, error: ''}];
+  for (const result of [
+    {imported: 1, failed: [{row_number: 999, error: 'Gagal'}]},
+    {imported: 0, failed: [{row_number: 1, error: 'Gagal'}, {row_number: 1, error: 'Gagal'}]},
+    {imported: 1, failed: [{row_number: 1, error: ''}]},
+    {imported: -1, failed: [{row_number: 1, error: 'Gagal'}, {row_number: 2, error: 'Gagal'}, {row_number: 3, error: 'Gagal'}]},
+  ]) {
+    const outcome = await processStudentImport(rows, async () => result);
+    assert.equal(outcome.imported, 0);
+    assert.deepEqual(outcome.remaining, [1, 2]);
+    assert.match(outcome.failures[1], /tidak dapat dipastikan/);
+    assert.match(outcome.failures[2], /tidak dapat dipastikan/);
+  }
+});

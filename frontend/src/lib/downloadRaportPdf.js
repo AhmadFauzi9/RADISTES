@@ -1,6 +1,6 @@
 import { RAPORT_PAPER, waitForRaportImages } from './raportPrint';
 
-export async function downloadRaportPdf(container, title) {
+async function createRaportPdf(container) {
   const sheets = container?.querySelectorAll('.print-container');
   if (!sheets?.length) throw new Error('Raport tidak tersedia.');
 
@@ -29,6 +29,18 @@ export async function downloadRaportPdf(container, title) {
     }
   }
 
+  return pdf;
+}
+
+// The archive stores exactly one PDF per student.
+export async function renderSingleRaportPdf(container) {
+  if (container?.querySelectorAll('.print-container').length !== 1) throw new Error('Arsip memerlukan tepat satu Raport per siswa.');
+  const pdf = await createRaportPdf(container);
+  return new Uint8Array(pdf.output('arraybuffer'));
+}
+
+export async function downloadRaportPdf(container, title) {
+  const pdf = await createRaportPdf(container);
   const filename = title.replace(/[<>:"/\\|?*]/g, '-').trim().slice(0, 120);
   pdf.save(`${filename}.pdf`);
 }

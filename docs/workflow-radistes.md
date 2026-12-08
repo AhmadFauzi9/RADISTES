@@ -11,7 +11,7 @@ Ikuti panduan ini dari persiapan satu rombel sampai cetak raport STS. **Rombel**
 | 3 | Wali Kelas, dibantu Admin bila diperlukan | Nilai Leger dan data pendukung sudah diperiksa. |
 | 4 | Admin atau Wali Kelas | Pratinjau sesuai dan raport A4 siap dicetak atau diunduh. |
 
-Panduan ini mengikuti frontend pada commit `5ba399b` dengan pembaruan setup dan login Go yang disetujui. Untuk rincian tiap tombol, gunakan [Cara Kerja Frontend dan Panduan Uji](perilaku-frontend-radistes.md). Untuk urutan pengembangan backend dan aturan persetujuan perubahan frontend, gunakan [Master Plan Backend Go](../master%20plan.md).
+Commit `5ba399b` tetap menjadi acuan frontend, dengan perubahan yang telah diminta atau didelegasikan pemilik sepanjang pengembangan. Perbedaan dan batas pemeriksaannya dicatat dalam [perbandingan acuan](perbandingan-acuan-satu-rombel.md) dan [daftar persetujuan](../DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Untuk rincian tiap tombol, gunakan [Cara Kerja Frontend dan Panduan Uji](perilaku-frontend-radistes.md). Untuk urutan pengembangan backend dan aturan persetujuan perubahan frontend, gunakan [Master Plan Backend Go](../master%20plan.md).
 
 Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTES](menu/README.md).
 
@@ -71,7 +71,7 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa pass
 ### Ganti HP Authenticator dan lihat riwayat aktivitas
 
 - Di **Keamanan Akun**, pilih **Ganti HP Authenticator**. Isi password RADISTES dan kode yang sedang tampil di HP lama, lalu pilih **Verifikasi HP Lama**. Pindai QR di HP baru, isi kode dari HP baru, lalu pilih **Konfirmasi HP Baru** dalam 10 menit. Simpan kode cadangan baru yang muncul. Kode HP lama dan kode cadangan lama berhenti berlaku setelah konfirmasi berhasil. Jika HP lama hilang, gunakan jalur reset darurat lewat terminal. [Cara reset darurat](../backend/README.md#pemulihan-darurat-lewat-terminal)
-- Di dropdown akun Admin, pilih **Aktivitas Akun**. Tampilan tabel sudah tersedia, tetapi API daftar dan pencatatan aktivitas umum belum terhubung. Jenis kejadian yang nantinya ditampilkan masih perlu ditentukan.
+- Di dropdown akun Admin, pilih **Aktivitas Akun**. Daftar menampilkan maksimal 200 kejadian milik Admin yang masuk: login dan perubahan sandi berhasil sejak fitur aktif, serta pemulihan berhasil yang tercatat. Percobaan gagal dan aktivitas lain belum dicatat. [Rincian](menu/04-riwayat-aktivitas.md)
 
 ## 1. Admin menyiapkan periode dan data
 
@@ -79,7 +79,7 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa pass
 
 1. Masuk sebagai **Admin**, lalu buka **Pengaturan**. Kartu **Tahun Aktif** di Dashboard juga membuka halaman ini.
 2. Pada kartu **Kop Surat Resmi Lembaga**, isi identitas madrasah dan pilih file logo.
-3. Pada kartu **Pengaturan Periode & Tanda Tangan**, isi tahun pelajaran, semester, batas akhir pengiriman nilai, tanggal pembagian raport, dan tempat. Isi nama serta NIPY kepala madrasah, lalu pilih gambar tanda tangan.
+3. Pada kartu **Pengaturan Periode & Tanda Tangan**, pilih tahun pelajaran dari Master Tahun Ajaran, lalu isi semester, batas akhir pengiriman nilai, tanggal pembagian raport, dan tempat. Isi nama serta NIPY kepala madrasah, lalu pilih gambar tanda tangan.
 4. Klik **Simpan Pengaturan Raport**. Periksa tahun pelajaran, semester, dan tanggal pada halaman terkait. Periksa kop dan tanda tangan dari pratinjau raport pada tahap 4.
 
 [Kontrol Pengaturan](perilaku-frontend-radistes.md#pengaturan)
@@ -98,8 +98,8 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa pass
 
 1. Buka **Data Master → Mata Pelajaran**. Centang mapel yang dipakai. Untuk PAI dan MULOK, pilih induk jika ingin memakai satu kolom gabungan, atau aktifkan submapel yang dibutuhkan jika kolomnya terpisah. Gunakan panah naik dan turun untuk mengatur urutan Leger.
 2. Buka **Data Master → Wali Kelas**. Rombel tanpa penugasan di server menampilkan nama dan telepon kosong. Cari rombel, klik **Ubah Penugasan Guru**, pilih **Kelas** dan **Bagian** tujuan, isi nama dan nomor telepon, lalu simpan. Jika tujuan sudah memiliki wali, periksa informasi pertukaran sebelum menyimpan.
-3. Untuk mengisi banyak penugasan wali, gunakan **Impor Excel Wali Kelas → Unduh Template 49 Kelas**. Isi file tanpa username atau password, unggah, dan periksa kolom rombel, nama wali, serta telepon sebelum menekan **Terapkan Penugasan Wali Kelas**. Bila beberapa guru memiliki nama yang sama, pilih identitas yang tepat. Tombol **Ekspor Excel** mengambil seluruh daftar rombel.
-4. Buka **Data Master → Guru Mapel → Tambah Penugasan Guru**. Isi kode dan nama guru, pilih satu mapel aktif, centang rombel yang diajar, lalu klik **Simpan Penugasan**. Gunakan **Edit Penugasan** untuk memperbarui daftar rombel pada mapel tersebut.
+3. Untuk mengisi banyak penugasan wali, gunakan **Impor Excel Wali Kelas → Unduh Template Kelas**. Template mengikuti daftar master kelas, tidak selalu berisi 49 kelas. Isi file tanpa username atau password, unggah, dan periksa kolom rombel, nama wali, serta telepon sebelum menekan **Terapkan Penugasan Wali Kelas**. Bila beberapa guru memiliki nama yang sama, pilih identitas yang tepat. Tombol **Ekspor Excel** mengambil seluruh daftar rombel.
+4. Buka **Data Master → Guru Mapel**. Jika guru belum terdaftar atau belum mempunyai kode kurikulum, gunakan **Tambah Guru Mapel** terlebih dahulu. Pilih **Tambah Penugasan Guru**, lalu pilih kode atau nama guru yang sudah tercatat; pilihan lainnya terisi otomatis. Pilih satu mapel aktif, centang rombel yang diajar, lalu klik **Simpan Penugasan**. Gunakan **Edit Penugasan** untuk memperbarui daftar rombel pada mapel tersebut.
 5. Untuk mengisi banyak penugasan guru, buka **Impor Penugasan Excel → Unduh Template Excel**. Isi satu baris untuk setiap guru, rombel, dan mapel. Pilih kelas dan bagian pada kolom terpisah. Unggah, periksa jumlah baris, lalu klik **Impor Penugasan**.
 6. Cari guru berdasarkan nama atau kode dan gunakan filter **Kelas**, **Bagian**, serta **Semua Mapel** untuk memeriksa hasil. Pastikan wali kelas dan guru yang mengajar memperoleh rombel yang benar sebelum pengisian nilai dimulai.
 

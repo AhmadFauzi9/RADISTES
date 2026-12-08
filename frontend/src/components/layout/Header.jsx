@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { quickSearch } from '@/lib/quickSearch';
 
 const dropdownPanel = 'absolute right-0 z-50 mt-2 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-xl';
 
@@ -26,10 +27,18 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
     logout,
     isSuperAdmin,
     isWaliKelas,
-    pendingSubmissions 
+    pendingSubmissions,
+    refreshSubmissionNotices,
+    submissionNoticeError,
+    submissionNoticeLoading,
+    allClasses,
+    allMapel,
+    legerByClass
   } = useApp();
 
   const [navSearch, setNavSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchResults = quickSearch(navSearch, currentUser, allClasses, legerByClass, allMapel);
   const [openDropdown, setOpenDropdown] = useState(null);
   const actionsRef = useRef(null);
   const notificationButtonRef = useRef(null);
@@ -83,10 +92,22 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
               type="search"
               value={navSearch}
               onChange={e => setNavSearch(e.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onKeyDown={event => { if (event.key === 'Escape') { setNavSearch(''); event.currentTarget.blur(); } }}
               placeholder="Cari nama, NISN, kelas, atau mapel..."
               aria-label="Pencarian cepat"
+              aria-describedby={searchFocused && navSearch.trim() ? 'quick-search-results' : undefined}
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/20"
             />
+            {searchFocused && navSearch.trim() && (
+              <div id="quick-search-results" role="status" aria-live="polite" className="absolute left-0 top-full z-50 mt-2 w-full min-w-[240px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-xl">
+                <p className="mb-2 text-[11px] text-slate-500">Hanya mencari data yang telah dimuat untuk akun dan periode ini.</p>
+                {searchResults.length === 0 ? <p>Tidak ada hasil pada data yang dimuat.</p> : (
+                  <><ul className="max-h-60 space-y-1 overflow-y-auto">{searchResults.slice(0, 8).map(item => <li key={item.key} className="rounded-lg bg-slate-50 px-2 py-1.5"><span className="block font-bold">{item.label}</span><span className="text-[11px] text-slate-500">{item.detail}</span></li>)}</ul>{searchResults.length > 8 && <p className="mt-2 text-[11px] text-slate-500">Menampilkan 8 dari {searchResults.length} hasil. Persempit pencarian.</p>}</>
+                )}
+              </div>
+            )}
           </form>
         </div>
 
@@ -97,14 +118,14 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
             <button
               type="button"
               ref={notificationButtonRef}
-              onClick={() => toggleDropdown('notifications')}
+              onClick={() => { if (openDropdown !== 'notifications') refreshSubmissionNotices(); toggleDropdown('notifications'); }}
               className="relative cursor-pointer rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               data-tooltip="Notifikasi Setoran Nilai Masuk"
               aria-label="Notifikasi Setoran Nilai Masuk"
               aria-expanded={openDropdown === 'notifications'}
             >
               <i aria-hidden="true" className="fa-solid fa-bell text-sm sm:text-base"></i>
-              {pendingSubmissions.length > 0 && (
+              {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.length > 0 && (
                 <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white animate-pulse"></span>
               )}
             </button>
@@ -113,24 +134,28 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
               <div className={`${dropdownPanel} top-full w-72 space-y-2 p-3 animate-in fade-in zoom-in-95 duration-150 sm:w-80`}>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <h4 className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                    <i className="fa-solid fa-inbox text-brand-600"></i> Setoran Nilai Masuk
+                    <i className="fa-solid fa-inbox text-brand-600"></i> Setoran Nilai Terakhir
                   </h4>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                    {pendingSubmissions.length} Data
+                    {submissionNoticeLoading ? 'Memuat...' : submissionNoticeError ? 'Tidak tersedia' : `${pendingSubmissions.length} Data`}
                   </span>
                 </div>
+                <p className="text-[10px] text-slate-500">Setoran terakhir per penugasan aktif pada periode ini, bukan jumlah yang belum dibaca.</p>
                 <div className="space-y-1.5 max-h-60 overflow-y-auto custom-scrollbar">
-                  {pendingSubmissions.map(sub => (
+                  {submissionNoticeLoading && <p role="status" className="text-xs text-slate-500">Memuat setoran...</p>}
+                  {!submissionNoticeLoading && submissionNoticeError && <p role="alert" className="text-xs text-rose-700">{submissionNoticeError}</p>}
+                  {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.length === 0 && <p className="text-xs text-slate-500">Belum ada setoran yang dapat ditampilkan.</p>}
+                  {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.map(sub => (
                     <div key={sub.id} className="p-2 rounded-xl bg-slate-50 border border-slate-200/60 hover:bg-slate-100 transition text-left text-xs">
                       <div className="flex justify-between items-start">
                         <span className="font-bold text-brand-700">{sub.mapelName}</span>
-                        <span className="text-[10px] text-slate-400">{sub.waktu}</span>
+                        <span className="text-[10px] text-slate-400">{new Date(sub.waktu).toLocaleString('id-ID')}</span>
                       </div>
                       <p className="text-[11px] text-slate-600 mt-0.5">Guru: {sub.guru}</p>
                       <div className="flex items-center justify-between mt-1 text-[10px] text-slate-500">
                         <span>{sub.count} Siswa {sub.kelasId}</span>
                         <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                          <i className="fa-solid fa-circle-check"></i> Siap disinkron
+                          <i className="fa-solid fa-circle-check"></i> Tersimpan
                         </span>
                       </div>
                     </div>

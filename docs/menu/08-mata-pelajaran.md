@@ -16,4 +16,10 @@
 
 Halaman menyimpan katalog melalui API. Server memeriksa mapel aktif saat menyimpan penugasan baru dan koreksi Leger; penugasan dan nilai yang sudah tersimpan tidak dihapus saat mapel dinonaktifkan. [Halaman Mata Pelajaran](../../frontend/src/app/mata-pelajaran/page.jsx) · [Aturan katalog](../../frontend/src/lib/subjectCatalog.js) · [Migrasi](../../backend/migrations/019_master_mata_pelajaran.sql)
 
+Saat penyimpanan berlangsung, kontrol perubahan dinonaktifkan sementara dan pesan **Menyimpan mata pelajaran...** ditampilkan. Jika server menolak dengan jelas, aplikasi mengembalikan tampilan ke keadaan sebelumnya dan perubahan dapat diperbaiki. Jika respons terputus, 408, atau 5xx, hasil belum pasti: tampilan menunjukkan data sebelum permintaan dan kontrol perubahan ditahan. Tutup dialog, muat ulang dan periksa katalog sebelum mencoba lagi; permintaan sebelumnya mungkin masih diproses. Penahanan tidak berlaku di tab lain.
+
+Pada sesi yang sama, Guru Mapel, Setor Nilai, Leger, Raport dan Nilai Terbaik ditahan saat penyimpanan katalog berlangsung atau hasilnya belum pasti. Dashboard juga menandai sumber tidak tersedia. Setelah memuat ulang, periksa katalog sebelum melanjutkan pekerjaan.
+
+Modul tersebut juga menunggu jika katalog belum selesai dimuat. Jika pemuatan gagal atau katalog belum disiapkan, periksa koneksi dan persiapan Admin lalu muat ulang; keadaan ini tidak berarti tidak ada mata pelajaran atau penugasan.
+
 **Cek hasil.** Ubah susunan dua mapel, lalu buka Leger dan periksa urutannya. Aktifkan induk dan submapel secara bergantian. [Rincian kontrol](../perilaku-frontend-radistes.md#data-master-mata-pelajaran)

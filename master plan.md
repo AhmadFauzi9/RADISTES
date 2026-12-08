@@ -123,6 +123,8 @@ Catatan penutupan harus menyebut scope, commit atau keadaan working tree, lingku
 
 Hal berikut perlu dikonfirmasi sebelum mengubah perilaku yang sudah terlihat oleh pengguna. Pengembangan teknis yang tidak bergantung pada keputusan ini bisa tetap berjalan.
 
+**Status implementasi 8 Desember 2026:** baris tabel berikut merekam keputusan dan kondisi saat rencana disusun. Pemilik kemudian menyetujui penambahan siswa dan pengakhiran keanggotaan dengan riwayat tetap disimpan; keduanya kini menggunakan server. Perubahan lain yang dikerjakan berdasarkan delegasi pemilik dicatat di [daftar keputusan untuk ditinjau](DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Status teknis dan bukti terkini ada di [daftar pekerjaan](DAFTAR-PEKERJAAN-BELUM-SELESAI.md); catatan ini tidak mengubah batas dan urutan tahap di atas.
+
 | Keputusan | Acuan selama belum ada keputusan baru |
 | --- | --- |
 | Kapan sandi wajib dan bagaimana pesan gagal masuk tampil | Pemilik menyetujui autentikasi Go dengan username dan sandi. Formulir menampilkan pesan jika kredensial salah atau API gagal dihubungi. |

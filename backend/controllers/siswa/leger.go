@@ -52,7 +52,7 @@ func (c Controller) ReadLedger(w http.ResponseWriter, r *http.Request, a models.
 			return
 		}
 	}
-	rows, err := tx.QueryContext(r.Context(), `SELECT n.siswa_id,n.mapel_kode,n.nilai FROM nilai_leger n JOIN keanggotaan_rombel k ON k.periode_id=n.periode_id AND k.rombel_id=n.rombel_id AND k.siswa_id=n.siswa_id WHERE n.periode_id=? AND n.rombel_id=? AND k.aktif=TRUE AND (? OR EXISTS (SELECT 1 FROM penugasan_guru_mapel p WHERE p.aktif=TRUE AND p.periode_id=n.periode_id AND p.rombel_id=n.rombel_id AND p.mapel_kode=n.mapel_kode AND p.guru_id=?))`, period, class, full, a.GuruID)
+	rows, err := tx.QueryContext(r.Context(), `SELECT n.siswa_id,n.mapel_kode,n.nilai,n.revisi FROM nilai_leger n JOIN keanggotaan_rombel k ON k.periode_id=n.periode_id AND k.rombel_id=n.rombel_id AND k.siswa_id=n.siswa_id WHERE n.periode_id=? AND n.rombel_id=? AND k.aktif=TRUE AND (? OR EXISTS (SELECT 1 FROM penugasan_guru_mapel p WHERE p.aktif=TRUE AND p.periode_id=n.periode_id AND p.rombel_id=n.rombel_id AND p.mapel_kode=n.mapel_kode AND p.guru_id=?))`, period, class, full, a.GuruID)
 	if err != nil {
 		gradeFailure(w, err)
 		return
@@ -62,11 +62,12 @@ func (c Controller) ReadLedger(w http.ResponseWriter, r *http.Request, a models.
 		StudentID uint64   `json:"siswa_id"`
 		Subject   string   `json:"mapel_kode"`
 		Score     *float64 `json:"nilai"`
+		Revision  uint64   `json:"revisi"`
 	}
 	grades := []grade{}
 	for rows.Next() {
 		var item grade
-		if err = rows.Scan(&item.StudentID, &item.Subject, &item.Score); err != nil {
+		if err = rows.Scan(&item.StudentID, &item.Subject, &item.Score, &item.Revision); err != nil {
 			gradeFailure(w, err)
 			return
 		}
@@ -122,6 +123,12 @@ func (c Controller) CorrectLedger(w http.ResponseWriter, r *http.Request, a mode
 	}
 	if !helper.ReadJSON(w, r, 1<<20, &input) {
 		return
+	}
+	for _, row := range input.Rows {
+		if row.Revision == nil {
+			helper.Problem(w, http.StatusBadRequest, "Revisi setiap nilai wajib diisi.")
+			return
+		}
 	}
 	if err = services.CorrectLedgerBatch(r.Context(), c.DB, a, period, class, input.Rows); err != nil {
 		gradeFailure(w, err)

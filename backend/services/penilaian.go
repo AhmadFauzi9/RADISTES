@@ -239,7 +239,7 @@ func SubmitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignm
 		if _, err = tx.ExecContext(ctx, "INSERT INTO detail_setoran_nilai (setoran_id,siswa_id,sts,uh1,uh2,uh3,uh4,uh5,rata_rata) VALUES (?,?,?,?,?,?,?,?,?)", result.ID, g.id, g.values[0], g.values[1], g.values[2], g.values[3], g.values[4], g.values[5], g.average); err != nil {
 			return result, err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO nilai_leger (periode_id,rombel_id,siswa_id,mapel_kode,nilai,setoran_id) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai),setoran_id=VALUES(setoran_id)`, ref.Period, ref.Class, g.id, ref.Subject, g.average, result.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO nilai_leger (periode_id,rombel_id,siswa_id,mapel_kode,nilai,setoran_id) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai),setoran_id=VALUES(setoran_id),revisi=revisi+1`, ref.Period, ref.Class, g.id, ref.Subject, g.average, result.ID); err != nil {
 			return result, err
 		}
 	}
@@ -253,6 +253,7 @@ type LedgerCorrection struct {
 	StudentID uint64   `json:"siswa_id"`
 	Subject   string   `json:"mapel_kode"`
 	Score     *float64 `json:"nilai"`
+	Revision  *uint64  `json:"revisi"`
 }
 
 // CorrectLedger changes one ledger score under the same lock as submissions.
@@ -296,12 +297,22 @@ func CorrectLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, perio
 			}
 			return err
 		}
+		if change.Revision != nil {
+			var current uint64
+			err = tx.QueryRowContext(ctx, `SELECT revisi FROM nilai_leger WHERE periode_id=? AND rombel_id=? AND siswa_id=? AND mapel_kode=? FOR UPDATE`, periodID, classID, change.StudentID, change.Subject).Scan(&current)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if current != *change.Revision {
+				return studentInputError("Nilai telah berubah di sesi lain. Muat ulang dan periksa sebelum menyimpan.")
+			}
+		}
 		var score *float64
 		if change.Score != nil {
 			rounded := math.Round(*change.Score)
 			score = &rounded
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO nilai_leger (periode_id,rombel_id,siswa_id,mapel_kode,nilai,setoran_id) VALUES (?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai),setoran_id=NULL`, periodID, classID, change.StudentID, change.Subject, score); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO nilai_leger (periode_id,rombel_id,siswa_id,mapel_kode,nilai,setoran_id) VALUES (?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai),setoran_id=NULL,revisi=revisi+1`, periodID, classID, change.StudentID, change.Subject, score); err != nil {
 			return err
 		}
 	}

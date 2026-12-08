@@ -6,6 +6,8 @@ Gunakan dokumen ini saat membuat dan menguji backend Go. Acuan yang diperiksa ad
 
 Untuk melihat langkah penggunaan, contoh data, letak kode, dan status Go per menu, buka [Panduan Menu RADISTES](menu/README.md).
 
+**Perbedaan yang telah disetujui setelah acuan:** halaman Raport menyediakan arsip versi untuk Admin dan Wali; DKN dengan kolom UH 1–5 dan NILAI STS dikenali berdasarkan kolom walaupun nama lembar berubah. Penugasan guru, akun, master kelas, dan tahun ajaran juga telah berubah atas permintaan pemilik. Gunakan [panduan menu](menu/README.md) untuk cara kerja saat ini dan [perbandingan acuan](perbandingan-acuan-satu-rombel.md) untuk batas perbandingannya. Catatan ini tidak mengganti commit acuan saat membandingkan perilaku lainnya.
+
 ## Cara memakai dokumen ini sebagai bukti
 
 - Bagian kontrol memuat perilaku acuan dan catatan kondisi frontend; langkah bernomor pada bagian pengujian adalah skenario yang perlu dijalankan.
@@ -42,7 +44,7 @@ Pilih menu yang ingin diuji. Nama bercetak tebal adalah label tombol, kolom, ata
 | **Hapus Foto** | Di Profil, pilih **Hapus Foto** lalu **Simpan**. Foto diganti inisial di Profil, navbar, dan dropdown akun. **Batalkan perubahan** sebelum menyimpan untuk mempertahankan foto. |
 | **Keamanan Akun** | Pilih **Keamanan Akun** di bawah **Profil** pada dropdown akun Admin. Tautan membuka `/keamanan-akun` dan menutup dropdown. Wali Kelas dan Guru Mapel tidak mendapat tautan. Jika membuka alamatnya langsung, mereka melihat pesan pembatasan akses. |
 | **Ganti HP Authenticator** | Tombol muncul di kartu Google Authenticator setelah Authenticator aktif. Masukkan password RADISTES dan kode dari HP lama, lalu pilih **Verifikasi HP Lama**. Pindai QR yang berlaku 10 menit dan masukkan kode dari HP baru. **Konfirmasi HP Baru** mengaktifkan HP baru dan menampilkan kode cadangan pengganti. **Kembali** mengulang verifikasi dan **Batal** menutup formulir. HP lama tetap aktif sampai konfirmasi berhasil. |
-| **Aktivitas Akun** | Khusus Admin. Pilih menu ini di dropdown akun untuk membuka tabel dengan kolom **Waktu**, **Aktivitas**, dan **Hasil**. Tabel menampilkan status kosong sampai pencatatan server tersedia. |
+| **Aktivitas Akun** | Khusus Admin. Pilih menu ini di dropdown akun untuk membuka tabel dengan kolom **Waktu**, **Aktivitas**, dan **Hasil**. Server menyediakan riwayat login dan perubahan sandi yang berhasil sejak fitur pencatatan aktif, serta pemulihan berhasil yang sudah tercatat. Percobaan gagal dan logout tidak dicatat; keadaan kosong tidak membuktikan keduanya tidak pernah terjadi. |
 | **Pengaturan Pemulihan Akun Admin** | Di halaman **Keamanan Akun**, pilih **Siapkan Google Authenticator**, masukkan password saat ini, pindai QR, dan masukkan kode enam digit. Simpan kode cadangan yang muncul sekali. Jika SMTP tersedia, **Verifikasi Email Pemulihan** meminta password RADISTES dan kode Authenticator untuk mendaftarkan alamat email penerima kode. |
 | **Lupa Password Admin** | Di layar login, buka halaman reset. Masukkan username, kode Authenticator, kode cadangan atau kode email terverifikasi, dan password baru. Setelah berhasil, semua sesi lama dicabut dan Admin masuk kembali dengan password baru. |
 | Lonceng **Notifikasi Setoran Nilai Masuk** | Membuka daftar pemberitahuan berisi mapel, guru, waktu, rombel, dan jumlah siswa. **Buka Portal Setor Nilai** membuka Setor Nilai dan menutup daftar. Membuka menu akun menutup daftar notifikasi, dan sebaliknya. Angka di lonceng serta menu samping berasal dari daftar notifikasi demo, sedangkan tabel pemantauan Admin memakai status setoran aktual dalam aplikasi. |
@@ -76,9 +78,9 @@ Rujukan kode. [Dashboard](../frontend/src/app/page.jsx) · [Kartu Nilai Terbaik]
 | Kontrol | Langkah dan hasil |
 | --- | --- |
 | **Kelas**, **Bagian**, **Cari siswa** | Admin dapat memilih tingkat 7–9 dan bagian, misalnya A pada tingkat 8 untuk 8A. Mengganti tingkat mengosongkan bagian. Pilihan kosong berarti semua dalam cakupan. Wali hanya melihat rombel sendiri. Cari berdasarkan nama, NIS, rombel, keterangan, atau nama orang tua. Pencarian berjalan saat diketik, mengabaikan kapitalisasi, dan kembali ke halaman pertama. |
-| **Tambah Siswa** | Hanya tampil untuk Admin. Saat ditekan, versi acuan memberi petunjuk sementara dan belum menyediakan formulir pendaftaran. |
-| **Edit Siswa / Edit Biodata** | Admin membuka nama lengkap, jenis kelamin, keterangan, tempat lahir, tanggal lahir, dan nama orang tua. Wali membuka tiga kolom biodata terakhir. **Simpan** memperbarui tabel dan sumber nama orang tua di raport. **Batal** dan **Tutup Modal** membuang isian yang belum disimpan. Pada Leger terkunci, identitas utama Admin terkunci dan biodata tetap dapat diisi. |
-| **Hapus Siswa**, **Konfirmasi Hapus**, **Batal** | Hanya Admin. Klik hapus untuk mengganti aksi baris dengan pilihan konfirmasi atau batal. Konfirmasi mengeluarkan baris siswa dari Leger aktif saat kelas terbuka. Pada kelas terkunci, fungsi data menolak perubahan, tetapi tabel saat ini masih dapat menampilkan pesan berhasil. |
+| **Tambah Siswa** | Hanya tampil untuk Admin. Implementasi saat ini membuka formulir dan menyimpan siswa ke server; versi acuan hanya memberi petunjuk sementara. |
+| **Edit Siswa / Edit Biodata** | Admin membuka nama lengkap, jenis kelamin, keterangan, tempat lahir, tanggal lahir, dan nama orang tua. Wali membuka tiga kolom biodata terakhir. **Simpan** mengirim perubahan ke server. **Batal** dan **Tutup Modal** membuang isian yang belum disimpan. Pada implementasi saat ini, identitas dan biodata tidak dapat diubah saat Leger terkunci. |
+| **Hapus Siswa**, **Konfirmasi Hapus**, **Batal** | Hanya Admin. Klik hapus untuk mengganti aksi baris dengan pilihan konfirmasi atau batal. Konfirmasi mengakhiri keanggotaan pada rombel dan periode terpilih ketika Leger terbuka; identitas dan riwayat tidak dihapus. Server menolak perubahan saat Leger terkunci. |
 | **Impor Biodata Excel** | Hanya Admin. Membuka modal untuk memperbarui biodata siswa terdaftar. Langkahnya ada di bawah. |
 | **TTL** | Arahkan kursor ke judul kolom untuk melihat kepanjangannya. Isi baris menampilkan tempat dan tanggal lahir yang sudah disimpan. |
 
@@ -96,7 +98,7 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Modal bi
 | --- | --- |
 | **Kelas**, **Bagian**, **Cari wali kelas** | Filter berdasarkan tingkat dan bagian, lalu ketik nama atau kode rombel, nama wali, atau nomor telepon. Mengganti tingkat mengosongkan bagian. Perubahan filter atau pencarian kembali ke halaman pertama. Nama dan telepon rombel tanpa penugasan di server tampil kosong. |
 | **Username** | Untuk penugasan yang terbaca dari Go, gunakan kode guru untuk menampilkan akun yang sesuai. Tanda **—** berarti akun belum bisa dicocokkan. |
-| **Password**, **Reset Sandi**, dan ikon mata | Simpan atau impor penugasan membuat akun wali yang belum ada dengan sandi awal enam karakter. Sandi awal tampil tersembunyi dan berlaku 24 jam. Ikon mata menampilkan atau menyembunyikannya di tab Admin yang menerimanya. **Reset Sandi** meminta konfirmasi, menerbitkan sandi sementara delapan karakter, dan mencabut sesi aktif. |
+| **Password**, **Reset Sandi**, dan ikon mata | Pada implementasi saat ini, simpan atau impor membuat akun wali yang belum ada dengan sandi enam karakter. Sandi yang tersedia disimpan terenkripsi dan dapat ditampilkan Admin melalui ikon mata setelah login kembali. **Reset Sandi** menerbitkan sandi baru enam karakter dan mencabut sesi aktif; sandi tidak kedaluwarsa otomatis. Sandi lama yang hanya tersedia sebagai hash harus direset untuk dapat dilihat. [Rincian dan batas](menu/06-wali-kelas.md#bagikan-sandi-awal). |
 | Centang baris dan **Pilih semua wali kelas di halaman ini** | Centang baris untuk memilih satu rombel. Kotak di header memilih atau melepas rombel yang tampil di halaman aktif. Pilihan dari halaman atau filter lain dapat tetap tersimpan. |
 | **Ubah Penugasan Guru** | Modal berisi **Kelas**, **Bagian**, nama wali, dan telepon. Ganti kelas untuk memuat daftar bagian baru. Pilih bagian tujuan sebelum menyimpan. Jika pindah ke rombel yang sudah punya wali, modal menunjukkan pertukaran wali. **Simpan** menerapkan perubahan. Nama wajib diisi. Telepon kosong menggunakan nomor sebelumnya jika tersedia. **Batal/Tutup Form** meninggalkan data lama. |
 | **Hapus Penugasan** dan **Hapus Terpilih** | Hapus satu baris melalui **Konfirmasi Hapus** di baris atau beberapa pilihan melalui **Konfirmasi Hapus Terpilih** di toolbar. Tombol hapus terpilih nonaktif jika jumlah pilihan nol. **Batal** menutup konfirmasi. Pada acuan, konfirmasi mengeluarkan rombel dari daftar yang sedang digunakan aplikasi. |
@@ -105,9 +107,9 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Modal bi
 
 ### Modal impor Wali Kelas
 
-1. Klik **Unduh Template 49 Kelas** untuk memperoleh daftar rombel dan data wali yang tersimpan di server. Nama dan nomor telepon rombel yang belum memiliki penugasan akan kosong.
+1. Klik **Unduh Template Kelas** untuk memperoleh daftar rombel master dan data wali yang tersimpan di server. Nama dan nomor telepon rombel yang belum memiliki penugasan akan kosong; jumlah kelas mengikuti master.
 2. Klik kotak unggah, lalu pilih `.xlsx`, `.xls`, atau `.csv`. File dibaca dari lembar pertama. Modal menampilkan nama file, jumlah penugasan yang terbaca, dan tabel tinjauan. Baris yang kosong atau tanpa nama wali dilewati.
-3. Klik **Terapkan Penugasan Wali Kelas** untuk menyimpan baris rombel yang cocok. Go menerapkan batch dalam satu transaksi. Baris dengan rombel yang tidak dikenal frontend tidak dikirim. **Batal** dan **Tutup Modal** menutup dialog tanpa menerapkan file.
+3. Klik **Terapkan Penugasan Wali Kelas** untuk menyimpan baris yang terbaca. Jika nama wali terisi tetapi kelas kosong atau tidak ada di master, modal menampilkan nomor baris dan menahan penerapan sampai file diperbaiki. Go menerapkan batch yang dikirim dalam satu transaksi. **Batal** dan **Tutup Modal** menutup dialog tanpa menerapkan file.
 4. Jika nama cocok dengan beberapa guru di database, pilih nomor guru yang tepat atau batalkan. Akun guru yang sudah ada dipertahankan; username dan sandi awal hanya dibuat untuk akun baru.
 
 Rujukan kode. [Wali Kelas](../frontend/src/app/wali-kelas/page.jsx) · [Modal impor Wali Kelas](../frontend/src/components/wali/ImportWaliKelasModal.jsx)
@@ -118,10 +120,11 @@ Rujukan kode. [Wali Kelas](../frontend/src/app/wali-kelas/page.jsx) · [Modal im
 | --- | --- |
 | **Kelas**, **Bagian**, **Semua Mapel**, **Cari guru** | Gabungkan filter tingkat, bagian, dan mapel. Daftar filter memuat mapel aktif dan nonaktif dari katalog. Cari dengan nama atau kode guru, tanpa membedakan huruf besar dan kecil. Mengubah filter atau pencarian kembali ke halaman pertama. Tanpa filter rombel/mapel, guru tanpa penugasan dapat ikut tampil. |
 | **Username** | Menampilkan username login dari database berdasarkan kode guru. Jika guru juga wali kelas, kedua menu membaca akun yang sama. Tanda **—** berarti kode guru belum terhubung ke akun aktif. |
-| **Password**, **Reset Sandi**, dan ikon mata | Cara kerja sama dengan tabel Wali Kelas. Semua baris penugasan dengan kode guru yang sama memakai satu akun dan satu sandi sementara. |
-| **Tambah Penugasan Guru** | Isi kode guru, nama guru, pilih mapel aktif, lalu centang satu atau beberapa rombel yang dikelompokkan menurut tingkat. Jumlah rombel terpilih berubah saat kotak dicentang atau dilepas. **Simpan Penugasan** membuat atau memperbarui penugasan. Kode guru yang sama merujuk pada guru yang sama. Kombinasi rombel dan mapel yang sama tidak digandakan. |
-| **Edit Penugasan** | Kode guru tetap. Ubah nama, mapel, dan daftar rombel yang dicentang. **Simpan Perubahan** mengganti penugasan untuk mapel asal dengan mapel dan rombel yang dipilih, sementara penugasan mapel lain tetap ada. Jika mapel lama nonaktif, pilih mapel aktif untuk menyimpan. |
-| **Hapus Penugasan**, **Konfirmasi Hapus**, **Batal** | Konfirmasi pada baris penugasan menghapus kombinasi guru, rombel, dan mapel tersebut. Pada baris guru tanpa penugasan, konfirmasi mengeluarkan guru dari daftar. Batal menutup konfirmasi. |
+| **Password**, **Reset Sandi**, dan ikon mata | Cara kerja sama dengan tabel Wali Kelas. Guru yang sama memakai satu akun dan sandi pada kedua menu; sandi berlaku sampai diubah atau direset. |
+| **Tambah Guru Mapel** | Masukkan kode kurikulum dan nama untuk membuat atau mencocokkan identitas guru terlebih dahulu. Akun guru yang cocok digunakan kembali; penugasan kelas dan mapel diatur terpisah. |
+| **Tambah Penugasan Guru** | Pilih kode atau nama guru yang sudah tercatat, pilih mapel aktif, lalu centang satu atau beberapa rombel yang dikelompokkan menurut tingkat. Pilihan kode dan nama saling mengisi. Rombel yang sudah ditugaskan pada guru dan mapel itu dicentang dan ditahan pada formulir tambah. **Simpan Penugasan** menambahkan rombel baru; kombinasi rombel dan mapel yang sama tidak digandakan. |
+| **Edit Penugasan** | Pada baris guru, pilih mapel yang sudah ditugaskan dan ubah rombel yang dicentang; identitas guru tidak diedit pada formulir ini. Penugasan mapel lain tetap ada. Jika mapel lama nonaktif, pilih mapel aktif yang tersedia untuk menyimpan. |
+| **Detail Penugasan**, **Hapus Penugasan**, **Batal** | Detail menampilkan kelas dan mapel serta memungkinkan penghapusan satu atau beberapa penugasan. Edit berada di baris guru, bukan di modal detail. Penghapusan mengakhiri penugasan; riwayat yang terkait tetap disimpan. Penghapusan akun guru tersedia secara terpisah dan ditolak jika masih ada hubungan yang harus dipertahankan. |
 | **Impor Penugasan Excel** | Membuka modal pilih file dan unduh template. |
 
 ### Modal tambah, edit, dan impor Guru Mapel
@@ -150,14 +153,14 @@ Berlaku untuk Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar. Tanpa 
 | --- | --- |
 | **Kelas**, **Bagian**, **Mata Pelajaran yang Diampu** | Hanya pilihan dengan penugasan aktif yang tampil. Halaman menggunakan rombel/mapel valid pertama jika pilihan lama tidak berlaku. Pindah kelas atau mapel kembali ke halaman pertama dan membuka draft untuk kombinasi tersebut. Metadata di atas tabel mengikuti pilihan rombel. |
 | Sel **UH 1–5** dan **Nilai STS** | Ketik angka pada sel siswa. Perubahan langsung masuk draft di memori. **Rata-rata** dan **Ketercapaian** dihitung otomatis. Jika STS kosong atau rata-rata tidak tersedia, kedua hasil belum muncul. Jika rata-rata mencapai KKM mapel, labelnya **Tercapai**, jika kurang **Perlu Bimbingan**. |
-| **Kolom tujuan isi nilai cepat**, **Isi Nilai Cepat**, **Terapkan … ke Semua Siswa** | Pilihan awal adalah **Nilai STS**. Pilih STS atau satu kolom UH, masukkan angka 0–100, lalu klik ikon sekali. Hanya kolom yang dipilih yang diisi, untuk seluruh siswa rombel termasuk halaman lain. Isian kosong atau di luar rentang menampilkan peringatan. |
+| **Kolom tujuan isi nilai cepat**, **Isi Nilai Cepat**, **Terapkan … ke Semua Siswa** | Pilihan awal adalah **Pilih Kolom Nilai**. Pilih STS atau satu kolom UH, masukkan angka 0–100, lalu klik ikon sekali. Hanya kolom yang dipilih yang diisi, untuk seluruh siswa rombel termasuk halaman lain. Pilihan belum ditentukan, isian kosong atau nilai di luar rentang menampilkan peringatan. |
 | **Unduh Template DKN** | Mengunduh satu template Excel untuk kelas dan mapel aktif. Template memuat semua siswa di rombel. Sel UH 1–5 dan STS dapat diisi. Kolom rumus rata-rata serta ketercapaian dikunci. |
 | **Impor Nilai DKN** | Membuka modal impor dengan rombel dan mapel terkunci pada pilihan toolbar. **Masukkan ke Draf** menyalin hasil untuk NIS yang cocok. |
 | **Simpan Draft Nilai** | Menyimpan perubahan ke server untuk penugasan guru, tahun ajaran, semester, rombel, dan mapel. Tombol aktif setelah draft dimuat dan ada perubahan. Draft yang disimpan bisa dibuka kembali; konflik revisi ditolak. |
 | **Kirim Nilai ke Wali Kelas** | Memvalidasi STS dan rata-rata seluruh rombel, menyimpan STS asli, lalu mengirim rata-rata ke Leger. Status menjadi **Sudah dikirim**. Edit berikutnya mengubah status menjadi **Perubahan belum dikirim** sampai dikirim ulang. |
 | Leger terkunci | Input sel, isi cepat, impor, simpan draft, dan kirim dinonaktifkan. Template masih dapat diunduh. |
 
-Rujukan kode. [Setor Nilai Guru](../frontend/src/app/setor-nilai/page.jsx) · [Penyimpanan draft](../frontend/src/lib/gradeDraftStorage.js)
+Rujukan kode. [Setor Nilai Guru](../frontend/src/app/setor-nilai/page.jsx) · [API draft](../frontend/src/lib/authApi.js). Modul `gradeDraftStorage.js` masih dipakai untuk membentuk kunci draft di frontend; fungsi penyimpanan browser lamanya bukan penyimpanan draft aktif di server.
 
 ## Setor Nilai untuk Admin
 
@@ -175,22 +178,22 @@ Rujukan kode. [Tabel pemantauan setoran](../frontend/src/components/grades/Submi
 | **Nilai Mata Pelajaran**, **Ekskul, Akhlak & Absensi** | Tab pertama berlabel **Nilai … Mapel** sesuai jumlah mapel aktif dan tampil awal. Klik tab kedua untuk melihat data pendukung. Filter siswa dipakai pada tabel utama di kedua tab. |
 | Gulir horizontal atas dan bawah | Geser salah satu bilah untuk melihat kolom di kanan. Bilah lain bergerak mengikuti. Bilah atas tersedia saat tabel lebih lebar dari area lihat. Tabel 10 Besar juga memakai pembungkus gulir yang sama bila diperlukan. |
 | Sel nilai | Ketik angka, lalu tekan Enter atau pindah fokus untuk menerapkan. Desimal dibulatkan, sel yang dikosongkan menjadi kosong. Jumlah, rata-rata, kelengkapan, serta peringkat dihitung kembali. Arahkan kursor ke judul mapel untuk melihat namanya. |
-| Sel data pendukung | Ketik jenis kegiatan, predikat huruf, dan catatan wali. Pilih nilai kelakuan, kerajinan, serta kerapian dari **Sangat Baik**, **Baik**, **Cukup**, dan **Kurang**. Isi angka hari sakit, izin, dan alpa. Perubahan masuk ke data siswa saat diketik atau dipilih. |
+| Sel data pendukung | Ketik jenis kegiatan, predikat huruf, dan catatan wali. Pilih kelakuan, kerajinan, serta kerapian dari **Belum diisi**, **Sangat Baik**, **Baik**, **Cukup**, dan **Kurang**. Absensi kosong berarti belum diisi; masukkan `0` jika memang tidak ada hari tidak hadir. Perubahan dikirim ke server saat diketik atau dipilih. Data lama yang tersimpan sebagai nol perlu diperiksa karena asalnya tidak dapat dipastikan. |
 | **Impor DKN Excel** | Hanya Admin. Modal memperbolehkan memilih kelas dan mapel tujuan, kemudian menerapkan nilai langsung ke Leger. |
 | **Kunci leger / Buka kunci leger** | Admin dan Wali dapat berganti antara mode edit dan baca. Saat terkunci, nilai dan data pendukung tidak bisa diedit melalui sel, serta impor atau setoran ke rombel tersebut ditolak. Pratinjau dan ekspor masih bisa dibuka. |
 | **Simpan leger** | Menunggu perubahan yang sedang dikirim dan menampilkan pesan berhasil jika tidak ada perubahan yang gagal disimpan. |
 | **Ekspor leger Excel** | Mengunduh rekap model RDM untuk semua siswa pada rombel aktif. Pencarian dan filter status di tabel tidak membatasi hasil ekspor ini. |
 | **Cetak raport PDF** pada toolbar dan **Cetak Raport Kelas …** pada petunjuk | Membuka halaman Raport. Tombol ini tidak langsung membuka dialog printer. |
-| Ikon printer **Pratinjau dan Cetak Raport** / **Cetak Raport** di tabel | Membuka pratinjau siswa dari tabel utama atau peringkat. **Peringkat 10 Besar** memakai total nilai seluruh rombel, termasuk siswa di luar filter tabel utama. |
+| Ikon printer **Pratinjau dan Cetak Raport** / **Cetak Raport** di tabel | Membuka pratinjau siswa dari tabel utama atau peringkat. **Peringkat 10 Besar** memakai total nilai siswa yang memiliki nilai mapel aktif pada seluruh rombel, termasuk siswa di luar filter tabel utama. |
 
 Rujukan kode. [Leger](../frontend/src/app/leger/page.jsx) · [Gulir tabel](../frontend/src/components/common/ScrollableTableCard.jsx) · [Ekspor Excel Leger](../frontend/src/lib/legerExcel.js)
 
 ## Modal Impor DKN
 
 1. Buka modal dari **Setor Nilai** atau **Leger**. Pada Setor Nilai, **Target kelas** dan **Mata pelajaran** mengikuti toolbar dan dinonaktifkan. Pada Leger Admin, keduanya dapat dipilih di modal.
-2. Klik kotak unggah dan pilih `.xlsx`, `.xls`, atau `.csv`. Parser membaca lembar pertama, mengenali template DKN RADISTES dan beberapa judul kolom dari file lama. Baris kosong, tanpa nama, atau dengan skor akhir tidak valid dilewati. Jika metadata kelas atau mapel berhasil dikenali, Leger dapat mengganti pilihan tujuan. Setor Nilai menolak file dengan metadata yang berbeda dari pilihan yang terkunci. Pengenalan mapel lama secara otomatis saat ini terbatas pada Informatika/TIK dan Matematika.
+2. Klik kotak unggah dan pilih `.xlsx`, `.xls`, atau `.csv`. Parser membaca lembar pertama, mengenali template DKN RADISTES dan beberapa judul kolom dari file lama. Baris kosong dilewati; baris tanpa nama atau bernilai tidak valid ditampilkan dengan nomor baris dan tidak diimpor. Jika metadata kelas atau mapel berhasil dikenali, Leger dapat mengganti pilihan tujuan. Setor Nilai menolak file dengan metadata yang berbeda dari pilihan yang terkunci. Pengenalan mapel lama secara otomatis saat ini terbatas pada Informatika/TIK dan Matematika.
 3. Tinjau nama file dan tabel hasil baca. **Unduh Contoh DKN** mengunduh contoh berisi beberapa baris data dan rumus. Contoh ini memakai mapel Informatika dan berbeda dari template kelas/mapel aktif di toolbar Setor Nilai.
-4. Klik **Masukkan ke Draf** pada Setor Nilai atau **Terapkan ke Leger** pada Leger. Tombol aktif setelah file selesai dibaca dan ada hasil. Jalur draft mencocokkan NIS. Jalur Leger mencocokkan NIS atau nama jika NIS kosong, membulatkan nilai, dan menolak perubahan jika rombel terkunci. Kedua jalur menutup modal setelah meneruskan data.
+4. Klik **Masukkan ke Draf** pada Setor Nilai atau **Terapkan ke Leger** pada Leger. Tombol aktif setelah file selesai dibaca dan ada hasil. Jalur draft mencocokkan NIS. Jalur Leger mencocokkan NIS atau nama jika NIS kosong, membulatkan nilai, dan menolak perubahan jika rombel terkunci. Keduanya menolak identitas tidak cocok atau ganda. Saat penerapan berlangsung kontrol terkait menunggu respons. Jika hasil impor Admin tidak pasti, periksa Leger setelah muat ulang sebelum mencoba lagi. Modal ditutup setelah penerapan berhasil.
 5. Klik **Batal** atau **Tutup Modal** untuk keluar tanpa menerapkan file.
 
 Rujukan kode. [Modal Impor DKN](../frontend/src/components/import/ImportDknModal.jsx) · [Aturan impor Leger](../frontend/src/context/AppContext.jsx)
@@ -205,7 +208,7 @@ Rujukan kode. [Modal Impor DKN](../frontend/src/components/import/ImportDknModal
 | **Pratinjau Raport** | Klik ikon mata di baris siswa untuk membuka modal. |
 | **Unduh Raport PDF / Simpan PDF** di baris | Admin mengunduh satu raport. Wali membuka dialog cetak satu siswa dan dapat memilih **Save as PDF**. |
 | **Edit Siswa** | Buka formulir nama lengkap serta pilihan L/P. Klik **Simpan** untuk menerapkan. **Batal** atau X menutup formulir. Tombol baris nonaktif saat kelas terkunci. |
-| **Hapus Siswa** | Buka konfirmasi. **Konfirmasi Hapus** mengeluarkan siswa dari Leger aktif. **Batal** menutup konfirmasi. Tombol baris nonaktif saat kelas terkunci. |
+| **Hapus Siswa** | Buka konfirmasi. **Konfirmasi Hapus** mengakhiri keanggotaan siswa pada rombel dan periode yang dipilih; identitas dan riwayat tetap disimpan. **Batal** menutup konfirmasi. Tombol baris nonaktif saat kelas terkunci. |
 
 ### Modal pratinjau raport
 
@@ -239,7 +242,7 @@ Rujukan kode. [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Peran
 
 ### A. Edit dan impor biodata
 
-1. Masuk sebagai Admin dan buka **Data Siswa**. Edit informasi siswa dan simpan. Coba juga saat Leger terkunci. Nama, jenis kelamin, dan keterangan terkunci bersama Leger, sedangkan tempat lahir, tanggal lahir, dan nama orang tua masih dapat diubah.
+1. Masuk sebagai Admin dan buka **Data Siswa**. Edit informasi siswa dan simpan. Coba juga saat Leger terkunci. Nama, jenis kelamin, keterangan, tempat lahir, tanggal lahir, dan nama orang tua tidak dapat diubah pada rombel dan periode yang terkunci; buka kunci terlebih dahulu jika perlu koreksi.
 2. Klik **Impor Biodata Excel**, lalu unduh template. Pastikan kolom **NIS**, **Rombel**, dan **Nama Siswa** berisi daftar siswa dari seluruh hasil filter. Nama dipakai sebagai referensi. Aplikasi mencari siswa terdaftar dari pasangan NIS dan rombel. Simpan NIS sebagai teks agar nol di awal tetap ada.
 3. Isi **Tempat Lahir**, **Tanggal Lahir**, atau **Nama Orang Tua**. Gunakan tanggal `DD/MM/YYYY`, `YYYY-MM-DD`, atau sel tanggal Excel. Sisakan salah satu kolom kosong dan pastikan isian lama pada kolom itu tetap ada setelah impor.
 4. Coba impor file dengan baris duplikat, tanggal tidak valid, atau siswa yang tidak ditemukan. Aplikasi harus menampilkan nomor baris dan membatalkan seluruh impor.
@@ -262,7 +265,7 @@ Rujukan kode. [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Peran
 
 1. Buka **Data Master → Mata Pelajaran**. Atur kode, nama, mapel induk, urutan, dan status. Buka Leger untuk memastikan kolomnya mengikuti mapel aktif dan urutan katalog.
 2. Aktifkan PAI, lalu periksa bahwa submapelnya menjadi nonaktif. Aktifkan salah satu submapel dan periksa bahwa PAI menjadi nonaktif. Submapel lain dapat tetap aktif. Ulangi untuk MULOK.
-3. Saat membuat backend, simpan pilihan mapel per periode dan pertahankan nilai mapel yang dinonaktifkan. Hubungkan data dengan ID yang tetap agar perubahan nama atau kode tidak memutus hubungan dengan nilai lama.
+3. Periksa bahwa katalog bersama disimpan di server dengan identitas mapel yang tetap. Penugasan dan nilai mengikuti periode; nilai mapel yang dinonaktifkan tetap tersimpan dan tidak dihapus hanya karena status mapel berubah.
 
 Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Template biodata](../frontend/src/lib/studentBiodataWorkbook.js) · [Wali Kelas](../frontend/src/app/wali-kelas/page.jsx) · [Guru Mapel](../frontend/src/app/guru-mapel/page.jsx) · [Template penugasan](../frontend/src/lib/teacherAssignmentWorkbook.js) · [Katalog mapel](../frontend/src/lib/subjectCatalog.js)
 
@@ -282,7 +285,7 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Template
 
 1. Ubah satu nilai desimal. Saat disimpan, `78,49` menjadi `78` dan `78,5` menjadi `79`. Nilai kosong tetap kosong dan ditandai berbeda dari nilai di bawah KKM.
 2. Periksa **Jumlah** dan **Rata-rata**. Jumlah adalah penjumlahan nilai mapel aktif. Rata-rata dihitung dari jumlah dibagi banyaknya mapel aktif, lalu dibulatkan. Jika dua mapel aktif berisi `80` dan kosong, jumlahnya `80`, rata-ratanya `40`, dan Leger belum lengkap.
-3. Periksa status lengkap dan urutan peringkat. Leger lengkap jika ada minimal satu mapel aktif dan semuanya terisi. Peringkat mengurutkan jumlah tertinggi, lalu rata-rata tertinggi. Jika keduanya sama, baris mempertahankan urutan siswa semula dan tetap mendapat nomor peringkat berurutan.
+3. Periksa status lengkap dan urutan peringkat. Leger lengkap jika ada minimal satu mapel aktif dan semuanya terisi. Siswa tanpa nilai pada mapel aktif tidak diberi peringkat; nilai nol yang tercatat tetap dihitung. Siswa yang baru memiliki sebagian nilai tetap diperingkat. Peringkat mengurutkan jumlah tertinggi, lalu rata-rata tertinggi. Jika keduanya sama, baris mempertahankan urutan siswa semula dan tetap mendapat nomor peringkat berurutan.
 4. Sebagai Admin, coba impor DKN langsung di **Leger**. Jalur ini mengubah Leger secara langsung. Aplikasi mencari siswa berdasarkan NIS jika tersedia. Jika NIS kosong, versi sekarang mencoba mencocokkan nama setelah merapikan formatnya.
 5. Buka **Ekskul, Akhlak & Absensi**. Periksa kolom predikat kegiatan, akhlak, kehadiran, dan catatan wali.
 6. Buka **Nilai Terbaik** pada portal guru. Pastikan setiap penugasan menampilkan maksimal tiga nilai terisi. Jika ada lebih dari satu penugasan, kartu di Dashboard Guru Mapel berpindah otomatis.
@@ -301,6 +304,8 @@ Rujukan kode. [Setor Nilai](../frontend/src/app/setor-nilai/page.jsx) · [Impor 
 Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Unggah gambar](../frontend/src/components/raport/RaportImageInput.jsx) · [Tanda tangan wali](../frontend/src/lib/waliReportSettings.js) · [Template raport](../frontend/src/components/raport/PrintableRaport.jsx) · [Unduh PDF](../frontend/src/lib/downloadRaportPdf.js) · [Leger Excel](../frontend/src/lib/legerExcel.js)
 
 ## 5. Siapkan perubahan saat pindah ke backend Go
+
+**Catatan implementasi saat ini (8 Desember 2026):** daftar di bagian ini merekam kebutuhan saat acuan disusun dan tidak seluruhnya menggambarkan implementasi sekarang. Nilai dan data pendukung disimpan melalui server; **Simpan Leger** menunggu antrean perubahan. Lonceng Admin dan Wali menampilkan setoran terakhir dari server, bukan jumlah yang belum dibaca. **Tambah Siswa** sudah menggunakan server. Di halaman Raport, Admin mengubah identitas atau mengakhiri keanggotaan melalui server, sementara Wali tidak dapat menjalankan kedua aksi tersebut. Biodata juga tidak dapat diubah ketika Leger terkunci. Pengujian dan batas terkini tersedia di [daftar pekerjaan](../DAFTAR-PEKERJAAN-BELUM-SELESAI.md) dan [panduan menu](menu/README.md). Catatan ini tidak mengubah acuan perilaku yang direkam pada bagian sebelumnya.
 
 1. **Hubungkan data yang tersisa.** Login, sesi, siswa, penugasan, draft, setoran, nilai, data pendukung siswa, kunci, katalog, pengaturan, dan tanda tangan menggunakan server. Peran login tetap ditetapkan server.
 2. **Periksa batas operasional.** Total dan peringkat masih dihitung di frontend berdasarkan katalog aktif dari server; keluaran raport dan data sekolah masih memerlukan pengujian lanjutan. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.

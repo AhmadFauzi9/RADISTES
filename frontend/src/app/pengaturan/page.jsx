@@ -10,13 +10,19 @@ import { activateAcademicYear } from '@/lib/authApi';
 export default function PengaturanPage() {
   const { currentUser, isSuperAdmin, isWaliKelas } = useApp();
   if (isSuperAdmin) return <SchoolSettingsForm />;
-  if (isWaliKelas) return <WaliSettingsForm key={currentUser.kelasWali} />;
+  if (isWaliKelas) return <WaliSettingsForm key={`${currentUser.id}:${currentUser.kelasWali}`} />;
   return <p className="text-sm text-slate-600">Pengaturan raport hanya tersedia untuk admin dan wali kelas.</p>;
 }
 
 function WaliSettingsForm() {
-  const { currentUser, allClasses, waliReportSettings, saveWaliReportSettings, showToast } = useApp();
-  const [draft, setDraft] = useState({});
+  const { currentUser, allClasses, schoolSettings, waliReportSettings, saveWaliReportSettings, showToast } = useApp();
+  const [drafts, setDrafts] = useState({});
+  const periodScope = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
+  const draft = drafts[periodScope] || {};
+  const setDraft = update => setDrafts(previous => ({
+    ...previous,
+    [periodScope]: typeof update === 'function' ? update(previous[periodScope] || {}) : update,
+  }));
   const [isReadingImage, setIsReadingImage] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const classInfo = allClasses.find(cls => cls.id === currentUser.kelasWali);
@@ -40,6 +46,7 @@ function WaliSettingsForm() {
           description="Atur NIPY dan tanda tangan yang tampil pada raport kelas Anda." />
       </div>
       <form onSubmit={handleSave} className="module-panel space-y-4">
+        <fieldset disabled={isSaving} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold text-slate-700">
             <span className="block">NIPY Wali Kelas</span>
@@ -57,6 +64,8 @@ function WaliSettingsForm() {
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </button>
         </div>
+        </fieldset>
+        {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan wali kelas...</p>}
       </form>
     </div>
   );
@@ -118,6 +127,7 @@ function SchoolSettingsForm() {
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
+        <fieldset disabled={isSaving} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
         <section aria-labelledby="kop-surat-heading" className="module-panel min-w-0">
           <h2 id="kop-surat-heading" className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-800">
@@ -313,6 +323,8 @@ function SchoolSettingsForm() {
           </button>
         </div>
 
+        </fieldset>
+        {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan raport...</p>}
       </form>
 
     </div>

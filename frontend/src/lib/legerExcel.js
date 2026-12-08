@@ -1,5 +1,5 @@
-import { downloadExcelWorkbook } from './excelTemplate';
-import { subjectGrade } from './masterData';
+import { downloadExcelWorkbook } from './excelTemplate.js';
+import { subjectGrade } from './masterData.js';
 
 const borderLine = { style: 'thin', color: { argb: 'FF000000' } };
 const border = { top: borderLine, left: borderLine, bottom: borderLine, right: borderLine };
@@ -114,7 +114,7 @@ export async function createLegerWorkbook(ExcelJS, { groups, subjects, schoolSet
       } : null;
       total.style = numberStyle;
     });
-    await sheet.protect('');
+    await sheet.protect('', { formatCells: true });
   }
   return workbook;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { prepareRaportPrint } from '@/lib/raportPrint';
 import PrintableRaport from './PrintableRaport';
@@ -19,6 +19,8 @@ export default function RaportPreviewModal() {
     waliReportSettings,
   } = useApp();
   const contentRef = useRef(null);
+  const [printError, setPrintError] = useState('');
+  useEffect(() => { setPrintError(''); }, [isPreviewOpen, previewStudent?.nis, previewClassId]);
 
   if (!isPreviewOpen || !previewStudent) return null;
   const activeClassInfo = allClasses.find(item => item.id === previewClassId);
@@ -32,9 +34,14 @@ export default function RaportPreviewModal() {
   const handlePrint = async () => {
     const content = contentRef.current;
     if (!content) return;
-    await prepareRaportPrint(content);
-    if (contentRef.current !== content) return;
-    window.print();
+    setPrintError('');
+    try {
+      await prepareRaportPrint(content);
+      if (contentRef.current !== content) return;
+      window.print();
+    } catch (error) {
+      setPrintError(error.message || 'Raport gagal diproses. Coba lagi.');
+    }
   };
 
   return (
@@ -54,7 +61,7 @@ export default function RaportPreviewModal() {
                 Preview Raport STS - {previewStudent.nama}
               </h3>
               <p className="text-[10px] text-slate-400 font-mono">
-                NIS: {previewStudent.nis} • Kelas {activeClassInfo?.nama || '—'} • Rank #{previewStudent.ranking}
+                NIS: {previewStudent.nis} • Kelas {activeClassInfo?.nama || '—'} • Rank {previewStudent.ranking != null ? `#${previewStudent.ranking}` : '—'}
               </p>
             </div>
           </div>
@@ -107,6 +114,8 @@ export default function RaportPreviewModal() {
             </button>
           </div>
         </div>
+
+        {printError && <p role="alert" className="no-print border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-800">{printError}</p>}
 
         {/* Modal Body / Printable Raport Container */}
         <div ref={contentRef} className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100 print:overflow-visible print:bg-white print:p-0 custom-scrollbar">

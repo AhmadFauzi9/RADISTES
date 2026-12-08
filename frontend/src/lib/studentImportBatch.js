@@ -16,7 +16,13 @@ export async function processStudentImport(checked, send, onProgress = () => {})
     const payload = batch.map(({ error: _error, parseError: _parseError, source_sheet: _sheet, source_row: _sourceRow, source_year: _sourceYear, ...row }) => row);
     try {
       const result = await send(payload);
-      if (!result || !Number.isInteger(result.imported) || !Array.isArray(result.failed) || result.imported + result.failed.length !== batch.length) throw new Error('Hasil server tidak lengkap.');
+      const batchRows = new Set(batch.map(row => row.row_number));
+      const failedRows = new Set();
+      if (!result || !Number.isInteger(result.imported) || result.imported < 0 || result.imported > batch.length || !Array.isArray(result.failed) || result.imported + result.failed.length !== batch.length || batchRows.size !== batch.length) throw new Error('Hasil server tidak lengkap.');
+      for (const failure of result.failed) {
+        if (!failure || !batchRows.has(failure.row_number) || failedRows.has(failure.row_number) || typeof failure.error !== 'string' || !failure.error.trim()) throw new Error('Hasil server tidak lengkap.');
+        failedRows.add(failure.row_number);
+      }
       imported += result.imported;
       for (const failure of result.failed) failures[failure.row_number] = failure.error;
     } catch {

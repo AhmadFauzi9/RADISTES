@@ -9,7 +9,8 @@ import { useApp } from '@/context/AppContext';
 import { activeTeacherAssignments } from '@/lib/teaching';
 
 export default function SubmissionTable() {
-  const { allClasses, allMapel, teachersList, submissionRecords } = useApp();
+  const { allClasses, allMapel, teachersList, submissionRecords, submissionNoticeError, submissionNoticeLoading } = useApp();
+  const statusUnavailable = Boolean(submissionNoticeError || submissionNoticeLoading);
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
   const [classId, setClassId] = useState('');
@@ -36,7 +37,7 @@ export default function SubmissionTable() {
           Guru: teacher.nama,
           Kelas: assignment.classId,
           Mapel: allMapel.find(item => item.key === assignment.subjectKey)?.name || assignment.subjectKey,
-          Status: isSent ? 'Sudah mengirim' : 'Belum mengirim',
+          Status: statusUnavailable ? 'Tidak tersedia' : isSent ? 'Sudah mengirim' : 'Belum mengirim',
           _sent: isSent,
         };
       })
@@ -45,7 +46,7 @@ export default function SubmissionTable() {
   const rows = allRows.filter(row =>
     (!levelFilter || row.Kelas.startsWith(levelFilter)) &&
     (!classId || row.Kelas.slice(1) === classId) &&
-    (!status || row.Status === status) &&
+    (statusUnavailable || !status || row.Status === status) &&
     ['Kode', 'Guru', 'Kelas', 'Mapel', 'Status'].map(k => row[k]).join(' ').toLowerCase().includes(search.trim().toLowerCase())
   );
 
@@ -76,6 +77,8 @@ export default function SubmissionTable() {
           description="Pantau status pengiriman nilai seluruh guru mata pelajaran per kelas dan mata pelajaran."
         />
 
+        {submissionNoticeError && <p role="alert" className="text-xs text-rose-700">Status setoran tidak dapat dimuat. Muat ulang atau buka notifikasi untuk mencoba lagi.</p>}
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-xs">
           <div>
             <span className="text-slate-400 block text-[10px]">Total Penugasan:</span>
@@ -83,11 +86,11 @@ export default function SubmissionTable() {
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Sudah Mengirim:</span>
-            <span className="font-bold text-emerald-700">{sentCount} Penugasan</span>
+            <span className="font-bold text-emerald-700">{statusUnavailable ? 'Tidak tersedia' : `${sentCount} Penugasan`}</span>
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Belum Mengirim:</span>
-            <span className="font-bold text-amber-700">{rows.length - sentCount} Penugasan</span>
+            <span className="font-bold text-amber-700">{statusUnavailable ? 'Tidak tersedia' : `${rows.length - sentCount} Penugasan`}</span>
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Ditampilkan:</span>
@@ -137,6 +140,7 @@ export default function SubmissionTable() {
           <select
             className="module-control"
             aria-label="Filter status"
+            disabled={statusUnavailable}
             value={status}
             onChange={e => { setStatus(e.target.value); setCurrentPage(1); }}
           >
@@ -154,7 +158,7 @@ export default function SubmissionTable() {
         <div className="flex items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
-            disabled={!rows.length}
+            disabled={!rows.length || statusUnavailable}
             onClick={download}
             data-tooltip="Ekspor Excel"
             aria-label="Ekspor Excel"
@@ -189,9 +193,11 @@ export default function SubmissionTable() {
             <tbody className="divide-y divide-slate-200">
               {paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-8 text-center text-slate-400">
-                    <i className="fa-solid fa-inbox text-2xl mb-1 block"></i>
-                    Belum ada data guru mapel yang sesuai.
+                  <td colSpan="6" className="py-8 px-4 align-middle text-slate-400">
+                    <div className="flex items-center justify-center gap-2.5 text-center">
+                      <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
+                      <span>Belum ada data guru mapel yang sesuai.</span>
+                    </div>
                   </td>
                 </tr>
               ) : paginatedRows.map((row, index) => (
@@ -208,11 +214,11 @@ export default function SubmissionTable() {
                   <td className="py-2 px-4 text-slate-700">{row.Mapel}</td>
                   <td className="py-2 px-3 text-center">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      row._sent
+                      statusUnavailable ? 'bg-slate-100 text-slate-700 border border-slate-200' : row._sent
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                         : 'bg-amber-100 text-amber-800 border border-amber-200'
                     }`}>
-                      <i className={`fa-solid ${row._sent ? 'fa-circle-check' : 'fa-clock'}`}></i>
+                      <i className={`fa-solid ${statusUnavailable ? 'fa-circle-question' : row._sent ? 'fa-circle-check' : 'fa-clock'}`}></i>
                       {row.Status}
                     </span>
                   </td>

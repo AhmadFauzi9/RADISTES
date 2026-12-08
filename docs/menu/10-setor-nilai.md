@@ -4,9 +4,19 @@
 
 **Batas:** Katalog mapel, penugasan, dan pengaturan raport dibaca dari server. Pengujian lintas sesi memakai data sintetis, bukan data sekolah.
 
+Impor DKN guru memasukkan nilai ke draft dan tidak langsung mengubah Leger. Baris bernilai kosong atau tidak valid ditampilkan beserta nomor barisnya; baris valid dapat diproses. NIS yang tidak cocok atau ganda menghentikan pemasukan ke draft agar tidak ada nilai yang diam-diam dilewati. Nilai nol diterima. Saat Leger terkunci, draft tidak dapat diubah.
+
+Jika daftar siswa dan nilai gagal dimuat, halaman menampilkan pesan kegagalan. Periksa koneksi dan muat ulang sebelum mengisi atau mengirim nilai; kegagalan ini tidak berarti rombel tidak memiliki siswa.
+
+Jika hanya status setoran yang gagal dimuat, data siswa dan nilai yang berhasil dimuat tetap dapat ditampilkan. Status ditandai tidak tersedia, bukan belum dikirim. Admin dapat mencoba memuat ulang melalui lonceng notifikasi; status juga diperbarui ketika data dimuat ulang.
+
+Saat impor DKN diproses, tunggu sampai respons diterima. Modal menahan pengiriman ulang, penutupan, dan pergantian file atau tujuan; bila server memberikan penolakan yang jelas, data yang telah dibaca tetap tersedia. Untuk impor Admin, jika hasil dinyatakan belum pasti, tutup modal, muat ulang dan periksa Leger sebelum mencoba kembali karena server mungkin sudah menyimpan perubahan.
+
 Pada tabel status Admin, kolom **Kode** menampilkan kode kurikulum guru. Jika kode belum ditetapkan, tabel menampilkan `—`; identitas internal tetap dipakai untuk menghubungkan status setoran.
 
 **Status.** Draft, revisi setoran, dan nilai Leger disimpan melalui Go/MySQL. Pengiriman membutuhkan STS untuk seluruh siswa aktif. Pengulangan kirim pada revisi yang sama tidak membuat setoran baru.
+
+Jika draft belum memiliki STS, kolom STS tetap kosong meskipun Leger sudah mempunyai nilai akhir. Isi atau impor STS asli sebelum mengirim; nilai akhir Leger bisa berupa rata-rata atau koreksi Admin. Draft yang tersimpan pada versi sebelumnya tidak diubah otomatis, sehingga guru perlu memeriksa kesesuaian STS dan UH dengan sumber nilai sebelum mengirim ulang.
 
 **Bukti kode:** Halaman memanggil API draft dan setoran; [layanan penilaian](../../backend/services/penilaian.go) memeriksa penugasan, revisi, siswa aktif, rentang nilai dan kunci dalam transaksi. Penyimpanan draft tidak mengubah Leger sampai kirim berhasil.
 
@@ -16,10 +26,22 @@ Pengiriman ditolak jika terdapat lebih dari satu guru aktif untuk mata pelajaran
 
 1. Buka **Setor Nilai**. Pilih **Kelas**, **Bagian**, dan **Mata Pelajaran yang Diampu**.
 2. Isi **UH 1–5** dan **Nilai STS**. Untuk mengisi angka yang sama, pilih kolom tujuan isi cepat dan terapkan ke seluruh siswa. Anda juga bisa mengunduh **Template DKN**, mengisinya di Excel, lalu mengimpor ke draft.
+
+Pada template DKN baru, tempel nilai ke sel input yang tersedia untuk siswa; lembar mengizinkan pemformatan sel untuk mendukung penempelan yang membawa format. Identitas dan rumus tetap terkunci. Bila program spreadsheet menolak penempelan biasa, coba **Tempel Khusus → Nilai**. Pastikan urutan nilai sesuai NIS dan rentang tempel tidak mencakup kolom rumus atau baris di luar daftar siswa.
+
+Jika file memiliki kolom **UH 1–5** dan **NILAI STS**, impor mengenalinya berdasarkan judul kolom meskipun nama lembar berubah. Nilai UH yang terisi dan nilai STS dihitung ulang sebagai rata-rata, tanpa bergantung pada hasil rumus lama di file. Impor pada portal Guru memasukkan nilai UH dan STS ke kolom draft masing-masing; simpan draft untuk menyimpannya ke server.
+
+Jika hasil simpan draft atau kirim nilai dinyatakan belum pasti karena respons terputus, 408, 5xx, atau respons revisi tidak lengkap, perubahan dan pengiriman ulang untuk penugasan tersebut ditahan. Catat isian yang belum tersimpan, muat ulang halaman, lalu periksa draft, status setoran dan Leger sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses; penahanan tidak berlaku pada tab lain atau setelah halaman ditutup.
 3. Periksa **Rata-rata** dan **Ketercapaian**. Klik **Simpan Draft Nilai** jika ingin melanjutkan nanti.
 4. Jika isian seluruh rombel sudah valid, pilih **Kirim Nilai ke Wali Kelas**. Periksa status **Sudah dikirim**. Jika ada perubahan setelah kirim, kirim ulang setelah selesai.
 
 **Contoh.** Isi cepat **UH 1** dengan `75` untuk satu rombel. Pindah ke halaman siswa berikutnya dan periksa bahwa UH 1 juga berubah. Isi STS sesuai nilai masing-masing siswa sebelum mengirim.
+
+### Draft yang tersimpan di browser lama
+
+Draft browser lama tidak otomatis menggantikan draft server. Jika masih diperlukan, gunakan perangkat, browser, profil, dan alamat aplikasi lama yang sama; jangan hapus data browser sebelum pemeriksaan selesai. Di alat pengembang browser, buka **Application → Local Storage** untuk alamat tersebut dan cari kunci yang diawali `radistes_grade_draft:`. Kunci memuat username, tahun pelajaran, semester, kelas, dan kode mapel; nilainya memuat NIS dan isian STS/UH. Data ini hanya ada jika sebelumnya pernah tersimpan pada browser tersebut.
+
+Cocokkan penugasan, periode, NIS, dan nilai dengan data server. Isi ulang secara manual di Setor Nilai atau pindahkan ke template DKN, lalu periksa dan simpan sebagai draft sebelum mengirim. Jangan menimpa draft server yang sudah berisi data tanpa membandingkannya. Jika browser lama tidak tersedia atau data telah dihapus, pemulihan dari browser tersebut belum dapat dilakukan; gunakan sumber nilai lain yang telah diverifikasi. Simpan salinan data siswa hanya di tempat yang disetujui sekolah.
 
 ## Untuk Admin
 

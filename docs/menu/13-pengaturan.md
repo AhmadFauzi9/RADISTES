@@ -18,6 +18,12 @@ Gambar disimpan dan dibaca dalam potongan kecil dalam satu transaksi agar pengat
 2. Pada **Pengaturan Periode & Tanda Tangan**, pilih tahun pelajaran dari Master Tahun Ajaran, lalu isi semester, batas pengiriman, tanggal pembagian, tempat, nama kepala madrasah, dan NIPY. Unggah tanda tangan bila tersedia. Saat disimpan, tahun yang dipilih menjadi tahun aktif untuk semua pengguna.
 3. Klik **Simpan Pengaturan Raport**. Buka Dashboard dan pratinjau Raport untuk memeriksa tampilan.
 
+Pengaktifan tahun dan penyimpanan pengaturan dilakukan melalui permintaan terpisah. Jika tahun berhasil diaktifkan tetapi penyimpanan pengaturan gagal, tahun tetap aktif dan halaman menampilkan peringatan. Periksa tahun aktif serta pengaturan yang tersimpan sebelum mencoba lagi.
+
+Ketika penyimpanan Pengaturan Admin atau Wali sedang berlangsung, isian formulir ditahan dan status proses ditampilkan. Setelah penolakan, isian tetap tersedia. Jika koneksi terputus, periksa kembali data yang tersimpan setelah memuat ulang: permintaan sebelumnya mungkin sudah diterima server.
+
+Isian Wali yang belum tersimpan dipisahkan menurut tahun dan semester selama halaman dan sesi tetap terbuka; isian periode lama tidak otomatis diterapkan pada periode lain. Jika kembali ke periode semula, periksa isian dan data server sebelum menyimpannya, terutama jika permintaan sebelumnya belum pasti.
+
 ## Untuk Wali Kelas
 
 1. Buka **Pengaturan**. Isi **NIPY Wali Kelas** dan pilih file tanda tangan.

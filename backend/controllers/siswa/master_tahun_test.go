@@ -31,3 +31,14 @@ func TestAcademicYearRequiresAdmin(t *testing.T) {
 		t.Fatalf("status = %d", w.Code)
 	}
 }
+
+func TestActivateAcademicYearRequiresAdmin(t *testing.T) {
+	c := Controller{}
+	r := httptest.NewRequest(http.MethodPut, "/api/v1/tahun-ajaran/1/aktif", nil)
+	r.SetPathValue("id", "1")
+	w := httptest.NewRecorder()
+	c.ActivateAcademicYear(w, r, models.Account{})
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusForbidden)
+	}
+}

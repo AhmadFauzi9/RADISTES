@@ -3,11 +3,15 @@
 **Cakupan:** Admin mengatur satu daftar kelas bersama untuk semua tahun ajaran. Penugasan dan data rombel tetap mengikuti tahun ajaran dan periode.
 
 1. Buka **Pengaturan → Kelas & Tahun Ajaran**, lalu lihat bagian **Master Kelas**.
-2. Pilih tingkat 7, 8, atau 9 dan bagian A sampai Z, lalu klik **Tambah Kelas**. Kelas yang sudah ada di master ditolak.
+2. Pilih tingkat 7, 8, atau 9 dan bagian A sampai Z, lalu klik **Tambah** pada bagian Master Kelas. Kelas yang sudah ada di master ditolak.
 3. Untuk menghapus kelas yang belum digunakan, klik **Hapus** dan konfirmasi. Server menolak penghapusan jika kelas sudah memiliki rombel pada tahun ajaran mana pun.
 4. Buka **Data Master → Wali Kelas** untuk menugaskan wali pada kelas yang sudah dibuat.
 
 **Batas:** Daftar kelas bersifat bersama, tetapi rombel dan penugasan disimpan per tahun ajaran dan periode. Misalnya, 7P tetap tersedia dalam daftar pada 2026/2027 walaupun hanya ada data untuk 2025/2026; data tahun sebelumnya tidak disalin. Nilai disimpan per periode dan rombel pada backend.
+
+Menu pengelolaan hanya tampil untuk Admin. API pembacaan master memerlukan sesi dan juga dipakai akun lain oleh aplikasi; API tambah dan hapus memeriksa hak Admin di server. Uji controller dan HTTP dengan database sintetis memeriksa penolakan perubahan untuk akun non-Admin; ini bukan uji seluruh akses melalui browser atau database sekolah. [Hasil uji](../hasil-uji-alur-sintetis.md)
+
+Jika daftar kelas gagal dimuat, jumlah ditandai **Tidak tersedia** dan perubahan kelas ditahan. Jika belum ada tahun aktif, aktifkan tahun terlebih dahulu. Keterangan belum ada kelas hanya ditampilkan setelah daftar berhasil dimuat.
 
 ## Persiapan integrasi SI-MATSAMA
 

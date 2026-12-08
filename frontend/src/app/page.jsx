@@ -8,6 +8,7 @@ import RankingCard, { RankingList } from '@/components/grades/RankingCard';
 import SubjectRankingCard from '@/components/grades/SubjectRankingCard';
 import { activeTeacherAssignments, gradeSummary, teachingAssignments } from '@/lib/teaching';
 import { hitungStatistikSiswa } from '@/lib/masterData';
+import { dashboardClassStatistics } from '@/lib/dashboardStatistics';
 
 export default function DashboardPage() {
   const { 
@@ -22,8 +23,21 @@ export default function DashboardPage() {
     currentLeger, 
     allMapel,
     legerByClass,
+    rosterError,
+    academicYearsLoaded,
+    academicYearsError,
+    masterClassesLoaded,
+    masterClassError,
+    subjectCatalogReady,
+    subjectCatalogSaving,
+    subjectCatalogUncertain,
+    archivePeriodId,
     teachersList,
+    teachersLoaded,
+    teachersError,
     submissionRecords,
+    submissionNoticeError,
+    submissionNoticeLoading,
     classStatus,
     openRaportModal
   } = useApp();
@@ -35,15 +49,9 @@ export default function DashboardPage() {
   const persenLengkap = totalSiswa > 0 ? Math.round((siswaLengkap / totalSiswa) * 100) : 0;
 
   // Rata-rata keseluruhan kelas
-  const allAverages = currentLeger.map(s => s.rataRata || 0).filter(v => v > 0);
-  const classAvg = allAverages.length > 0 
-    ? (allAverages.reduce((a, b) => a + b, 0) / allAverages.length).toFixed(1) 
-    : '0';
+  const { average: classAvg, highest: maxScore, lowest: minScore } = dashboardClassStatistics(currentLeger, allMapel);
 
-  const maxScore = allAverages.length > 0 ? Math.max(...allAverages).toFixed(1) : '0';
-  const minScore = allAverages.length > 0 ? Math.min(...allAverages).toFixed(1) : '0';
-
-  const topStudents = [...currentLeger]
+  const topStudents = currentLeger.filter(student => student.countFilled > 0)
     .sort((a, b) => (b.totalNilai || 0) - (a.totalNilai || 0) || (b.rataRata || 0) - (a.rataRata || 0))
     .slice(0, 3);
 
@@ -68,6 +76,10 @@ export default function DashboardPage() {
     const students = legerByClass[item.id] || [];
     return students.length > 0 && students.every(student => student.lp === gender);
   }).length;
+  const masterUnavailable = Boolean(academicYearsError || masterClassError || teachersError || subjectCatalogSaving || subjectCatalogUncertain) || !academicYearsLoaded || !masterClassesLoaded || !teachersLoaded || !subjectCatalogReady;
+  const periodUnavailable = !archivePeriodId;
+  const noWaliClass = isWaliKelas && !currentUser?.kelasWali;
+  const dashboardUnavailable = Boolean(rosterError) || masterUnavailable || periodUnavailable || noWaliClass;
 
   return (
     <div className="space-y-4">
@@ -93,7 +105,18 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0">
+            {!isSuperAdmin && (
+              <div className="flex items-center gap-3 rounded-xl border border-amber-300 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-50 to-amber-100 px-4 py-2.5 shadow-md">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white shadow-2xs">
+                  <i aria-hidden="true" className="fa-solid fa-triangle-exclamation text-sm" />
+                </span>
+                <div className="leading-snug">
+                  <span className="block text-[11px] font-bold text-amber-800">Batas Akhir Pengiriman Nilai</span>
+                  <span className="text-sm font-black tracking-tight text-amber-950">{deadlineLabel}</span>
+                </div>
+              </div>
+            )}
             {!isGuruMapelOnly ? (
               <Link
                 href="/cetak-raport"
@@ -120,43 +143,26 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {rosterError && <p role="alert" className="module-panel text-xs text-rose-700">Data siswa dan nilai tidak dapat dimuat: {rosterError}. Muat ulang untuk mencoba kembali.</p>}
+      {masterUnavailable && <p role="status" className="module-panel text-xs text-slate-600">Data tahun ajaran, kelas, guru, atau mata pelajaran belum tersedia. Periksa tahun aktif dan koneksi, lalu muat ulang jika diperlukan.</p>}
+      {!masterUnavailable && !rosterError && periodUnavailable && <p role="status" className="module-panel text-xs text-slate-600">Data periode STS belum tersedia atau masih dimuat.</p>}
+      {!masterUnavailable && !rosterError && !periodUnavailable && noWaliClass && <p role="status" className="module-panel text-xs text-slate-600">Tidak ada penugasan wali kelas pada periode aktif. Periksa tahun dan semester atau hubungi Admin.</p>}
       {isSuperAdmin && <section aria-label="Ringkasan Madrasah" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard title="Total Siswa" value={roster.length} icon="fa-users"
-          subtitle={`${roster.filter(student => student.lp === 'L').length} putra · ${roster.filter(student => student.lp === 'P').length} putri`} />
-        <SummaryCard title="Total Rombel" value={allClasses.length} icon="fa-layer-group" iconColor="text-indigo-600"
-          subtitle={`${classGenderCount('L')} putra · ${classGenderCount('P')} putri teridentifikasi`} />
+        <SummaryCard title="Total Siswa" value={dashboardUnavailable ? '—' : roster.length} icon="fa-users"
+          subtitle={dashboardUnavailable ? 'Data siswa tidak tersedia' : `${roster.filter(student => student.lp === 'L').length} putra · ${roster.filter(student => student.lp === 'P').length} putri`} />
+        <SummaryCard title="Total Rombel" value={!masterClassesLoaded || masterClassError || academicYearsError ? '—' : allClasses.length} icon="fa-layer-group" iconColor="text-indigo-600"
+          subtitle={dashboardUnavailable ? 'Data siswa tidak tersedia' : `${classGenderCount('L')} putra · ${classGenderCount('P')} putri teridentifikasi`} />
         <Link href="/setor-nilai" className="rounded-2xl focus-visible:outline focus-visible:outline-brand-600">
-          <SummaryCard title="Setoran Nilai" value={`${sentTeachers} / ${assignedTeachers.length}`} icon="fa-paper-plane" iconColor="text-emerald-600"
-            subtitle={`${assignedTeachers.length - sentTeachers} guru belum selesai`} />
+          <SummaryCard title="Setoran Nilai" value={masterUnavailable || periodUnavailable || submissionNoticeError || submissionNoticeLoading ? '—' : `${sentTeachers} / ${assignedTeachers.length}`} icon="fa-paper-plane" iconColor="text-emerald-600"
+            subtitle={submissionNoticeLoading ? 'Memuat status setoran' : masterUnavailable || periodUnavailable || submissionNoticeError ? 'Status tidak tersedia' : `${assignedTeachers.length - sentTeachers} guru belum selesai`} />
         </Link>
         <Link href="/pengaturan" className="rounded-2xl focus-visible:outline focus-visible:outline-brand-600">
-          <SummaryCard title="Tahun Aktif" value={schoolSettings.tahunAjaran} icon="fa-calendar-days" iconColor="text-amber-600"
+          <SummaryCard title="Tahun Aktif" value={academicYearsError || !academicYearsLoaded ? '—' : schoolSettings.tahunAjaran || 'Belum dipilih'} icon="fa-calendar-days" iconColor="text-amber-600"
             subtitle="Buka pengaturan raport" />
         </Link>
       </section>}
 
-      {!isSuperAdmin && <section className="space-y-3">
-        <h2 className="text-sm font-bold text-slate-800">Kelas yang Diampu</h2>
-        {!assignments.length && <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">Belum ada penugasan mengajar.</p>}
-        <div className={`grid auto-rows-fr gap-3 sm:grid-cols-2 ${assignments.length > 1 ? 'xl:grid-cols-3' : ''}`}>
-          {assignments.map(({ classId, subjectKey }) => {
-            const students = legerByClass[classId] || [];
-            const summary = gradeSummary(students, [subjectKey]);
-            return <SummaryCard key={classId + ':' + subjectKey}
-              title={`${classId} · ${allMapel.find(item => item.key === subjectKey)?.name}`}
-              value={`${summary.completion}%`} icon="fa-chalkboard-user"
-              badge={summary.ready ? 'Siap dikirim' : 'Belum lengkap'}
-              subtitle={`${students.length} siswa · Rata-rata ${summary.average} · Rentang ${summary.range}`} />;
-          })}
-          <SummaryCard title="Batas Akhir Pengiriman Nilai" value={deadlineLabel}
-            subtitle="Pastikan semua nilai sudah dikirim ke wali kelas."
-            icon="fa-triangle-exclamation" iconColor="text-amber-700" tone="warning"
-            className={assignments.length > 1 ? 'sm:row-start-1 sm:col-start-2 xl:col-start-3'
-              : assignments.length === 1 ? 'sm:row-start-1 sm:col-start-2' : 'sm:col-span-2'} />
-        </div>
-      </section>}
-
-      {isWaliKelas && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      {isWaliKelas && !dashboardUnavailable && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* 1. Total Siswa */}
         <SummaryCard
           title="Total Siswa"
@@ -205,6 +211,133 @@ export default function DashboardPage() {
           badge={isClassLocked ? "Locked" : "Editable"}
         />
       </div>}
+
+      {!isSuperAdmin && !dashboardUnavailable && (() => {
+        const assignmentStats = assignments.map(({ classId, subjectKey }) => {
+          const students = legerByClass[classId] || [];
+          const summary = gradeSummary(students, [subjectKey]);
+          const subjectName = allMapel.find(item => item.key === subjectKey)?.name || subjectKey;
+          return { classId, subjectKey, subjectName, studentCount: students.length, ...summary };
+        });
+        const readyCount = assignmentStats.filter(item => item.ready).length;
+        const totalStudentsCount = assignmentStats.reduce((sum, item) => sum + item.studentCount, 0);
+        const overallCompletion = assignmentStats.length
+          ? Math.round(assignmentStats.reduce((sum, item) => sum + item.completion, 0) / assignmentStats.length)
+          : 0;
+        const ringRadius = 46;
+        const ringCircumference = 2 * Math.PI * ringRadius;
+        const ringOffset = ringCircumference - (overallCompletion / 100) * ringCircumference;
+
+        return (
+          <section aria-labelledby="kelas-diampu-heading" className="module-panel space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h2 id="kelas-diampu-heading" className="flex items-center gap-2 text-sm font-black text-slate-800">
+                  <i aria-hidden="true" className="fa-solid fa-chart-column text-brand-600" />
+                  <span>Statistik Kelas yang Diampu</span>
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">Ringkasan kelengkapan dan distribusi nilai per rombel.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                {taughtSubjectNames && (
+                  <span className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-brand-700">
+                    Mapel: {taughtSubjectNames}
+                  </span>
+                )}
+                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
+                  {assignmentStats.length} Kelas
+                </span>
+                <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-700">
+                  {readyCount} Siap
+                </span>
+                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-700">
+                  {assignmentStats.length - readyCount} Belum Lengkap
+                </span>
+              </div>
+            </div>
+
+            {!assignmentStats.length ? (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">Belum ada penugasan mengajar.</p>
+            ) : (
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
+                {/* Donut Chart Ringkasan */}
+                <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-center">
+                  <div className="relative h-28 w-28">
+                    <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
+                      <circle cx="60" cy="60" r={ringRadius} fill="none" stroke="currentColor" strokeWidth="10" className="text-slate-200" />
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={ringRadius}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="10"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringOffset}
+                        className={overallCompletion >= 100 ? 'text-emerald-500 transition-all duration-500' : 'text-brand-600 transition-all duration-500'}
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-xl font-black text-slate-800">{overallCompletion}%</span>
+                      <span className="text-[10px] font-semibold text-slate-500">Progres Total</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 w-full space-y-1.5 border-t border-slate-200 pt-3 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-emerald-500" />Siap dikirim</span>
+                      <span className="font-bold text-slate-800">{readyCount} kelas</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-amber-400" />Belum lengkap</span>
+                      <span className="font-bold text-slate-800">{assignmentStats.length - readyCount} kelas</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-brand-500" />Total siswa</span>
+                      <span className="font-bold text-slate-800">{totalStudentsCount} siswa</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Horizontal Progress Bar Chart per Kelas */}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                  {assignmentStats.map(item => (
+                    <div
+                      key={`${item.classId}:${item.subjectKey}`}
+                      title={`${item.classId} · ${item.subjectName} · ${item.studentCount} siswa · Rata-rata ${item.average} · Rentang ${item.range}`}
+                      className="rounded-lg border border-slate-200/90 bg-slate-50/50 px-2.5 py-2 transition hover:border-brand-200 hover:bg-white"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${
+                            item.ready ? 'bg-emerald-500' : item.completion > 0 ? 'bg-brand-500' : 'bg-slate-300'
+                          }`} />
+                          <span className="font-mono text-xs font-extrabold text-slate-800">{item.classId}</span>
+                        </div>
+                        <span className={`font-mono text-[11px] font-black ${item.ready ? 'text-emerald-600' : 'text-slate-700'}`}>
+                          {item.completion}%
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${item.ready ? 'bg-emerald-500' : 'bg-brand-600'}`}
+                          style={{ width: `${item.completion}%` }}
+                        />
+                      </div>
+
+                      <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-slate-500">
+                        <span>{item.studentCount} siswa</span>
+                        <span className="truncate">Avg <strong className="text-slate-700">{item.average}</strong></span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       <div className={isWaliKelas || isGuruMapelOnly ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : undefined}>
           {/* Card Penjelasan Alur Kerja */}
@@ -261,8 +394,8 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          {isWaliKelas && <ClassRankingCard classId={selectedClassId} students={topStudents} onPreview={openRaportModal} />}
-          {isGuruMapelOnly && <SubjectRankingCard assignments={assignments} subjects={allMapel} legerByClass={legerByClass} />}
+          {isWaliKelas && !dashboardUnavailable && <ClassRankingCard classId={selectedClassId} students={topStudents} onPreview={openRaportModal} />}
+          {isGuruMapelOnly && !dashboardUnavailable && <SubjectRankingCard assignments={assignments} subjects={allMapel} legerByClass={legerByClass} />}
       </div>
     </div>
   );
@@ -282,7 +415,7 @@ function ClassRankingCard({ classId, students, onPreview }) {
       </div>
     }>
       <RankingList students={students.map(student => ({ ...student, score: student.rataRata }))}
-        scoreTitle="Rata-rata" showTotal emptyMessage="Belum ada siswa di Leger kelas ini." />
+        scoreTitle="Rata-rata" showTotal emptyMessage="Belum ada nilai siswa di Leger kelas ini." />
     </RankingCard>
   );
 }

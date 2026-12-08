@@ -226,7 +226,7 @@ func EditStudent(ctx context.Context, db *sql.DB, account models.Account, studen
 		return err
 	}
 	defer tx.Rollback()
-	if identity != nil {
+	if identity != nil || !fields.Empty() {
 		if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
 			return err
 		}

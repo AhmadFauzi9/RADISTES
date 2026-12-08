@@ -53,9 +53,32 @@ func TestFoundationMariaDB(t *testing.T) {
 		}
 	}
 	var versions int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 22 {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 27 {
 		t.Fatalf("migration count = %d, error: %v", versions, err)
 	}
+	t.Run("upgrade arsip dari skema sebelumnya", func(t *testing.T) {
+		for _, table := range []string{"raport_penerbitan_pelaku", "raport_penerbitan_pdf_bagian", "raport_penerbitan_siswa", "raport_penerbitan_sumber_bagian", "raport_penerbitan"} {
+			if _, err := db.ExecContext(ctx, "DROP TABLE "+table); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version IN ('026_arsip_raport.sql','027_pelaku_arsip_raport.sql')"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES ('2098/2099')"); err != nil {
+			t.Fatal(err)
+		}
+		if err := migrations.Apply(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		var count int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tahun_ajaran WHERE nama='2098/2099'").Scan(&count); err != nil || count != 1 {
+			t.Fatalf("existing data changed: %d %v", count, err)
+		}
+		if _, err := db.ExecContext(ctx, "DELETE FROM tahun_ajaran WHERE nama='2098/2099'"); err != nil {
+			t.Fatal(err)
+		}
+	})
 	password := rand.Text()
 	t.Run("bootstrap Admin pertama", func(t *testing.T) {
 		token := rand.Text() + rand.Text()
@@ -168,6 +191,86 @@ func TestFoundationMariaDB(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT id FROM periode_penilaian WHERE tahun_ajaran_id = ?", yearID).Scan(&periodID); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("struktur arsip raport", func(t *testing.T) {
+		var adminID, studentID int64
+		if err := db.QueryRowContext(ctx, "SELECT id FROM akun WHERE username='admin-demo'").Scan(&adminID); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT id FROM siswa WHERE nis='00001'").Scan(&studentID); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		hash := sha256.Sum256([]byte("sumber sintetis"))
+		insert := `INSERT INTO raport_penerbitan (periode_id,rombel_id,versi,diterbitkan_oleh,diterbitkan_pada,template_versi,sumber_versi,sumber_sha256,sumber_ukuran) VALUES (?,?,?,?,UTC_TIMESTAMP(6),'uji',1,?,?)`
+		first, err := tx.ExecContext(ctx, insert, periodID, classID, 1, adminID, hash[:], 15)
+		if err != nil {
+			t.Fatal(err)
+		}
+		publicationID, err := first.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, insert, periodID, classID, 1, adminID, hash[:], 15); err == nil {
+			t.Fatal("duplicate report version accepted")
+		}
+		if _, err = tx.ExecContext(ctx, insert, periodID, classID, 2, adminID, hash[:], 15); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO raport_penerbitan_sumber_bagian VALUES (?,?,?)", publicationID, 0, []byte("sumber sintetis")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO raport_penerbitan_siswa VALUES (?,?,?,?,?,?)", publicationID, studentID, "00001", "Siswa Uji", hash[:], 8); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO raport_penerbitan_pdf_bagian VALUES (?,?,?,?)", publicationID, studentID, 0, []byte("pdf uji")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO raport_penerbitan_pdf_bagian VALUES (?,?,?,?)", publicationID, studentID+99999, 0, []byte("pdf uji")); err == nil {
+			t.Fatal("orphan report chunk accepted")
+		}
+		var count int
+		if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM raport_penerbitan WHERE periode_id=? AND rombel_id=?", periodID, classID).Scan(&count); err != nil || count != 2 {
+			t.Fatalf("report versions: %d %v", count, err)
+		}
+	})
+	t.Run("upgrade nama pelaku arsip", func(t *testing.T) {
+		var adminID int64
+		if err := db.QueryRowContext(ctx, "SELECT id FROM akun WHERE username='admin-demo'").Scan(&adminID); err != nil {
+			t.Fatal(err)
+		}
+		hash := sha256.Sum256([]byte("sumber uji"))
+		result, err := db.ExecContext(ctx, `INSERT INTO raport_penerbitan (periode_id,rombel_id,versi,diterbitkan_oleh,diterbitkan_pada,template_versi,sumber_versi,sumber_sha256,sumber_ukuran) VALUES (?,?,1,?,UTC_TIMESTAMP(6),'uji',1,?,?)`, periodID, classID, adminID, hash[:], 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, "DROP TABLE raport_penerbitan_pelaku"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version='027_pelaku_arsip_raport.sql'"); err != nil {
+			t.Fatal(err)
+		}
+		if err = migrations.Apply(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		var name string
+		if err = db.QueryRowContext(ctx, "SELECT nama FROM raport_penerbitan_pelaku WHERE penerbitan_id=?", id).Scan(&name); err != nil || name != "Admin Uji" {
+			t.Fatalf("actor backfill: %q %v", name, err)
+		}
+		if _, err = db.ExecContext(ctx, "DELETE FROM raport_penerbitan_pelaku WHERE penerbitan_id=?", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, "DELETE FROM raport_penerbitan WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	})
 	result, err := db.ExecContext(ctx, "INSERT INTO rombel (tahun_ajaran_id, kode) VALUES (?, '7B')", yearID)
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +321,20 @@ func TestFoundationMariaDB(t *testing.T) {
 	anon := newClient()
 	call(anon, http.MethodGet, "/api/v1/health", nil, 200)
 	call(anon, http.MethodGet, endpoint(classID, periodID), nil, 401)
+	for _, request := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v1/master-kelas?tahun_ajaran=2026%2F2027", ""},
+		{http.MethodGet, "/api/v1/tahun-ajaran", ""},
+		{http.MethodPost, "/api/v1/master-kelas", `{}`},
+		{http.MethodDelete, "/api/v1/master-kelas/0", ""},
+		{http.MethodPost, "/api/v1/tahun-ajaran", `{}`},
+		{http.MethodPut, "/api/v1/tahun-ajaran/0/aktif", ""},
+	} {
+		var body []byte
+		if request.body != "" {
+			body = []byte(request.body)
+		}
+		call(anon, request.method, request.path, body, 401)
+	}
 	call(anon, http.MethodPost, "/api/v1/auth/login", []byte(`{"username":"admin-demo","password":"wrong"}`), 401)
 
 	t.Run("batas login dan sesi kedaluwarsa", func(t *testing.T) {
@@ -384,6 +501,16 @@ func TestFoundationMariaDB(t *testing.T) {
 			if err := json.Unmarshal(profile, &actual); err != nil || actual.Role != scenario.role {
 				t.Fatalf("unexpected role %q: %v", actual.Role, err)
 			}
+			call(client, http.MethodGet, "/api/v1/master-kelas?tahun_ajaran=2026%2F2027", nil, 200)
+			call(client, http.MethodGet, "/api/v1/tahun-ajaran", nil, 200)
+			changeStatus, classDeleteStatus, yearActivateStatus := 403, 403, 403
+			if scenario.role == "admin" {
+				changeStatus, classDeleteStatus, yearActivateStatus = 422, 409, 400
+			}
+			call(client, http.MethodPost, "/api/v1/master-kelas", []byte(`{}`), changeStatus)
+			call(client, http.MethodDelete, "/api/v1/master-kelas/0", nil, classDeleteStatus)
+			call(client, http.MethodPost, "/api/v1/tahun-ajaran", []byte(`{}`), changeStatus)
+			call(client, http.MethodPut, "/api/v1/tahun-ajaran/0/aktif", nil, yearActivateStatus)
 			if scenario.role != "gurumapel" {
 				roster, _ := call(client, http.MethodGet, endpoint(classID, periodID), nil, 200)
 				var listing struct {
@@ -510,5 +637,42 @@ func TestFoundationMariaDB(t *testing.T) {
 		verify(wali, "Jember", "2012-08-17", "Orang Tua Impor")
 		call(wali, http.MethodPatch, editPath(classID), []byte(`{"tanggal_lahir":""}`), 204)
 		verify(admin, "Jember", "", "Orang Tua Impor")
+	})
+
+	t.Run("admin mengelola master kelas dan tahun", func(t *testing.T) {
+		admin := newClient()
+		body, err := json.Marshal(map[string]string{"username": "admin-demo", "password": password})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call(admin, http.MethodPost, "/api/v1/auth/login", body, 204)
+		call(admin, http.MethodPost, "/api/v1/tahun-ajaran", []byte(`{"nama":"2031/2032"}`), 200)
+		call(admin, http.MethodPost, "/api/v1/tahun-ajaran", []byte(`{"nama":"2031/2032"}`), 409)
+		var newYearID int64
+		if err := db.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama='2031/2032'").Scan(&newYearID); err != nil {
+			t.Fatal(err)
+		}
+		call(admin, http.MethodPut, fmt.Sprintf("/api/v1/tahun-ajaran/%d/aktif", newYearID), nil, 200)
+		var activeID int64
+		if err := db.QueryRowContext(ctx, "SELECT tahun_ajaran_id FROM pengaturan_tahun_ajaran WHERE id=1").Scan(&activeID); err != nil || activeID != newYearID {
+			t.Fatalf("active year: %d (%v)", activeID, err)
+		}
+		call(admin, http.MethodPost, "/api/v1/master-kelas", []byte(`{"tahun_ajaran":"2031/2032","kode":"9Z"}`), 200)
+		call(admin, http.MethodPost, "/api/v1/master-kelas", []byte(`{"tahun_ajaran":"2026/2027","kode":"9Z"}`), 409)
+		for _, year := range []string{"2026%2F2027", "2031%2F2032"} {
+			listing, _ := call(admin, http.MethodGet, "/api/v1/master-kelas?tahun_ajaran="+year, nil, 200)
+			if !bytes.Contains(listing, []byte(`"kode":"9Z"`)) {
+				t.Fatalf("master class missing for %s: %s", year, listing)
+			}
+		}
+		var masterID int64
+		if err := db.QueryRowContext(ctx, "SELECT id FROM master_kelas WHERE kode='9Z'").Scan(&masterID); err != nil {
+			t.Fatal(err)
+		}
+		call(admin, http.MethodDelete, fmt.Sprintf("/api/v1/master-kelas/%d", masterID), nil, 200)
+		var count int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM rombel WHERE id=? AND tahun_ajaran_id=?", classID, yearID).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("existing class changed: %d (%v)", count, err)
+		}
 	})
 }

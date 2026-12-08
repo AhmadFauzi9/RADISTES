@@ -1,5 +1,5 @@
-import { findSubject, MATA_PELAJARAN, subjectGrade } from './masterData';
-import { DEFAULT_SUBJECT_CATALOG } from './subjectCatalog';
+import { findSubject, MATA_PELAJARAN, subjectGrade } from './masterData.js';
+import { DEFAULT_SUBJECT_CATALOG } from './subjectCatalog.js';
 
 const catalogKeys = new Set(DEFAULT_SUBJECT_CATALOG.map(subject => subject.id));
 

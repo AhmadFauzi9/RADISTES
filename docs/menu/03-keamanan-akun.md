@@ -32,7 +32,7 @@
 
 1. Buka layar login dan pilih **Lupa Password Admin**. Masukkan username Admin.
 2. Siapkan dua kode. Kode pertama berasal dari Authenticator. Kode kedua berasal dari email terverifikasi atau kode cadangan.
-3. Jika memakai email, klik **Kirim kode email** dan masukkan kode dari pesan RADISTES. Kode email untuk reset berlaku 5 menit. Jika perlu meminta lagi, tunggu satu menit dan gunakan kode terbaru.
+3. Jika memakai email, klik **Kirim kode email** dan masukkan kode dari pesan RADISTES. Kode email untuk reset berlaku 5 menit. Jika perlu meminta lagi, tunggu satu menit dan gunakan kode terbaru. Server membatasi permintaan menjadi paling banyak lima kode per jam untuk setiap tujuan penggunaan kode; jika batas tercapai, tunggu sampai periode pembatasan berakhir.
 4. Masukkan dan konfirmasi password baru, lalu pilih **Reset Password**. Sesi lama dicabut dan Anda bisa masuk kembali dengan password baru.
 5. Jika kode cadangan tadi sudah dipakai, buat kode pengganti dari **Keamanan Akun → Buat Kode Cadangan Baru**. Jika HP yang menyimpan Authenticator hilang, gunakan prosedur pemulihan darurat melalui pengelola server. [Reset darurat lewat terminal](../../backend/README.md#pemulihan-darurat-lewat-terminal)
 

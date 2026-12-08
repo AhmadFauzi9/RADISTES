@@ -33,3 +33,14 @@ func TestMasterClassValidationAndPermissions(t *testing.T) {
 		})
 	}
 }
+
+func TestDeleteMasterClassRequiresAdmin(t *testing.T) {
+	controller := Controller{}
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/master-kelas/1", nil)
+	request.SetPathValue("id", "1")
+	response := httptest.NewRecorder()
+	controller.DeleteMasterClass(response, request, models.Account{})
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+}

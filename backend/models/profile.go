@@ -67,5 +67,8 @@ func UpdateAccountPassword(ctx context.Context, db *sql.DB, id uint64, session [
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sesi WHERE akun_id = ? AND token_hash <> ?", id, session[:]); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO aktivitas_akun_admin (akun_id,aktivitas,waktu) SELECT id,'ubah_sandi',UTC_TIMESTAMP(6) FROM akun WHERE id=? AND is_admin=TRUE`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }

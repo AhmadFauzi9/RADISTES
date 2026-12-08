@@ -1,4 +1,4 @@
-import { MATA_PELAJARAN } from './masterData';
+import { MATA_PELAJARAN } from './masterData.js';
 
 const names = {
   pkn: 'Pendidikan Pancasila',

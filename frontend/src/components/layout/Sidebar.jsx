@@ -12,8 +12,7 @@ export default function Sidebar({ collapsed }) {
     logout,
     isSuperAdmin, 
     isWaliKelas, 
-    isGuruMapelOnly, 
-    pendingSubmissions 
+    isGuruMapelOnly
   } = useApp();
 
   // Susun daftar menu sesuai Hak Akses Role
@@ -31,7 +30,6 @@ export default function Sidebar({ collapsed }) {
       visible: isSuperAdmin || isWaliKelas,
       children: [
         { key: 'data-siswa', title: 'Data Siswa', icon: 'fa-users', path: '/data-siswa', visible: isSuperAdmin || isWaliKelas },
-        { key: 'master-kelas', title: 'Kelas & Tahun Ajaran', icon: 'fa-school', path: '/master-kelas', visible: isSuperAdmin },
         { key: 'wali-kelas', title: 'Wali Kelas', icon: 'fa-user-tie', path: '/wali-kelas', visible: isSuperAdmin },
         { key: 'guru-mapel', title: 'Guru Mapel', icon: 'fa-chalkboard-user', path: '/guru-mapel', visible: isSuperAdmin },
         { key: 'mata-pelajaran', title: 'Mata Pelajaran', icon: 'fa-book-open', path: '/mata-pelajaran', visible: isSuperAdmin },
@@ -47,7 +45,6 @@ export default function Sidebar({ collapsed }) {
           title: 'Setor Nilai', 
           icon: 'fa-file-excel', 
           path: '/setor-nilai', 
-          notifCount: pendingSubmissions.length,
           badge: isGuruMapelOnly ? 'Utama' : null,
           visible: true 
         },
@@ -84,6 +81,7 @@ export default function Sidebar({ collapsed }) {
       visible: isSuperAdmin || isWaliKelas,
       children: [
         { key: 'pengaturan-umum', title: 'Settings Raport', icon: 'fa-gear', path: '/pengaturan', visible: true },
+        { key: 'master-kelas', title: 'Kelas & Tahun Ajaran', icon: 'fa-school', path: '/master-kelas', visible: isSuperAdmin },
       ],
     }
   ];

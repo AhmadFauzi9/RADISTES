@@ -125,8 +125,8 @@ Simpan token di tempat aman dan jangan memasukkannya ke repository, tangkapan la
 | `DELETE /api/v1/me/foto` | Menghapus foto akun yang sedang login. Respons berhasil 204. |
 | `PUT /api/v1/me/password` | Menerima `password_saat_ini` dan `password_baru`. Password baru minimal 8 karakter dan maksimal 1024 byte. Respons 403 jika pemeriksaan password saat ini gagal. Respons 204 mempertahankan sesi ini dan mencabut sesi akun tersebut di perangkat lain. |
 | `POST /api/v1/akun-guru/siapkan` | Khusus Admin. Membuat akun untuk data guru yang belum punya akun. `baru` berisi sandi awal bagi akun yang baru dibuat dalam permintaan ini. Jika `masih_ada` benar, frontend melanjutkan penyiapan kelompok berikutnya. |
-| `GET /api/v1/akun-guru` | Khusus Admin. Mengembalikan kode, nama guru, dan username akun guru aktif. Sandi awal hanya dikirim saat akun dibuat. |
-| `POST /api/v1/akun-guru/{kode}/password-sementara` | Khusus Admin. Menerbitkan sandi sementara baru untuk akun guru yang dituju. Periksa dampak pencabutan sesi dan masa berlaku dengan akun uji. |
+| `GET /api/v1/akun-guru` | Khusus Admin. Mengembalikan kode, nama guru, username, dan sandi guru yang tersedia untuk didekripsi. Respons bersifat sensitif dan tidak disimpan dalam cache. Jika sandi terenkripsi tidak dapat dibaca, respons menandainya tidak tersedia; sandi lama yang hanya berupa hash tidak dapat dipulihkan. |
+| `POST /api/v1/akun-guru/{kode}/password-sementara` | Khusus Admin. Nama rute mempertahankan istilah lama; operasi mereset sandi guru menjadi sandi baru enam karakter, menyimpannya terenkripsi dan mencabut sesi guru. Sandi baru tidak diberi masa kedaluwarsa otomatis dan berlaku sampai diganti atau direset. |
 | `POST /api/v1/wali/penugasan` | Khusus Admin. Menyimpan penugasan satu atau beberapa rombel pada periode STS dalam satu transaksi. Akun guru yang sudah ada dipertahankan; akun baru memakai username turunan nama dan sandi awal enam karakter. Nama yang cocok dengan beberapa guru dikembalikan sebagai pilihan untuk Admin. |
 | `GET /api/v1/periode` | Mengembalikan `periode` yang dapat digunakan di Data Siswa berdasarkan akses Admin atau penugasan wali. |
 | `GET /api/v1/rombel?periode_id=...` | Mengembalikan `rombel` pada periode yang dipilih, termasuk kode kelas dan nama wali jika tersedia. |
@@ -156,7 +156,18 @@ Contoh isi impor biodata. Parser Excel menyiapkan tanggal dalam format `YYYY-MM-
 }
 ```
 
-Jalankan `go test ./...` dan `go vet ./...`. Untuk menyertakan uji integrasi, isi `RADISTES_TEST_DB_DSN` dengan DSN database kosong yang namanya berakhiran `_test_dev`, lalu jalankan `go test -count=1 -v ./...`. Uji integrasi menulis data sintetis dan memerlukan database kosong setiap kali dijalankan. Tanpa DSN, tes integrasi dilewati; hasil tes paket lainnya tidak membuktikan integrasi MariaDB lulus. Pengujian pemulihan memakai pengirim email tiruan dan tidak membuktikan pengiriman SMTP nyata.
+Jalankan `go test ./...` dan `go vet ./...`. Uji integrasi MariaDB menggunakan enam variabel terpisah:
+
+| Variabel DSN | Cakupan |
+| --- | --- |
+| `RADISTES_TEST_DB_DSN` | Fondasi dan pemulihan akun |
+| `RADISTES_STUDENT_TEST_DB_DSN` | Siswa, Leger, dan pengaturan raport |
+| `RADISTES_WALI_TEST_DB_DSN` | Penugasan wali |
+| `RADISTES_MAPEL_TEST_DB_DSN` | Penugasan guru mapel |
+| `RADISTES_ARCHIVE_TEST_DB_DSN` | Fondasi penyimpanan arsip Raport |
+| `RADISTES_ARCHIVE_HTTP_TEST_DB_DSN` | Handler HTTP arsip Raport pada mux uji |
+
+Untuk menjalankan semuanya, siapkan **enam database uji kosong yang berbeda**, masing-masing bernama dengan akhiran `_test_dev`, lalu isi setiap variabel dengan DSN untuk database masing-masing dan jalankan `go test -count=1 -v ./...`. Tes menulis data sintetis dan memeriksa bahwa database kosong saat dimulai; jangan arahkan DSN ke database sekolah. Periksa keluaran `SKIP`: variabel yang tidak diisi menyebabkan uji terkait dilewati. Pengujian pemulihan memakai pengirim email tiruan dan tidak membuktikan pengiriman SMTP nyata.
 
 Sesi berlaku delapan jam. Database menyimpan hash sandi bersalt dan hash token sesi. Profil dan pemulihan akun juga menggunakan Go; menu akademik yang belum terintegrasi tetap mengikuti penyimpanan frontend sebagaimana dijelaskan di [panduan menu](../docs/menu/README.md).
 

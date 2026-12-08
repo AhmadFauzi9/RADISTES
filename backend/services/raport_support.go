@@ -28,9 +28,9 @@ type ReportSupport struct {
 		Neatness  SupportMark `json:"kerapian"`
 	} `json:"akhlak"`
 	Attendance struct {
-		Sick       int `json:"sakit"`
-		Permission int `json:"izin"`
-		Absent     int `json:"alpa"`
+		Sick       *int `json:"sakit"`
+		Permission *int `json:"izin"`
+		Absent     *int `json:"alpa"`
 	} `json:"absensi"`
 	Note string `json:"catatanWali"`
 }
@@ -51,8 +51,10 @@ func SaveReportSupport(ctx context.Context, db *sql.DB, a models.Account, period
 	if utf8.RuneCountInString(data.Development.Kind) > 160 || utf8.RuneCountInString(data.Development.Value) > 20 || utf8.RuneCountInString(data.Development.Note) > 1000 || utf8.RuneCountInString(data.Note) > 4000 {
 		return 0, studentInputError("Data pendukung terlalu panjang.")
 	}
-	if data.Attendance.Sick < 0 || data.Attendance.Permission < 0 || data.Attendance.Absent < 0 || data.Attendance.Sick > 366 || data.Attendance.Permission > 366 || data.Attendance.Absent > 366 {
-		return 0, studentInputError("Jumlah absensi tidak valid.")
+	for _, days := range []*int{data.Attendance.Sick, data.Attendance.Permission, data.Attendance.Absent} {
+		if days != nil && (*days < 0 || *days > 366) {
+			return 0, studentInputError("Jumlah absensi tidak valid.")
+		}
 	}
 	for _, mark := range []SupportMark{data.Character.Conduct, data.Character.Diligence, data.Character.Neatness} {
 		if utf8.RuneCountInString(mark.Note) > 1000 {

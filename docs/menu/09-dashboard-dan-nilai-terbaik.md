@@ -1,16 +1,24 @@
 # Dashboard dan Nilai Terbaik
 
+Pada ringkasan kelas Wali, siswa yang sudah memiliki nilai nol tetap dihitung dalam rata-rata kelas dan rentang nilai. Siswa yang belum memiliki nilai pada mapel aktif tidak disertakan; jika belum ada nilai, ringkasan menampilkan `—`. Rata-rata tiap siswa tetap menggunakan perhitungan Leger, termasuk pembagi seluruh mapel aktif.
+
 **Cakupan:** Ringkasan untuk Admin, Wali Kelas, dan Guru Mapel.
 
-**Batas:** Ringkasan mengikuti data frontend yang tersedia pada sesi tersebut. Angka yang tampil tidak membuktikan bahwa setoran sudah tersimpan di server.
+**Batas:** Ringkasan dihitung dari data yang berhasil dimuat frontend pada sesi tersebut. Nilai, penugasan, dan status setoran berasal dari server sesuai hak akses; perhitungan kartu dilakukan di frontend. Jika pemuatan gagal atau data berubah pada sesi lain, periksa kembali halaman sumber dan muat ulang.
 
 **Status.** Ringkasan ditampilkan menurut peran akun. Nilai dan penugasan yang dipakai kartu berasal dari data yang tersedia di frontend.
 
-**Bukti kode:** Dashboard dan halaman Nilai Terbaik memakai data AppContext, nilai dari server, dan aturan penugasan frontend. Notifikasi demo bukan bukti pengiriman; periksa status penugasan dan Leger server.
+Jika pemuatan siswa atau nilai gagal, Dashboard dan Nilai Terbaik menampilkan pesan kegagalan. Ringkasan dan peringkat yang bergantung pada data tersebut tidak dinyatakan sebagai nol atau kosong; pada Dashboard Admin, jumlah siswa ditampilkan sebagai tanda kosong. Periksa koneksi dan muat ulang.
+
+Jika data tahun ajaran, kelas, guru, atau katalog mapel belum tersedia, Dashboard menahan ringkasan yang bergantung pada data tersebut. Saat periode STS belum tersedia atau masih dimuat, jumlah siswa dan status setoran juga tidak disimpulkan nol. Periksa tahun aktif dan koneksi, lalu muat ulang jika diperlukan.
+
+**Bukti kode:** Dashboard dan halaman Nilai Terbaik memakai data AppContext, nilai dari server, dan aturan penugasan frontend. Ikon lonceng Admin dan Wali menampilkan setoran terakhir yang tersimpan untuk setiap penugasan aktif pada periode terpilih sesuai hak akses; klik lonceng untuk memuat ulang daftar. Jumlah tersebut bukan jumlah yang belum dibaca. Jika pemuatan gagal, pesan kesalahan dan status **Tidak tersedia** ditampilkan, sementara penanda dan jumlah lama disembunyikan. Guru Mapel tidak mendapat daftar setoran Admin/Wali pada lonceng. [AppContext](../../frontend/src/context/AppContext.jsx) · [Navbar](../../frontend/src/components/layout/Header.jsx)
 
 1. Setelah login, buka **Dashboard**. Admin melihat ringkasan sekolah. Wali Kelas melihat informasi sesuai rombel asuh. Guru Mapel melihat kelas dan mapel yang diampu, progres nilai, dan tenggat.
 2. Guru Mapel dapat membuka **Setor Nilai** dari Dashboard. Jika memiliki beberapa penugasan, kartu **3 Nilai Terbaik** berpindah otomatis setiap 6 detik. Gunakan panah untuk berpindah atau tombol jeda untuk menghentikan pergantian sementara.
-3. Buka **Nilai Terbaik** dari sidebar untuk melihat daftar nilai terbaik yang tersedia bagi peran tersebut.
+3. Guru Mapel dan Wali Kelas dapat membuka **Nilai Terbaik** dari sidebar untuk melihat nilai terbaik menurut penugasan mengajar. Jika belum memiliki penugasan mengajar, halaman menampilkan pesan tersebut. Menu ini tidak tampil untuk Admin; jika Admin membuka alamatnya langsung, halaman menyatakan bahwa fitur tersedia untuk guru.
+
+Kolom **Pencarian cepat** di navbar mencari nama, NIS/NISN, kelas, atau mapel pada data yang sudah dimuat untuk akun dan periode tersebut. Hasil ditampilkan langsung di bawah kolom, paling banyak delapan baris; ketik lebih rinci jika hasil lebih banyak. Tekan Escape untuk menutupnya. Pencarian ini tidak meminta seluruh isi database: hasil kosong dapat berarti data belum dimuat atau tidak tersedia bagi akun tersebut. Guru Mapel hanya melihat rombel yang dimuat dan mapel yang diampunya.
 
 **Contoh.** Jika guru mengampu Matematika di `7A` dan `7B`, periksa nama rombel pada kartu sebelum membaca peringkat. Jeda pergantian jika ingin memeriksa satu rombel lebih lama.
 

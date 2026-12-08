@@ -1,10 +1,10 @@
 'use client';
 
 import ModuleHeading from '@/components/common/ModuleHeading';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
-import { calculateDknAverage, dknAverageFormula, dknStatusFormula, UH_COLUMNS } from '@/lib/dknScores';
+import { calculateDknAverage, readDknRows, dknLegacySubjectKey, dknTemplateColumns, dknAverageFormula, dknStatusFormula, UH_COLUMNS } from '@/lib/dknScores';
 import { useApp } from '@/context/AppContext';
 
 export default function ImportDknModal({ isOpen, onClose, targetClass = '', targetMapel = 'tik', fixedTarget = false, onImport }) {
@@ -14,16 +14,23 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
   const [selectedMapel, setSelectedMapel] = useState(targetMapel);
   const [fileName, setFileName] = useState('');
   const [parsedData, setParsedData] = useState([]);
+  const [invalidRows, setInvalidRows] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+  const [isUncertain, setIsUncertain] = useState(false);
+  const applying = useRef(false);
 
   if (!isOpen) return null;
 
   // Baca file Excel DKN (Format contoh user)
   const handleFileUpload = (e) => {
+    if (applying.current || isUncertain) return;
     const file = e.target.files[0];
     if (!file) return;
 
     setFileName(file.name);
+    setParsedData([]);
+    setInvalidRows([]);
     setIsProcessing(true);
 
     const reader = new FileReader();
@@ -47,11 +54,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
             const match = lineStr.match(/KELAS\s*[:\s]*([0-9][A-Z])/);
             if (match && match[1]) detectedClass = match[1];
           }
-          if (/\b(?:INFORMATIKA|TIK)\b/.test(lineStr)) {
-            detectedMapel = 'tik';
-          } else if (lineStr.includes('MATEMATIKA')) {
-            detectedMapel = 'mat';
-          }
+          detectedMapel = dknLegacySubjectKey(lineStr, allMapel) || detectedMapel;
         });
 
         // Temukan baris tabel data siswa (biasanya setelah baris NO, INDUK, NAMA, ... N. R)
@@ -85,55 +88,16 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         if (colIndexNama === -1) colIndexNama = 2; // Kolom ke-3 biasanya nama
         if (colIndexScore === -1) colIndexScore = 6; // Kolom ke-7 biasanya N.R
 
-        const headers = (rows[headerRowIndex] || []).map(value => String(value || '').trim().toUpperCase());
-        const stsIndex = headers.indexOf('NILAI STS');
-        const uhIndexes = UH_COLUMNS.map(column => headers.indexOf(column.label));
-        const isSetorTemplate = wsname === 'DKN' && stsIndex !== -1 && uhIndexes.every(index => index !== -1);
+        const columns = dknTemplateColumns(rows[headerRowIndex]);
 
-        // Ekstrak baris siswa
-        const parsed = [];
-        const startIdx = headerRowIndex !== -1 ? headerRowIndex + 1 : 5;
-
-        for (let i = startIdx; i < rows.length; i++) {
-          const row = rows[i];
-          if (!row || row.length === 0) continue;
-
-          const rawNama = String(row[colIndexNama] || '').trim();
-          const rawNis = String(row[colIndexNis] || '').trim();
-          const rawScore = row[colIndexScore];
-
-          // Abaikan baris kosong atau baris keterangan bawah
-          if (!rawNama || rawNama === '-' || rawNama.toUpperCase().includes('JUMLAH') || rawNama.toUpperCase().includes('RATA')) {
-            continue;
-          }
-
-          const scoreCell = XLSX.utils.encode_cell({ r: i, c: colIndexScore });
-          if (isSetorTemplate && (ws[scoreCell]?.f || rawScore == null || rawScore === '')) {
-            const sts = row[stsIndex] ?? '';
-            const uhScores = Object.fromEntries(UH_COLUMNS.map((column, index) => [column.key, row[uhIndexes[index]] ?? '']));
-            const score = calculateDknAverage(sts, Object.values(uhScores));
-            if (score !== '') {
-              parsed.push({ no: parsed.length + 1, nis: rawNis !== '-' ? rawNis : '', nama: rawNama, score, sts, uhScores });
-            }
-            continue;
-          }
-
-          let score = null;
-          if (rawScore !== undefined && rawScore !== null && rawScore !== '') {
-            const num = parseFloat(String(rawScore).replace(',', '.'));
-            if (!isNaN(num)) score = num;
-          }
-
-          if (score === null || score < 0 || score > 100) continue;
-          parsed.push({
-            no: parsed.length + 1,
-            nis: rawNis !== '-' ? rawNis : '',
-            nama: rawNama,
-            score
-          });
-        }
+        const { parsed, invalid } = readDknRows(rows, {
+          nameIndex: colIndexNama, nisIndex: colIndexNis, scoreIndex: colIndexScore,
+          startIndex: headerRowIndex !== -1 ? headerRowIndex + 1 : 5,
+          stsIndex: columns?.stsIndex, uhIndexes: columns?.uhIndexes, isTemplate: Boolean(columns),
+        });
 
         setParsedData(parsed);
+        setInvalidRows(invalid);
         if (!fixedTarget) {
           setSelectedClass(detectedClass);
           setSelectedMapel(detectedMapel);
@@ -155,6 +119,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
 
   // Simpan hasil import ke Leger
   const handleApplyImport = async () => {
+    if (applying.current || isUncertain) return;
     if (!allClasses.some(item => item.id === selectedClass)) {
       showToast('Pilih kelas yang tersedia di master kelas.', 'warning');
       return;
@@ -164,9 +129,22 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
       return;
     }
 
-    if (onImport) { if (await onImport(parsedData) === false) return; }
-    else if (!await importDknScores(selectedClass, selectedMapel, parsedData)) return;
-    onClose();
+    applying.current = true;
+    setIsApplying(true);
+    try {
+      if (onImport) { if (await onImport(parsedData) === false) return; }
+      else {
+        const result = await importDknScores(selectedClass, selectedMapel, parsedData);
+        if (result === 'uncertain') { setIsUncertain(true); return; }
+        if (!result) return;
+      }
+      onClose();
+    } catch (error) {
+      showToast(error.message || 'Impor DKN gagal diproses.', 'warning');
+    } finally {
+      applying.current = false;
+      setIsApplying(false);
+    }
   };
 
   // Unduh contoh file DKN Excel (format contoh user)
@@ -220,14 +198,15 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+    <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         
         {/* Header Modal */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 p-5 pb-3 sm:px-6 sm:pt-6">
           <ModuleHeading compact label="Impor Excel" title="Impor Nilai DKN" description="Unggah Excel daftar nilai untuk kelas dan mata pelajaran yang dipilih." />
           <button data-module-action data-action-variant="soft" data-action-tone="neutral"
             type="button"
+            disabled={isApplying}
             onClick={onClose}
           data-tooltip="Tutup Modal"
           aria-label="Tutup Modal"
@@ -236,6 +215,8 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
           </button>
         </div>
 
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80">
+
         {/* Target Kelas & Mapel */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
           <div>
@@ -243,7 +224,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
             <select
               aria-label="Target kelas"
               value={selectedClass}
-              disabled={fixedTarget}
+              disabled={fixedTarget || isApplying || isUncertain}
               onChange={(e) => setSelectedClass(e.target.value)}
               className="module-control w-full"
             >
@@ -258,7 +239,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
             <select
               aria-label="Mata pelajaran"
               value={selectedMapel}
-              disabled={fixedTarget}
+              disabled={fixedTarget || isApplying || isUncertain}
               onChange={(e) => setSelectedMapel(e.target.value)}
               className="module-control w-full"
             >
@@ -275,6 +256,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
             type="file"
             id="dkn-file-input" aria-label="Impor Nilai DKN"
             accept=".xlsx, .xls, .csv"
+            disabled={isApplying || isUncertain}
             onChange={handleFileUpload}
             className="sr-only"
           />
@@ -294,27 +276,56 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         </div>
 
         {/* Preview Hasil Parsing */}
+        {invalidRows.length > 0 && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p className="font-bold">{invalidRows.length} baris tidak akan diimpor</p>
+          <ul className="mt-2 max-h-32 overflow-y-auto space-y-1">{invalidRows.map(item => <li key={item.row}>Baris {item.row}: {item.reason}</li>)}</ul>
+          <p className="mt-2">Perbaiki file dan unggah kembali jika baris tersebut perlu diimpor.</p>
+        </div>}
         {parsedData.length > 0 && (
           <div className="flex-1 overflow-hidden border border-slate-200 rounded-xl flex flex-col">
             <div className="module-table-caption flex flex-wrap items-center justify-between gap-2">
               <span>Preview Data Terbaca ({parsedData.length} Siswa)</span>
-              <span className="text-[10px] text-emerald-600 font-semibold">Siap Diimpor ke Leger {selectedClass}</span>
+              <span className="text-[10px] text-emerald-600 font-semibold">{onImport ? 'Siap dimasukkan ke draft' : 'Siap diimpor ke Leger'} {selectedClass}</span>
             </div>
-            <div className="overflow-y-auto max-h-48 custom-scrollbar">
+            {parsedData.some(item => item.uhScores) && <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">Nilai Raport dihitung dari STS dan nilai UH yang terisi. {onImport ? 'Nilai UH dan STS masing-masing dimasukkan ke draft guru.' : 'Leger menyimpan nilai hasil perhitungan; rincian UH dan STS tidak disimpan melalui impor Admin ini.'}</p>}
+            <div className="overflow-auto max-h-56 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 text-[10.5px] border-b">
+                <thead className="sticky top-0 bg-slate-50 text-slate-600 text-[10.5px] border-b">
                   <tr>
                     <th className="py-1 px-2 text-center w-8">No</th>
-                    <th className="py-1 px-3">Nama Siswa</th>
-                    <th className="py-1 px-2 text-center w-24">Nilai Raport</th>
-                    <th className="py-1 px-2 text-center w-24">Status KKM</th>
+                    <th className="py-1 px-3 whitespace-nowrap">Nama Siswa</th>
+                    {parsedData.some(item => item.uhScores) && (
+                      <>
+                        {UH_COLUMNS.map(col => (
+                          <th key={col.key} className="py-1 px-2 text-center whitespace-nowrap">{col.label}</th>
+                        ))}
+                        <th className="py-1 px-2 text-center whitespace-nowrap">STS</th>
+                      </>
+                    )}
+                    <th className="py-1 px-2 text-center w-24 whitespace-nowrap">Nilai Raport</th>
+                    <th className="py-1 px-2 text-center w-24 whitespace-nowrap">Status KKM</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {parsedData.map((item, idx) => (
                     <tr key={idx} className="hover:bg-slate-50">
                       <td className="py-1 px-2 text-center font-mono text-[10px]">{item.no}</td>
-                      <td className="py-1 px-3 font-semibold text-slate-800">{item.nama}</td>
+                      <td className="py-1 px-3 font-semibold text-slate-800 whitespace-nowrap">{item.nama}</td>
+                      {parsedData.some(row => row.uhScores) && (
+                        <>
+                          {UH_COLUMNS.map(col => {
+                            const val = item.uhScores?.[col.key];
+                            return (
+                              <td key={col.key} className="py-1 px-2 text-center font-mono text-slate-600">
+                                {val !== '' && val != null ? val : '–'}
+                              </td>
+                            );
+                          })}
+                          <td className="py-1 px-2 text-center font-mono font-semibold text-slate-700">
+                            {item.sts !== '' && item.sts != null ? item.sts : '–'}
+                          </td>
+                        </>
+                      )}
                       <td className="py-1 px-2 text-center font-mono font-bold text-brand-700">{item.score}</td>
                       <td className="py-1 px-2 text-center font-bold text-[10px]">
                         <span className={`px-1.5 py-0.5 rounded ${item.score >= 70 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
@@ -329,10 +340,16 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
           </div>
         )}
 
+        </div>
+
         {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <div className="shrink-0 space-y-2 border-t border-slate-100 px-5 py-3 sm:px-6">
+        {isApplying && <p role="status" className="text-xs text-brand-700">Memproses impor DKN...</p>}
+        {isUncertain && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Hasil impor belum dapat dipastikan. Tutup modal, muat ulang halaman, dan periksa nilai Leger sebelum mencoba lagi; server mungkin sudah menyimpan perubahan.</p>}
+        <div className="flex items-center justify-end gap-2">
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
+            disabled={isApplying}
             onClick={handleDownloadSample}
             className="mr-auto"
             data-tooltip="Unduh Contoh DKN"
@@ -342,6 +359,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="neutral"
             type="button"
+            disabled={isApplying}
             onClick={onClose}
           data-tooltip="Batal"
           aria-label="Batal"
@@ -350,13 +368,14 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={parsedData.length === 0 || isProcessing}
+            disabled={parsedData.length === 0 || isProcessing || isApplying || isUncertain}
             onClick={handleApplyImport}
           data-tooltip={onImport ? 'Masukkan ke Draf' : 'Terapkan ke Leger'}
           aria-label={onImport ? 'Masukkan ke Draf' : 'Terapkan ke Leger'}
           >
             <i aria-hidden="true" className="fa-solid fa-check"></i>
           </button>
+        </div>
         </div>
 
       </div>

@@ -1,23 +1,13 @@
 # Aktivitas Akun Admin
 
-**Cakupan:** Halaman aktivitas khusus Admin.
+**Cakupan:** Kejadian keamanan milik akun Admin yang sedang masuk. Halaman menampilkan paling banyak 200 kejadian terbaru.
 
-**Batas:** Tampilan kosong bukan bukti bahwa tidak ada aktivitas. Catatan reset pada tabel pemulihan tidak sama dengan daftar aktivitas umum pada halaman ini.
+**Batas:** Login dan perubahan password yang berhasil dicatat sejak fitur ini aktif. Pemulihan yang berhasil dibaca dari riwayat pemulihan yang sudah ada. Percobaan gagal, logout, dan aktivitas lain belum dicatat; daftar kosong bukan bukti bahwa kejadian tersebut tidak pernah terjadi. Sandi, token, dan kode pemulihan tidak dimasukkan ke riwayat.
 
-**Status.** Halaman dan menu sudah tersedia untuk Admin. Pencatatan aktivitas umum dan daftar riwayat dari Go masih menunggu tahap berikutnya.
+1. Masuk sebagai Admin, klik dropdown akun, lalu pilih **Aktivitas Akun**.
+2. Periksa waktu, aktivitas, dan hasil. Waktu ditampilkan mengikuti zona waktu browser. Setiap Admin hanya dapat membaca riwayat akunnya sendiri; Wali Kelas dan Guru Mapel tidak dapat membaca API ini.
+3. Jika daftar gagal dimuat, muat ulang halaman. Login dan perubahan sandi sebelum fitur ini aktif tidak dapat direkonstruksi dari fitur ini.
 
-**Bukti kode:** Halaman menyediakan tampilan kosong dan navigasi Admin menyediakan tautannya. Tabel pemulihan menyimpan kejadian tertentu; daftar riwayat umum dan kontrak API halaman belum tersedia.
+**Bukti:** [halaman aktivitas](../../frontend/src/app/riwayat-aktivitas/page.jsx) membaca `GET /api/v1/me/aktivitas`; [controller](../../backend/controllers/auth/activity.go) membatasi akses dan jumlah hasil. [Migrasi aktivitas](../../backend/migrations/025_aktivitas_akun_admin.sql) menyediakan tabel untuk login dan perubahan sandi; [riwayat pemulihan](../../backend/migrations/004_pemulihan_admin.sql) menyimpan pemulihan yang berhasil. Pencatatan login dan penggantian sandi dilakukan dalam transaksi yang sama dengan perubahan terkait.
 
-## Buka halaman
-
-1. Masuk sebagai Admin.
-2. Klik dropdown akun, lalu pilih **Aktivitas Akun**.
-3. Lihat tabel **Waktu**, **Aktivitas**, dan **Hasil**. Saat ini tabel menampilkan **Riwayat belum tersedia**. Wali Kelas dan Guru Mapel tidak melihat tautan ini dan akan melihat pesan pembatasan jika membuka alamat halamannya langsung.
-
-**Contoh hasil setelah terhubung.** Jika Admin mengganti password, riwayat dapat menampilkan baris seperti `29 November 2026, 14.30 | Ganti password | Berhasil`. Ini contoh, bukan aktivitas yang tercatat.
-
-## Letak kode dan kebutuhan integrasi
-
-- [Halaman Riwayat Aktivitas](../../frontend/src/app/riwayat-aktivitas/page.jsx) berisi tabel dan tampilan kosong. [Navbar](../../frontend/src/components/layout/Header.jsx) menampilkan tautan khusus Admin.
-- [Tabel `riwayat_pemulihan_akun`](../../backend/migrations/004_pemulihan_admin.sql) sudah menyimpan beberapa kejadian reset. API daftar untuk halaman ini belum tersedia.
-- Saat backend dikerjakan, tentukan kejadian yang ditampilkan, izin membaca, serta informasi yang boleh masuk ke catatan. Isi tabel dari Go dan uji bahwa akun guru tidak bisa membuka riwayat Admin.
+**Pengujian:** database sintetis memeriksa login dan perubahan sandi, pembacaan riwayat pemulihan, penolakan anonim/guru, serta pemisahan antar-Admin. Browser sintetis memeriksa baris login Admin dan pesan pembatasan untuk guru. Pengujian ini tidak membuktikan kejadian yang tidak dicatat atau pemulihan SMTP pada lingkungan sekolah.

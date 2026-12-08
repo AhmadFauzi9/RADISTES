@@ -5,12 +5,14 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { useApp } from '@/context/AppContext';
+import { readWaliImportRows } from '@/lib/waliImport';
 
-export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, classes }) {
+export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, uncertain = false, classes }) {
   const { showToast } = useApp();
 
   const [fileName, setFileName] = useState('');
   const [previewAssignments, setPreviewAssignments] = useState([]);
+  const [invalidRows, setInvalidRows] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
   if (!isOpen) return null;
@@ -22,6 +24,8 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
 
     setFileName(file.name);
     setIsProcessing(true);
+    setPreviewAssignments([]);
+    setInvalidRows([]);
 
     const reader = new FileReader();
     reader.onload = (evt) => {
@@ -52,25 +56,11 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           break;
         }
 
-        const assignments = [];
-        for (let i = startRow; i < rows.length; i++) {
-          const row = rows[i];
-          if (!row || row.length === 0) continue;
-          const kls = String(row[colClass] || '').trim().toUpperCase();
-          const wali = String(row[colWali] || '').trim();
-          const telp = String(row[colTelp] || '').trim();
-
-          if (kls && wali && kls.length <= 4) {
-            assignments.push({
-              kelas: kls,
-              wali: wali,
-              telp: telp || '-'
-            });
-          }
-        }
-
-        setPreviewAssignments(assignments);
-        showToast(`Berhasil membaca ${assignments.length} penugasan wali kelas dari Excel!`, 'success');
+        const result = readWaliImportRows(rows, { start:startRow, kelas:colClass, wali:colWali, telp:colTelp }, classes.map(item => item.id));
+        setPreviewAssignments(result.items);
+        setInvalidRows(result.errors);
+        if (result.errors.length) showToast('Perbaiki kelas yang tidak dikenali sebelum mengimpor.', 'warning');
+        else showToast(`Berhasil membaca ${result.items.length} penugasan wali kelas dari Excel!`, 'success');
       } catch (err) {
         console.error(err);
         showToast('Gagal memproses file Excel: ' + err.message, 'error');
@@ -82,7 +72,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
   };
 
   const handleApply = async () => {
-    if (previewAssignments.length === 0) {
+    if (previewAssignments.length === 0 || invalidRows.length > 0) {
       showToast('Tidak ada data penugasan untuk diimpor.', 'warning');
       return;
     }
@@ -125,6 +115,8 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           </button>
         </div>
 
+        {uncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penyimpanan belum dapat dipastikan. Tutup modal, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
+
         {/* Upload Box */}
         <div className="module-upload">
           <input
@@ -162,12 +154,17 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           </button>
         </div>
 
+        {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          <p className="font-bold">Perbaiki file sebelum menerapkan penugasan:</p>
+          <ul className="mt-2 max-h-32 overflow-y-auto space-y-1">{invalidRows.map(item => <li key={item.row}>Baris {item.row}: {item.message}</li>)}</ul>
+        </div>}
+
         {/* Preview Data */}
         {previewAssignments.length > 0 && (
           <div className="flex-1 overflow-hidden border border-slate-200 rounded-xl flex flex-col">
             <div className="module-table-caption flex flex-wrap items-center justify-between gap-2">
               <span>Preview Penugasan ({previewAssignments.length} Kelas)</span>
-              <span className="text-[10px] text-emerald-300 font-bold">Siap Disimpan</span>
+              <span className="text-[10px] text-emerald-300 font-bold">{invalidRows.length ? 'Periksa kesalahan' : 'Siap Disimpan'}</span>
             </div>
             <div className="overflow-y-auto max-h-48 custom-scrollbar">
               <table className="module-table-compact w-full text-left text-xs">
@@ -204,7 +201,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={previewAssignments.length === 0 || isProcessing || isSaving}
+            disabled={previewAssignments.length === 0 || invalidRows.length > 0 || isProcessing || isSaving}
             onClick={handleApply}
           data-tooltip="Terapkan Penugasan Wali Kelas"
           aria-label="Terapkan Penugasan Wali Kelas"

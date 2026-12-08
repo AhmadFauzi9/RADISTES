@@ -182,6 +182,11 @@ aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
 
+/* Pastikan backdrop modal fixed inset-0 tidak terdorong space-y-* parent */
+.fixed.inset-0 {
+  margin-top: 0 !important;
+}
+
 /* Use the printable A4 width when measuring and exporting reports. */
 .raport-export {
   position: fixed;

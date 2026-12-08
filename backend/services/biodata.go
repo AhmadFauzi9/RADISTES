@@ -67,6 +67,9 @@ func SaveBiodata(ctx context.Context, db *sql.DB, a models.Account, studentID, r
 		return err
 	}
 	defer tx.Rollback()
+	if err := ensureRosterUnlocked(ctx, tx, periodeID, rombelID); err != nil {
+		return err
+	}
 	if err := models.LockMembership(ctx, tx, a, studentID, rombelID, periodeID); err != nil {
 		return err
 	}
@@ -123,6 +126,13 @@ func ImportBiodata(ctx context.Context, db *sql.DB, a models.Account, periodeID 
 	// Use a consistent write order when two imports touch the same students.
 	sort.Slice(updates, func(i, j int) bool { return updates[i].studentID < updates[j].studentID })
 	for _, u := range updates {
+		if err := ensureRosterUnlocked(ctx, tx, periodeID, u.rombelID); err != nil {
+			var inputErr StudentInputError
+			if errors.As(err, &inputErr) {
+				return 0, &BiodataRowError{u.row.Row, inputErr.Error()}
+			}
+			return 0, err
+		}
 		err := models.LockMembership(ctx, tx, a, u.studentID, u.rombelID, periodeID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, &BiodataRowError{u.row.Row, "Keanggotaan rombel berubah. Periksa kembali Data Siswa."}

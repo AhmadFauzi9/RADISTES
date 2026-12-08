@@ -11,9 +11,13 @@
 ## Ubah nama, username, atau foto
 
 1. Klik menu akun di kanan atas, lalu pilih **Profil**.
-2. Ubah **Nama Lengkap** atau **Username**. Username perlu terdiri dari 3–64 karakter. Pakai huruf, angka, titik, garis bawah, atau tanda hubung.
+2. Ubah **Nama Lengkap** atau **Username**. Username perlu terdiri dari 3–64 karakter, dimulai dengan huruf atau angka. Karakter berikutnya dapat berupa huruf, angka, titik, garis bawah, atau tanda hubung.
 3. Untuk mengganti foto, klik **Pilih Foto**. Gunakan PNG, JPEG, atau WebP hingga 1 MB. Untuk menghapus foto yang ada, klik **Hapus Foto**.
 4. Klik **Simpan**. Periksa nama, username, dan foto di menu akun. Setelah foto dihapus, aplikasi menampilkan inisial. Pilih **Batalkan perubahan** jika ingin membuang isian sebelum menyimpan.
+
+Perubahan informasi akun, foto, dan password dikirim sebagai permintaan terpisah. Jika salah satu langkah gagal setelah langkah sebelumnya berhasil, pesan menyebut bagian yang sudah tersimpan dan bagian yang gagal. Periksa hasilnya sebelum mencoba kembali; membatalkan isian tidak membatalkan perubahan yang sudah disimpan server.
+
+Jika respons terputus, 408 atau 5xx, langkah yang sedang diproses ditandai **belum pasti**, karena server mungkin sudah menyimpannya. Penyimpanan ulang ditahan selama halaman terbuka. Muat ulang dan periksa informasi atau foto; jika mengganti password, password baru mungkin sudah berlaku dan perlu diperiksa saat masuk kembali. Permintaan sebelumnya mungkin masih diproses dan tab lain tidak ikut ditahan.
 
 **Contoh.** Guru dengan username lama `guru-latihan` mengganti username menjadi `guru-latihan-7a`. Setelah tersimpan, gunakan username baru saat masuk. Penugasan tetap mengikuti kode guru. Jika muncul pesan **Username sudah tersedia.**, pilih username lain.
 

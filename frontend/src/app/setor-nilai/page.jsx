@@ -4,9 +4,8 @@ import ModuleHeading from '@/components/common/ModuleHeading';
 import ModulePagination from '@/components/common/ModulePagination';
 import React, { useEffect, useRef, useState } from 'react';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
-import { calculateDknAverage, dknAverageFormula, dknStatusFormula, UH_COLUMNS } from '@/lib/dknScores';
-import { subjectGrade } from '@/lib/masterData';
-import { gradeDraftKey } from '@/lib/gradeDraftStorage';
+import { calculateDknAverage, dknAverageFormula, dknStatusFormula, validateDknStudentIdentities, UH_COLUMNS } from '@/lib/dknScores';
+import { applySavedDraft, gradeDraftKey } from '@/lib/gradeDraftStorage';
 import { readGradeDraft, saveGradeDraftApi, submitGradeDraft } from '@/lib/authApi';
 import { teachingAssignments } from '@/lib/teaching';
 import SubmissionTable from '@/components/grades/SubmissionTable';
@@ -22,15 +21,16 @@ const QUICK_FILL_COLUMNS = [
 export default function SetorNilaiPage() {
   const {
     currentUser, isSuperAdmin, teachersList, allClasses, allMapel, legerByClass, schoolSettings,
-    classStatus, showToast, recordSubmission, submissionRecords, gradeDraftEdits, setGradeDraftEdits, refreshStudentRoster,
+    classStatus, rosterError, showToast, recordSubmission, submissionRecords, submissionNoticeError, submissionNoticeLoading, gradeDraftEdits, setGradeDraftEdits, refreshStudentRoster,
   } = useApp();
   const [classChoice, setTargetClassId] = useState('');
   const [subjectChoice, setSelectedMapelKey] = useState('');
   const [quickScoreInput, setQuickScoreInput] = useState('');
-  const [quickFillColumn, setQuickFillColumn] = useState('sts');
+  const [quickFillColumn, setQuickFillColumn] = useState('');
   const [isDknModalOpen, setIsDknModalOpen] = useState(false);
   const [savedDraft, setSavedDraft] = useState(null);
   const [draftSaving, setDraftSaving] = useState(false);
+  const [uncertainDrafts, setUncertainDrafts] = useState({});
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const tableViewportRef = useRef(null);
@@ -52,13 +52,14 @@ export default function SetorNilaiPage() {
   const startIndex = (safePage - 1) * pageSize;
   const pageStudents = currentLeger.slice(startIndex, startIndex + pageSize);
   const draftKey = gradeDraftKey(teacherUsername, schoolSettings.tahunAjaran, schoolSettings.semester, targetClassId, selectedMapelKey);
+  const uncertain = Boolean(uncertainDrafts[draftKey]);
   const draftReady = savedDraft?.key === draftKey;
   const savedGrades = draftReady ? savedDraft.grades : {};
   const pendingGrades = gradeDraftEdits[draftKey] || {};
   const gradesDraft = { ...savedGrades, ...pendingGrades };
   const hasUnsavedGrades = Object.keys(pendingGrades).length > 0;
-  const sent = Boolean(submission?.sent && !hasUnsavedGrades);
-  const submissionStatus = sent ? 'Sudah dikirim' : submission?.sentAt ? 'Perubahan belum dikirim' : 'Belum dikirim';
+  const sent = Boolean(!uncertain && submission?.sent && !hasUnsavedGrades);
+  const submissionStatus = uncertain ? 'Hasil belum pasti' : submissionNoticeLoading ? 'Memuat status' : submissionNoticeError ? 'Status tidak tersedia' : sent ? 'Sudah dikirim' : submission?.sentAt ? 'Perubahan belum dikirim' : 'Belum dikirim';
   const locked = classStatus[targetClassId]?.isLocked;
 
   useEffect(() => {
@@ -77,24 +78,30 @@ export default function SetorNilaiPage() {
     setCurrentPage(page);
     if (tableViewportRef.current) tableViewportRef.current.scrollTop = 0;
   };
-  const scoreFor = student => gradesDraft[student.nis] ?? subjectGrade(student.grades, selectedMapelKey) ?? '';
+  // Nilai Leger adalah hasil akhir dan tidak dapat dipakai sebagai STS asli.
+  const scoreFor = student => gradesDraft[student.nis] ?? '';
   const averageFor = student => calculateDknAverage(
     scoreFor(student),
     UH_COLUMNS.map(column => gradesDraft[student.nis + ':' + column.key]),
   );
   const editDraftGrades = (changes) => {
-    if (locked || !draftKey || !Object.keys(changes).length) return;
+    if (locked || uncertain || !draftKey || !Object.keys(changes).length) return;
     recordSubmission(targetClassId, selectedMapelKey);
     setGradeDraftEdits(prev => ({ ...prev, [draftKey]: { ...prev[draftKey], ...changes } }));
   };
   const persistDraft = async (grades) => {
-    if (locked || !draftKey || !draftReady || !assignmentId) return false;
+    if (locked || uncertain || !draftKey || !draftReady || !assignmentId) return false;
+    let requestStarted = false;
     try {
       const saved = { ...savedGrades, ...grades };
       const value = input => { if (input == null || String(input).trim() === '') return null; const number = Number(String(input).replace(',', '.')); if (!Number.isFinite(number) || number < 0 || number > 100) throw new Error('Nilai harus berada pada rentang 0–100.'); return number; };
       const rows = currentLeger.map(student => ({ siswa_id: student.id, sts: value(saved[student.nis] ?? scoreFor(student)), ...Object.fromEntries(UH_COLUMNS.map(column => [column.key, value(saved[`${student.nis}:${column.key}`])])) }));
+      requestStarted = true;
       const result = await saveGradeDraftApi(assignmentId, savedDraft.revision, rows);
-      setSavedDraft({ key: draftKey, grades: saved, revision: result.revisi });
+      if (!Number.isSafeInteger(result?.revisi) || result.revisi < 0) throw new Error('Respons revisi draft tidak lengkap.');
+      // Respons penugasan sebelumnya tidak boleh menggantikan draft yang
+      // sudah dimuat setelah guru berpindah kelas atau mata pelajaran.
+      setSavedDraft(previous => applySavedDraft(previous, draftKey, saved, result.revisi));
       setGradeDraftEdits(previous => {
         const next = { ...previous };
         const outstanding = { ...next[draftKey] };
@@ -105,17 +112,22 @@ export default function SetorNilaiPage() {
       });
       return result;
     } catch (error) {
+      if (requestStarted && (!error.status || error.status === 408 || error.status >= 500)) {
+        setUncertainDrafts(previous => ({ ...previous, [draftKey]: true }));
+        showToast('Hasil penyimpanan draft belum pasti. Periksa nilai server setelah memuat ulang.', 'warning');
+        return false;
+      }
       showToast(error.message || 'Draft gagal disimpan.', 'warning');
       return false;
     }
   };
   const handleSaveDraft = async () => {
-    if (draftSaving) return; setDraftSaving(true);
+    if (draftSaving || uncertain) return; setDraftSaving(true);
     try { if (hasUnsavedGrades && await persistDraft(pendingGrades)) { refreshStudentRoster(); showToast(`Draft ${activeMapel.name} kelas ${targetClassId} tersimpan.`, 'success'); } }
     finally { setDraftSaving(false); }
   };
   const handleSubmitGrades = async () => {
-    if (!draftReady || draftSaving) return;
+    if (!draftReady || draftSaving || uncertain) return;
     const scores = currentLeger.filter(student => averageFor(student) !== '')
       .map(student => ({ nis: student.nis, score: averageFor(student) }))
       .filter(item => Number.isFinite(item.score) && item.score >= 0 && item.score <= 100);
@@ -127,7 +139,12 @@ export default function SetorNilaiPage() {
     const stsScores = Object.fromEntries(currentLeger.map(student => [student.nis, scoreFor(student)]));
     setDraftSaving(true);
     try { const saved = await persistDraft({ ...pendingGrades, ...stsScores }); if (saved) { await submitGradeDraft(assignmentId, saved.revisi); refreshStudentRoster(); showToast('Nilai telah dikirim ke leger wali kelas.', 'success'); } }
-    catch (error) { showToast(error.message || 'Nilai gagal dikirim.', 'warning'); }
+    catch (error) {
+      if (!error.status || error.status === 408 || error.status >= 500) {
+        setUncertainDrafts(previous => ({ ...previous, [draftKey]: true }));
+        showToast('Hasil pengiriman nilai belum pasti. Periksa status dan Leger setelah memuat ulang.', 'warning');
+      } else showToast(error.message || 'Nilai gagal dikirim.', 'warning');
+    }
     finally { setDraftSaving(false); }
   };
   const handleQuickFill = () => {
@@ -137,7 +154,10 @@ export default function SetorNilaiPage() {
       return;
     }
     const selectedColumn = QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn);
-    if (!selectedColumn) return;
+    if (!selectedColumn) {
+      showToast('Pilih kolom nilai tujuan terlebih dahulu.', 'warning');
+      return;
+    }
 
     const filledScores = Object.fromEntries(currentLeger.map(student => [
       quickFillColumn === 'sts' ? student.nis : student.nis + ':' + quickFillColumn,
@@ -243,15 +263,16 @@ export default function SetorNilaiPage() {
             value={quickFillColumn}
             onChange={event => setQuickFillColumn(event.target.value)}
             className="module-control"
-            disabled={locked || !currentLeger.length}
+            disabled={locked || uncertain || !currentLeger.length}
           >
+            <option value="">Pilih Kolom Nilai</option>
             {QUICK_FILL_COLUMNS.map(column => (
               <option key={column.key} value={column.key}>{column.label}</option>
             ))}
           </select>
           <input type="number" min="0" max="100" aria-label="Isi Nilai Cepat" value={quickScoreInput} onChange={event => setQuickScoreInput(event.target.value)}
-            placeholder="Isi nilai" className="module-control w-24 text-center font-mono" disabled={locked || !currentLeger.length} />
-          <button data-module-action data-action-variant="soft" data-action-tone="warning" type="button" disabled={locked || !currentLeger.length} onClick={handleQuickFill}
+            placeholder="Isi nilai" className="module-control w-24 text-center font-mono" disabled={locked || uncertain || !currentLeger.length} />
+          <button data-module-action data-action-variant="soft" data-action-tone="warning" type="button" disabled={locked || uncertain || !currentLeger.length} onClick={handleQuickFill}
             data-tooltip={`Terapkan ${QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn)?.label || 'nilai'} ke Semua Siswa`}
             aria-label={`Terapkan ${QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn)?.label || 'nilai'} ke Semua Siswa`}>
             <i aria-hidden="true" className="fa-solid fa-wand-magic-sparkles" />
@@ -259,22 +280,23 @@ export default function SetorNilaiPage() {
           <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" onClick={downloadTemplate} data-tooltip="Unduh Template DKN" aria-label="Unduh Template DKN">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={locked || !currentLeger.length} onClick={() => setIsDknModalOpen(true)}
+          <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={locked || uncertain || !currentLeger.length} onClick={() => setIsDknModalOpen(true)}
             data-tooltip="Impor Nilai DKN" aria-label="Impor Nilai DKN">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
-            disabled={locked || draftSaving || !currentLeger.length || !draftReady || !hasUnsavedGrades} onClick={handleSaveDraft}
+            disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady || !hasUnsavedGrades} onClick={handleSaveDraft}
             data-tooltip="Simpan Draft Nilai" aria-label="Simpan Draft Nilai">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="send" type="button" disabled={locked || draftSaving || !currentLeger.length || !draftReady} onClick={handleSubmitGrades}
+          <button data-module-action data-action-variant="soft" data-action-tone="send" type="button" disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady} onClick={handleSubmitGrades}
             data-tooltip="Kirim Nilai ke Wali Kelas" aria-label="Kirim Nilai ke Wali Kelas">
             <i aria-hidden="true" className="fa-solid fa-paper-plane" />
           </button>
         </div>
       </div>
-      {!currentLeger.length && <p className="module-panel text-xs text-slate-600">Belum ada data siswa untuk kelas ini.</p>}
+      {uncertain && <p role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">Hasil penyimpanan atau pengiriman belum pasti. Catat perubahan yang belum tersimpan, muat ulang halaman, lalu periksa draft, status setoran dan Leger sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
+      {!currentLeger.length && <p role={rosterError ? 'alert' : undefined} className="module-panel text-xs text-slate-600">{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Belum ada data siswa untuk kelas ini.'}</p>}
 
       {/* Tabel Input Nilai Siswa */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
@@ -327,7 +349,7 @@ export default function SetorNilaiPage() {
                       <td key={column.key} className="py-2 px-1 text-center">
                         <input type="number" min="0" max="100" aria-label={column.label + ' ' + student.nama}
                           value={gradesDraft[student.nis + ':' + column.key] ?? ''}
-                          disabled={locked}
+                          disabled={locked || uncertain}
                           onChange={event => editDraftGrades({ [student.nis + ':' + column.key]: event.target.value })}
                           className="w-14 rounded-lg border border-slate-300 px-1 py-1 text-center" />
                       </td>
@@ -337,7 +359,7 @@ export default function SetorNilaiPage() {
                         type="number"
                         min="0"
                         max="100"
-                        disabled={locked}
+                        disabled={locked || uncertain}
                         value={val}
                         onChange={e => editDraftGrades({ [student.nis]: e.target.value })}
                         className={`w-16 py-1 px-1 rounded-lg border text-center font-mono font-bold text-xs focus:ring-2 focus:ring-brand-500 outline-none transition ${
@@ -380,12 +402,15 @@ export default function SetorNilaiPage() {
         key={draftKey}
         fixedTarget
         onImport={items => {
-          const studentIds = new Set(currentLeger.map(student => student.nis));
-          const imported = Object.fromEntries(items.filter(item => studentIds.has(item.nis)).flatMap(item => [
+          if (locked || uncertain || !draftReady) { showToast('Draft belum siap, hasil belum pasti, atau Leger terkunci.', 'warning'); return false; }
+          const invalidRow = validateDknStudentIdentities(items, currentLeger);
+          if (invalidRow !== null) { showToast(`Periksa NIS pada baris ${invalidRow}: siswa tidak ditemukan atau tercatat lebih dari sekali.`, 'warning'); return false; }
+          const imported = Object.fromEntries(items.flatMap(item => [
             [item.nis, item.sts ?? item.score],
             ...Object.entries(item.uhScores || {}).map(([key, value]) => [`${item.nis}:${key}`, value]),
           ]));
           editDraftGrades(imported);
+          return true;
         }}
         isOpen={isDknModalOpen}
         onClose={() => setIsDknModalOpen(false)}

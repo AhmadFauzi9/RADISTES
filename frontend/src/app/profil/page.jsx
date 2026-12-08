@@ -47,11 +47,12 @@ function ProfileEditor({ currentUser }) {
   const [visiblePasswords, setVisiblePasswords] = useState({});
   const [feedback, setFeedback] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveUncertain, setSaveUncertain] = useState(false);
   const editedName = draftName.trim();
   const editedUsername = draftUsername.trim().toLowerCase();
   const changePassword = Object.values(passwords).some(Boolean);
   const hasChanges = editedName !== accountName || editedUsername !== username || photo !== null || removePhoto || changePassword;
-  const canSave = hasChanges && !isSaving && !photoError && (!photo || photoReady);
+  const canSave = hasChanges && !isSaving && !saveUncertain && !photoError && (!photo || photoReady);
   const avatarUrl = removePhoto ? null : (photo && photoUrl) || savedPhotoUrl;
   const previewName = draftName.trim() || accountName;
   const initials = previewName.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
@@ -179,6 +180,11 @@ function ProfileEditor({ currentUser }) {
       }
       setFeedback({ text: 'Perubahan berhasil disimpan.' });
     } catch (error) {
+      if (!error.status || error.status === 408 || error.status >= 500) {
+        setSaveUncertain(true);
+        setFeedback({ error: true, text: `${saved.length ? `Berhasil menyimpan ${saved.join(' dan ')}. ` : ''}Hasil penyimpanan ${step} belum pasti.` });
+        return;
+      }
       const message = error.status ? error.message : 'Periksa koneksi ke server dan coba lagi.';
       setFeedback({
         error: true,
@@ -307,6 +313,7 @@ function ProfileEditor({ currentUser }) {
               {feedback.text}
             </p>
           )}
+          {saveUncertain && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Hasil perubahan belum pasti. Muat ulang dan periksa informasi akun atau foto sebelum mengulangi. Jika mengganti password, password baru mungkin sudah berlaku; periksa saat masuk kembali. Permintaan sebelumnya mungkin masih diproses.</p>}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {(draftName !== accountName || draftUsername !== username || hasChanges || photoError) && (
               <button type="button" onClick={resetProfile} disabled={isSaving} className={secondaryButton}>Batalkan perubahan</button>

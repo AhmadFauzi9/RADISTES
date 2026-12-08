@@ -35,7 +35,10 @@ func (c Controller) UpdateBiodata(w http.ResponseWriter, r *http.Request, a mode
 	}
 
 	err = services.SaveBiodata(r.Context(), c.DB, a, studentID, rombelID, periodeID, fields)
+	var inputErr services.StudentInputError
 	switch {
+	case errors.As(err, &inputErr):
+		helper.Problem(w, http.StatusUnprocessableEntity, inputErr.Error())
 	case errors.Is(err, sql.ErrNoRows) && !a.Admin:
 		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses untuk mengubah biodata siswa ini.")
 	case errors.Is(err, sql.ErrNoRows):

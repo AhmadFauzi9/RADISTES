@@ -17,6 +17,12 @@ Satu mata pelajaran pada rombel dan periode yang sama hanya dapat ditugaskan kep
 
 Jika kode kurikulum sudah terpasang, kode tersebut menunjuk guru yang terdaftar. Pada impor, perbedaan nama yang bukan sekadar variasi gelar yang dikenali ditampilkan untuk diperiksa Admin; jika dilanjutkan, penugasan memakai nama dan akun guru yang terdaftar. Untuk kode yang belum terpasang, pencocokan nama mengabaikan kapitalisasi dan spasi serta gelar tertentu setelah koma, misalnya `Kumalasari, S.Pd` dan `Kumalasari, S.Pd., Gr.`. Pencocokan nama saja tidak menjamin dua orang bernama sama adalah orang yang sama.
 
+Jika respons penghapusan terpilih terputus, kedaluwarsa, atau server memberi galat 5xx, hasil satu penghapusan dianggap belum pasti dan baris berikutnya tidak dikirim. Tutup detail, muat ulang dan periksa penugasan sebelum mencoba lagi; permintaan lama mungkin masih diproses. Penahanan perubahan hanya berlaku pada halaman saat itu, bukan lintas tab atau perangkat.
+
+Perubahan guru dan penugasan satuan juga menampilkan hasil belum pasti jika respons terputus, kedaluwarsa, atau server memberi galat 5xx. Tutup formulir, muat ulang, dan periksa data sebelum mengulangi; permintaan sebelumnya dapat saja sudah tersimpan atau masih diproses.
+
+Saat penambahan, impor, atau edit penugasan sedang diproses, tombol pengiriman dinonaktifkan sampai operasi selesai agar permintaan yang sama tidak terkirim berulang.
+
 ## Impor dari Excel
 
 1. Buka **Impor Penugasan Excel** dan unduh template.
@@ -27,7 +33,7 @@ Impor ini untuk berkas yang dipilih Admin, bukan migrasi otomatis data lama dari
 
 ## Akun bersama
 
-Guru yang juga wali kelas memakai satu akun dan sandi yang sama. Jika guru belum memiliki akun, sistem membuat akun saat penugasan disimpan; username diupayakan dari kata pertama nama, lalu kata berikutnya jika sudah digunakan. Admin dapat melihat sandi yang tersedia atau meresetnya melalui kolom akun. Perubahan sandi berlaku untuk akun yang sama pada kedua menu. [Panduan sandi wali](06-wali-kelas.md#bagikan-sandi-awal) · [Profil Akun](02-profil-akun.md)
+Guru yang juga wali kelas memakai satu akun dan sandi yang sama. Jika guru belum memiliki akun, sistem membuat akun saat guru atau penugasan disimpan. Username dicoba dari kata nama yang dapat digunakan, lalu kata berikutnya; singkatan awal seperti **Ah.** dilewati jika ada kata nama berikutnya. Jika semua kandidat nama sudah dipakai, server mencoba kandidat pertama ditambah kode kurikulum, misalnya `fauzi35`. Jika kode tidak tersedia atau gabungannya sudah dipakai, penyimpanan dihentikan agar Admin memeriksa data. Admin dapat melihat sandi yang tersedia atau meresetnya melalui kolom akun. Perubahan sandi berlaku untuk akun yang sama pada kedua menu. [Panduan sandi wali](06-wali-kelas.md#bagikan-sandi-awal) · [Profil Akun](02-profil-akun.md)
 
 ## Kode kurikulum dan hapus guru
 

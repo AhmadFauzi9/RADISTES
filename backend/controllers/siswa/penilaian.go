@@ -142,7 +142,7 @@ func (c Controller) ReadSubmissionStatuses(w http.ResponseWriter, r *http.Reques
 		helper.Problem(w, http.StatusBadRequest, "ID periode tidak valid.")
 		return
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.kode,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=?)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.kode,g.nama,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim,s.id,DATE_FORMAT(s.dikirim_pada,'%Y-%m-%dT%H:%i:%s.%fZ'),(SELECT COUNT(*) FROM detail_setoran_nilai detail WHERE detail.setoran_id=s.id) FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id LEFT JOIN setoran_nilai s ON s.penugasan_id=p.id AND s.revisi=d.revisi_terkirim WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=?)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		gradeFailure(w, err)
 		return
@@ -151,22 +151,35 @@ func (c Controller) ReadSubmissionStatuses(w http.ResponseWriter, r *http.Reques
 	type item struct {
 		ID           uint64  `json:"penugasan_id"`
 		Teacher      string  `json:"kode_guru"`
+		TeacherName  string  `json:"nama_guru"`
 		Class        string  `json:"rombel"`
 		Subject      string  `json:"mapel_kode"`
 		Revision     uint64  `json:"revisi"`
 		SentRevision *uint64 `json:"revisi_terkirim"`
+		SubmissionID *uint64 `json:"setoran_id"`
+		SubmittedAt  *string `json:"dikirim_pada"`
+		StudentCount int     `json:"jumlah_siswa"`
 	}
 	result := []item{}
 	for rows.Next() {
 		var row item
 		var sent sql.NullInt64
-		if err = rows.Scan(&row.ID, &row.Teacher, &row.Class, &row.Subject, &row.Revision, &sent); err != nil {
+		var submission sql.NullInt64
+		var submittedAt sql.NullString
+		if err = rows.Scan(&row.ID, &row.Teacher, &row.TeacherName, &row.Class, &row.Subject, &row.Revision, &sent, &submission, &submittedAt, &row.StudentCount); err != nil {
 			gradeFailure(w, err)
 			return
 		}
 		if sent.Valid {
 			v := uint64(sent.Int64)
 			row.SentRevision = &v
+		}
+		if submission.Valid {
+			id := uint64(submission.Int64)
+			row.SubmissionID = &id
+		}
+		if submittedAt.Valid {
+			row.SubmittedAt = &submittedAt.String
 		}
 		result = append(result, row)
 	}

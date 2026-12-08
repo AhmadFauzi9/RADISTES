@@ -1,0 +1,200 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"radistes/backend/middleware"
+	"radistes/backend/migrations"
+	"radistes/backend/models"
+	"radistes/backend/routes"
+	"radistes/backend/seed"
+	"radistes/backend/services"
+	"radistes/backend/third_party/mysql"
+)
+
+// Exercise the real router with an isolated database and authenticated sessions.
+func TestArchiveHTTPMariaDB(t *testing.T) {
+	dsn := os.Getenv("RADISTES_ARCHIVE_HTTP_TEST_DB_DSN")
+	if dsn == "" {
+		t.Skip("set RADISTES_ARCHIVE_HTTP_TEST_DB_DSN to a fresh _test_dev database")
+	}
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
+		t.Fatal("test database must end in _test_dev")
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	var n int
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()").Scan(&n); err != nil || n != 0 {
+		t.Fatal("database must be empty")
+	}
+	if err = migrations.Apply(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	const password = "PasswordUji123!"
+	if err = seed.Demo(ctx, db, cfg.DBName, password); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = services.SaveSubjectCatalog(ctx, db, []services.SubjectCatalogItem{{ID: "ipa", Code: "IPA", Name: "Sains Uji", Active: true}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = services.SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sekolah Uji", "judulRaport": "Raport Uji", "tglRaport": "1 Januari", "kepalaMadrasah": "Kepala Uji", "semester": "GANJIL"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	var period, class uint64
+	if err = db.QueryRowContext(ctx, "SELECT p.id,r.id FROM periode_penilaian p JOIN rombel r ON r.tahun_ajaran_id=p.tahun_ajaran_id WHERE r.kode='7A'").Scan(&period, &class); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "INSERT INTO nilai_leger(periode_id,rombel_id,siswa_id,mapel_kode,nilai) SELECT periode_id,rombel_id,siswa_id,'ipa',80 FROM keanggotaan_rombel WHERE periode_id=? AND rombel_id=?", period, class); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.SetLegerLock(ctx, db, models.Account{Admin: true}, period, class, true); err != nil {
+		t.Fatal(err)
+	}
+	login := func(username string) string {
+		t.Helper()
+		token, _, e := services.Login(ctx, db, username, password)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return token
+	}
+	admin, wali, guru := login("admin-demo"), login("wali-demo"), login("guru-demo")
+	mux := routes.NewWithRecovery(db, false, nil)
+	call := func(method, path, token, contentType string, body []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, bytes.NewReader(body))
+		if token != "" {
+			r.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+		}
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	base := fmt.Sprintf("/api/v1/rombel/%d/arsip-raport", class)
+	query := fmt.Sprintf("?periode_id=%d", period)
+	if r := call(http.MethodGet, base+"/sumber"+query, "", "", nil); r.Code != 401 {
+		t.Fatalf("anonymous source: %d", r.Code)
+	}
+	for _, token := range []string{wali, guru} {
+		if r := call(http.MethodGet, base+"/sumber"+query, token, "", nil); r.Code != 403 {
+			t.Fatalf("non-admin source: %d", r.Code)
+		}
+	}
+	prepared := call(http.MethodGet, base+"/sumber"+query, admin, "", nil)
+	if prepared.Code != 200 {
+		t.Fatalf("prepare: %d %s", prepared.Code, prepared.Body.String())
+	}
+	var source struct {
+		SHA256 string `json:"sha256"`
+		Source struct {
+			Students []struct {
+				ID uint64 `json:"id"`
+			} `json:"siswa"`
+		} `json:"sumber"`
+	}
+	if err = json.Unmarshal(prepared.Body.Bytes(), &source); err != nil || len(source.Source.Students) != 2 || len(source.SHA256) != 64 {
+		t.Fatalf("source: %+v %v", source, err)
+	}
+	pdf := []byte("%PDF-1.4\ncontoh sintetis\n%%EOF\n")
+	form := func(hash, reason string, ids []uint64) ([]byte, string) {
+		t.Helper()
+		var buf bytes.Buffer
+		writer := multipart.NewWriter(&buf)
+		if e := writer.WriteField("sha256", hash); e != nil {
+			t.Fatal(e)
+		}
+		if reason != "" {
+			if e := writer.WriteField("alasan", reason); e != nil {
+				t.Fatal(e)
+			}
+		}
+		for _, id := range ids {
+			part, e := writer.CreateFormFile("dokumen", fmt.Sprintf("%d.pdf", id))
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = part.Write(pdf); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if e := writer.Close(); e != nil {
+			t.Fatal(e)
+		}
+		return buf.Bytes(), writer.FormDataContentType()
+	}
+	ids := []uint64{source.Source.Students[0].ID, source.Source.Students[1].ID}
+	body, ctype := form(source.SHA256, "", ids[:1])
+	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
+		t.Fatalf("incomplete upload: %d %s", r.Code, r.Body.String())
+	}
+	body, ctype = form(source.SHA256, "", ids)
+	if r := call(http.MethodPost, base+query, wali, ctype, body); r.Code != 403 {
+		t.Fatalf("wali publication: %d", r.Code)
+	}
+	result := call(http.MethodPost, base+query, admin, ctype, body)
+	if result.Code != 201 {
+		t.Fatalf("publish: %d %s", result.Code, result.Body.String())
+	}
+	var published struct {
+		ID      uint64 `json:"id"`
+		Version uint32 `json:"versi"`
+	}
+	if err = json.Unmarshal(result.Body.Bytes(), &published); err != nil || published.ID == 0 || published.Version != 1 {
+		t.Fatalf("published: %+v %v", published, err)
+	}
+	if r := call(http.MethodGet, base+query, wali, "", nil); r.Code != 200 || !strings.Contains(r.Body.String(), `"versi":1`) {
+		t.Fatalf("wali list: %d %s", r.Code, r.Body.String())
+	}
+	if r := call(http.MethodGet, base+query, guru, "", nil); r.Code != 403 {
+		t.Fatalf("guru list: %d", r.Code)
+	}
+	studentPath := fmt.Sprintf("/api/v1/arsip-raport/%d/siswa", published.ID)
+	if r := call(http.MethodGet, studentPath, wali, "", nil); r.Code != 200 || !strings.Contains(r.Body.String(), "Siswa Uji Satu") {
+		t.Fatalf("student list: %d %s", r.Code, r.Body.String())
+	}
+	pdfPath := fmt.Sprintf("%s/%d", studentPath, ids[0])
+	got := call(http.MethodGet, pdfPath, wali, "", nil)
+	if got.Code != 200 || !bytes.Equal(got.Body.Bytes(), pdf) || got.Header().Get("Content-Type") != "application/pdf" || got.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("PDF: %d %s", got.Code, got.Body.String())
+	}
+	if r := call(http.MethodGet, pdfPath, guru, "", nil); r.Code != 403 {
+		t.Fatalf("guru download: %d", r.Code)
+	}
+	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
+		t.Fatalf("missing republication reason: %d", r.Code)
+	}
+	if _, err = services.SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sekolah Baru", "judulRaport": "Raport Uji", "tglRaport": "1 Januari", "kepalaMadrasah": "Kepala Uji", "semester": "GANJIL"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	body, ctype = form(source.SHA256, "Koreksi uji", ids)
+	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
+		t.Fatalf("stale source: %d", r.Code)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM raport_penerbitan").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("partial publication: %d %v", n, err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE raport_penerbitan_pdf_bagian SET data_bagian=CONCAT('X',SUBSTRING(data_bagian,2)) WHERE penerbitan_id=? AND siswa_id=? AND urutan=0", published.ID, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if r := call(http.MethodGet, pdfPath, wali, "", nil); r.Code != 500 || r.Header().Get("Content-Type") == "application/pdf" {
+		t.Fatalf("corrupted download: %d", r.Code)
+	}
+}

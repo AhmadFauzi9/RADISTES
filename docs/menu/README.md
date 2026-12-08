@@ -6,7 +6,7 @@ Pola penulisan dan pembaruan dokumen dijelaskan dalam [Pola Dokumentasi RADISTES
 
 Ruang lingkup dan batas pemeriksaan pembaruan dokumentasi dicatat dalam [Catatan Pembaruan Dokumentasi](../catatan-pembaruan-dokumentasi.md).
 
-Mulai dari berkas **01 Login dan Setup Admin**, lalu ikuti nomor nama berkas sampai **13 Pengaturan**. Nomor menunjukkan urutan baca yang disarankan; panduan setiap menu juga dapat dibuka langsung sesuai kebutuhan. Untuk pengembangan, setelah alur akun lanjutkan integrasi **Data Siswa** ke API Go yang sudah tersedia. Uji dulu pada satu rombel dan satu periode STS, misalnya **7A, STS Ganjil 2026/2027** dengan data contoh.
+Mulai dari berkas **01 Login dan Setup Admin**, lalu gunakan panduan sesuai menu; panduan master kelas dan tahun ajaran tersedia pada nomor 14 dan 15. Untuk pengujian, gunakan satu rombel dan satu periode STS, misalnya **7A, STS Ganjil 2026/2027** dengan data contoh. Pekerjaan yang belum terbukti selesai dicatat di [daftar pekerjaan](../../DAFTAR-PEKERJAAN-BELUM-SELESAI.md).
 
 ## Pilih menu
 
@@ -15,16 +15,17 @@ Mulai dari berkas **01 Login dan Setup Admin**, lalu ikuti nomor nama berkas sam
 | Login dan Setup Admin | Terhubung ke Go dan MariaDB. | [Login dan Setup](01-login-dan-setup.md) |
 | Profil Akun | Terhubung ke Go untuk Admin, Wali Kelas, dan Guru Mapel. | [Profil Akun](02-profil-akun.md) |
 | Keamanan Akun dan Lupa Password Admin | Terhubung ke Go. Pengiriman email memakai konfigurasi SMTP. | [Keamanan Akun](03-keamanan-akun.md) |
-| Aktivitas Akun Admin | Tampilan sudah ada. Pencatatan aktivitas dan API daftar belum terhubung. | [Aktivitas Akun](04-riwayat-aktivitas.md) |
+| Aktivitas Akun Admin | Login dan perubahan sandi berhasil dicatat; daftar akun sendiri juga membaca riwayat pemulihan yang berhasil. | [Aktivitas Akun](04-riwayat-aktivitas.md) |
 | Data Siswa | Identitas, biodata, keanggotaan, nilai dan data pendukung siswa terhubung ke Go/MySQL untuk periode STS. | [Data Siswa](05-data-siswa.md) |
 | Data Master → Wali Kelas | Simpan, impor, dan hapus penugasan menggunakan Go; akun baru dibuat jika diperlukan. | [Wali Kelas](06-wali-kelas.md) |
 | Data Master → Guru Mapel | Identitas, akun, dan penugasan terhubung ke Go/MySQL; mapel baru diperiksa terhadap katalog server. | [Guru Mapel](07-guru-mapel.md) |
 | Data Master → Mata Pelajaran | Katalog, urutan, dan status aktif disimpan di server; inisialisasi dan perubahan lintas sesi diuji dengan data sintetis. | [Mata Pelajaran](08-mata-pelajaran.md) |
-| Dashboard dan Nilai Terbaik | Ringkasan, penugasan, dan peringkat memakai data yang tersedia di frontend. | [Dashboard dan Nilai Terbaik](09-dashboard-dan-nilai-terbaik.md) |
+| Dashboard dan Nilai Terbaik | Ringkasan dihitung di frontend dari data server yang berhasil dimuat; lonceng Admin/Wali menampilkan setoran terakhir, bukan status belum dibaca. | [Dashboard dan Nilai Terbaik](09-dashboard-dan-nilai-terbaik.md) |
 | Setor Nilai | Draft, status kirim dan nilai Leger disimpan di Go/MySQL. | [Setor Nilai](10-setor-nilai.md) |
 | Leger | Nilai, koreksi, data pendukung dan kunci kelas disimpan di Go/MySQL; statistik dihitung frontend. | [Leger](11-leger.md) |
-| Raport | Pratinjau, cetak, dan ekspor memakai data dari frontend. | [Raport](12-raport.md) |
+| Raport | Identitas, nilai, data pendukung, pengaturan dan tanda tangan dibaca dari server; pratinjau dan PDF dibuat di frontend. Arsip versi tersedia, dengan batas pemeriksaan kesesuaian PDF terhadap sumber. | [Raport](12-raport.md) |
 | Pengaturan | Kop, semester, dan tanda tangan disimpan di server; aktivasi tahun adalah operasi terpisah. | [Pengaturan Raport](13-pengaturan.md) |
+| Pengaturan → Kelas & Tahun Ajaran | Master kelas dan tahun ajaran dikelola di server pada satu halaman. | [Master Kelas](14-master-kelas.md) · [Master Tahun Ajaran](15-master-tahun-ajaran.md) |
 
 Data yang tersimpan di browser mengikuti browser yang dipakai. Data di memori aplikasi bisa hilang saat halaman dimuat ulang. Data yang benar-benar disimpan melalui Go menggunakan database dan dapat dibaca lintas perangkat sesuai izin akun; hal ini tidak berlaku otomatis untuk semua menu.
 
@@ -63,8 +64,3 @@ backend/cmd/radistes/         Uji integrasi dengan MariaDB
 4. Uji alur dari peran yang tepat. Untuk data yang sudah terhubung, periksa hasil setelah muat ulang dan dari akun lain yang berhak melihatnya.
 
 Untuk melihat alur dari penyiapan rombel sampai cetak raport, gunakan [Alur Penggunaan RADISTES](../workflow-radistes.md). Untuk menyiapkan server Go dan database lokal, gunakan [Panduan Backend](../../backend/README.md).
-# Master kelas
-
-[14. Master Kelas](14-master-kelas.md)
-
-[15. Master Tahun Ajaran](15-master-tahun-ajaran.md)

@@ -27,7 +27,7 @@ function RaportSignature({ title, name, identifier, signature, signatureAlt }) {
   );
 }
 
-export default function PrintableRaport({ student, schoolSettings, classInfo, parentName, subjects = MATA_PELAJARAN, waliReportSettings = {}, totalStudents = 29 }) {
+export default function PrintableRaport({ student, schoolSettings, classInfo, parentName, subjects = MATA_PELAJARAN, waliReportSettings = {}, totalStudents = 29, archiveMode = false }) {
   if (!student) return null;
 
   const grades = student.grades || {};
@@ -38,7 +38,7 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
     ? `NIP. ${nipKepala}`
     : `NIPY. ${nipyKepala || '-'}`;
 
-  const { total, avg } = hitungStatistikSiswa(grades, subjects);
+  const { total, avg, countFilled } = hitungStatistikSiswa(grades, subjects);
 
   const mainSubjects = subjects.filter(subject => subject.group !== 'Mulok');
   const mulokSubjects = subjects.filter(subject => subject.group === 'Mulok');
@@ -174,22 +174,22 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
           {/* Jumlah & Rerata */}
           <tr className="border-b border-black font-bold text-[11px] bg-gray-50">
             <td colSpan="3" className="border-r border-black text-center py-1 px-2">Jumlah Nilai</td>
-            <td className="border-r border-black text-center py-1 font-mono">{total}</td>
+            <td className="border-r border-black text-center py-1 font-mono">{countFilled ? total : '-'}</td>
             <td colSpan="2" className="py-1 px-2 text-[10px] italic">
-              {total ? terbilangNilai(total) : '-'}
+              {countFilled ? terbilangNilai(total) : '-'}
             </td>
           </tr>
           <tr className="border-b border-black font-bold text-[11px] bg-gray-50">
             <td colSpan="3" className="border-r border-black text-center py-1 px-2">Rata-rata</td>
-            <td className="border-r border-black text-center py-1 font-mono">{avg}</td>
+            <td className="border-r border-black text-center py-1 font-mono">{countFilled ? avg : '-'}</td>
             <td colSpan="2" className="py-1 px-2 text-[10px] italic">
-              {avg ? terbilangNilai(Math.round(avg)) : '-'}
+              {countFilled ? terbilangNilai(Math.round(avg)) : '-'}
             </td>
           </tr>
           <tr className="border-b border-black font-bold text-[11px]">
             <td colSpan="2" className="border-r border-black py-1 px-2">Peringkat Kelas Ke-</td>
             <td colSpan="4" className="py-1 px-2">
-              <span className="font-mono text-[12px] font-extrabold underline">{student.ranking || 1}</span> dari <span className="font-mono">{totalStudents}</span> siswa
+              <span className="font-mono text-[12px] font-extrabold underline">{countFilled && student.ranking ? student.ranking : '-'}</span> dari <span className="font-mono">{totalStudents}</span> siswa
             </td>
           </tr>
         </tbody>
@@ -210,9 +210,9 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
           <tbody>
             <tr className="border-b border-black">
               <td className="border-r border-black text-center py-1 font-mono">1.</td>
-              <td className="border-r border-black py-1 px-2">{student.pengembanganDiri?.jenis || 'Pramuka'}</td>
+              <td className="border-r border-black py-1 px-2">{student.pengembanganDiri?.jenis || '–'}</td>
               <td className="border-r border-black text-center py-1 px-2 font-semibold">{predikatPengembanganDiri(student.pengembanganDiri?.nilai) || '–'}</td>
-              <td className="py-1 px-2">{student.pengembanganDiri?.keterangan || 'Mengikuti kegiatan dengan aktif'}</td>
+              <td className="py-1 px-2">{student.pengembanganDiri?.keterangan || '–'}</td>
             </tr>
           </tbody>
         </table>
@@ -229,21 +229,21 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
                 <td className="w-6 font-mono">1.</td>
                 <td className="w-36">Izin</td>
                 <td className="w-3">:</td>
-                <td className="font-mono font-bold">{student.absensi?.izin ?? 0}</td>
+                <td className="font-mono font-bold">{student.absensi?.izin ?? '–'}</td>
                 <td>Hari</td>
               </tr>
               <tr>
                 <td className="font-mono">2.</td>
                 <td>Sakit</td>
                 <td>:</td>
-                <td className="font-mono font-bold">{student.absensi?.sakit ?? 0}</td>
+                <td className="font-mono font-bold">{student.absensi?.sakit ?? '–'}</td>
                 <td>Hari</td>
               </tr>
               <tr>
                 <td className="font-mono">3.</td>
                 <td>Tanpa Keterangan</td>
                 <td>:</td>
-                <td className="font-mono font-bold">{student.absensi?.alpa ?? 0}</td>
+                <td className="font-mono font-bold">{student.absensi?.alpa ?? '–'}</td>
                 <td>Hari</td>
               </tr>
             </tbody>
@@ -259,19 +259,19 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
                 <td className="w-6 font-mono">1.</td>
                 <td className="w-36">Kelakuan / Ketaatan</td>
                 <td className="w-3">:</td>
-                <td className="font-bold">{student.akhlak?.kelakuan?.ket || 'Baik'}</td>
+                <td className="font-bold">{student.akhlak?.kelakuan?.ket || '–'}</td>
               </tr>
               <tr>
                 <td className="font-mono">2.</td>
                 <td>Kerajinan / Disiplin</td>
                 <td>:</td>
-                <td className="font-bold">{student.akhlak?.kerajinan?.ket || 'Baik'}</td>
+                <td className="font-bold">{student.akhlak?.kerajinan?.ket || '–'}</td>
               </tr>
               <tr>
                 <td className="font-mono">3.</td>
                 <td>Kerapian / Kebersihan</td>
                 <td>:</td>
-                <td className="font-bold">{student.akhlak?.kerapian?.ket || 'Baik'}</td>
+                <td className="font-bold">{student.akhlak?.kerapian?.ket || '–'}</td>
               </tr>
             </tbody>
           </table>
