@@ -8,6 +8,23 @@
 
 Satu mata pelajaran pada rombel dan periode yang sama hanya dapat ditugaskan kepada satu guru aktif. Penugasan pada rombel atau periode lain tetap diperbolehkan. Jika data lama mengandung penugasan ganda, Admin dapat mengakhiri penugasan yang tidak digunakan. Penugasan yang diakhiri tidak lagi memberi akses atau menerima setoran, sementara draft, riwayat setoran, dan nilai Leger tetap tersimpan. Guru pengganti dapat ditugaskan; nilai di Leger tetap ada sampai dikoreksi atau dikirim ulang oleh guru pengganti.
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Perilaku untuk Admin |
+| --- | --- |
+| Kotak pilih guru / kepala tabel | Memilih satu guru atau seluruh guru pada halaman saat ini. Pilihan dapat tetap ada saat filter atau halaman berubah. |
+| **Tambah Guru** | Membuka formulir kode dan nama; **Simpan Guru** membuat atau mengaitkan identitas dan akun sesuai pemeriksaan server. |
+| **Tambah Penugasan Guru** | Membuka pilihan guru, mapel dan rombel. **Simpan Penugasan** mengirim penugasan baru. |
+| **Impor Penugasan Excel** | Membuka impor; **Unduh Template Excel** membuat template dan **Impor Penugasan** mengirim baris yang dibaca. |
+| **Unduh Excel** | Membuka pilihan ekspor dengan atau tanpa username dan password. Ekspor menggunakan guru terpilih jika ada, atau semua guru sesuai filter jika tidak ada pilihan. Sandi yang tidak dapat dibaca ditulis sebagai tidak tersedia. |
+| **Hapus Terpilih** | Meminta konfirmasi penghapusan guru dan akun yang dipilih, lalu mengirim satu guru per permintaan. Guru dengan penugasan aktif atau riwayat yang dilindungi ditolak; yang belum terhapus tetap terpilih. Jika hasil suatu permintaan belum pasti, baris berikutnya tidak dikirim. |
+| **Detail Penugasan** | Menampilkan seluruh penugasan guru. Di dalamnya, kotak pilih dan tombol hapus dapat mengakhiri satu atau beberapa penugasan; **Tutup** menutup detail. Penghapusan penugasan berbeda dari penghapusan guru dan akunnya. |
+| **Edit Penugasan** | Membuka formulir untuk mengubah penugasan guru pada mapel yang dipilih; **Simpan Perubahan** mengirim perubahan. |
+| **Hapus Guru dan Akun** | Meminta konfirmasi dan menghapus satu guru beserta akunnya jika pemeriksaan penugasan dan riwayat mengizinkan. |
+| Ikon mata / kunci pada kolom password | Mata menampilkan atau menyembunyikan sandi yang tersedia; kunci meminta konfirmasi untuk membuat sandi baru. |
+
+**Belum tersedia:** tombol **Edit Terpilih** untuk mengubah kode, nama, dan penugasan beberapa guru. Tombol pilihan, hapus terpilih dan ekspor yang baru ditambahkan belum diuji secara interaktif di browser.
+
 ## Tambah dan edit penugasan
 
 1. Masuk sebagai Admin, pilih tahun ajaran aktif dan semester, lalu buka **Data Master → Guru Mapel**. Jika guru belum ada atau belum memiliki kode kurikulum, tekan tombol **Tambah Guru Mapel**, isi kode dan nama lengkap, lalu simpan. Guru baru mendapat akun; guru yang namanya cocok secara unik memakai identitas dan akun yang sudah ada. Bila ada beberapa nama yang cocok, pilih guru yang benar saat diminta.

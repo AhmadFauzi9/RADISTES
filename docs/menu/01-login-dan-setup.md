@@ -1,5 +1,16 @@
 # Login dan Setup Admin
 
+## Fungsi tombol
+
+| Tombol | Perilaku |
+| --- | --- |
+| **Login / Masuk ke Dashboard** | Mengirim username dan password; setelah berhasil aplikasi membuka portal sesuai peran. |
+| **Lupa Password Admin** | Membuka alur pemulihan Admin dengan Authenticator dan email atau kode cadangan. |
+| **Buat Admin Pertama** | Mengirim data setup awal dan token sesuai syarat server; formulir hanya tersedia bila status server mengizinkannya. **Kembali ke Login** membuka halaman masuk. |
+| **Logout / Keluar dari Akun** | Mengakhiri sesi dan kembali ke layar masuk. |
+
+Langkah, syarat dan batas pengujiannya dijelaskan di bawah; pemeriksaan tombol berdasarkan kode tidak membuktikan lingkungan sekolah sudah diuji.
+
 **Cakupan:** Admin, Wali Kelas, dan Guru Mapel; setup awal khusus Admin.
 
 **Batas verifikasi:** Jalur kode dan uji MariaDB dicantumkan di bawah. Pengujian pada database atau browser yang sedang dipakai belum dicatat di dokumen ini. Startup menerapkan migrasi; gunakan database uji yang sudah ditentukan.

@@ -1,5 +1,14 @@
 # Pengaturan Raport
 
+## Fungsi tombol dan kontrol
+
+| Tombol atau kontrol | Perilaku |
+| --- | --- |
+| Pemilih logo dan tanda tangan | Membuka pemilih gambar dan menampilkan pratinjau; aset menjadi pengaturan server setelah penyimpanan berhasil. |
+| Ikon informasi tahun pelajaran | Menampilkan keterangan bahwa pilihan berasal dari Master Tahun Ajaran dan berlaku setelah disimpan. |
+| **Simpan Pengaturan Raport** | Admin menyimpan pengaturan sekolah; pilihan tahun aktif dan pengaturan raport diproses sebagai operasi terpisah. |
+| **Simpan Pengaturan Wali Kelas** | Wali menyimpan NIPY dan tanda tangannya untuk penugasan yang berlaku. |
+
 **Cakupan:** Pengaturan raport oleh Admin dan Wali Kelas.
 
 **Batas:** Pengaturan dan aset dibaca dari Go/MySQL. Pengujian lintas sesi menggunakan data sintetis; hasil cetak pada perangkat sekolah masih perlu diperiksa.
@@ -19,6 +28,8 @@ Gambar disimpan dan dibaca dalam potongan kecil dalam satu transaksi agar pengat
 3. Klik **Simpan Pengaturan Raport**. Buka Dashboard dan pratinjau Raport untuk memeriksa tampilan.
 
 Logo dan tanda tangan kepala menggunakan batas input yang sama dengan tanda tangan wali: PNG, JPEG, atau WebP hingga 1 MiB per file. Aplikasi membaca gambar untuk memeriksa apakah file dapat dibuka, tetapi pemeriksaan ini tidak menjamin ketajamannya pada hasil cetak.
+
+Formulir NIPY kepala dan wali membatasi isian baru hingga 18 karakter; NIPY 14 digit tetap dapat digunakan. Pembatasan ini berlaku pada formulir, bukan validasi panjang baru pada API.
 
 Pengaktifan tahun dan penyimpanan pengaturan dilakukan melalui permintaan terpisah. Jika tahun berhasil diaktifkan tetapi penyimpanan pengaturan gagal, tahun tetap aktif dan halaman menampilkan peringatan. Periksa tahun aktif serta pengaturan yang tersimpan sebelum mencoba lagi.
 

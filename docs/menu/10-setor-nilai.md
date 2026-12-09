@@ -1,10 +1,26 @@
 # Setor Nilai
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Perilaku |
+| --- | --- |
+| Pilihan kelas, bagian dan mapel | Guru memilih penugasan yang akan diisi; Admin menggunakan filter pada tabel pemantauan. |
+| **Terapkan nilai ke semua siswa** | Guru memilih kolom dan angka isi cepat, lalu menerapkannya ke semua siswa dalam rombel, termasuk halaman tabel lain. |
+| **Unduh Template DKN** | Mengunduh template untuk kelas dan mapel yang dipilih. |
+| **Impor Nilai DKN** | Membuka modal unggah. **Unduh Contoh DKN** menyediakan template, **Masukkan ke Draf** memasukkan nilai yang diterima ke draft, dan **Batal** menutup modal. Draft harus disimpan untuk bertahan di server. |
+| **Simpan Draft Nilai** | Menyimpan isian draft; langkah ini belum mengirim nilai ke Leger. |
+| **Kirim Nilai ke Wali Kelas** | Mengirim draft yang memenuhi syarat; server memeriksa kelengkapan, revisi, penugasan dan kunci sebelum memperbarui nilai Leger. |
+| **Ekspor Excel** pada tabel Admin | Mengunduh data pemantauan sesuai filter. |
+
 **Cakupan:** Pengisian dan pengiriman nilai guru serta pemantauan Admin.
 
 **Batas:** Katalog mapel, penugasan, dan pengaturan raport dibaca dari server. Pengujian lintas sesi memakai data sintetis, bukan data sekolah.
 
 Impor DKN guru memasukkan nilai ke draft dan tidak langsung mengubah Leger. Baris bernilai kosong atau tidak valid ditampilkan beserta nomor barisnya; baris valid dapat diproses. NIS yang tidak cocok atau ganda menghentikan pemasukan ke draft agar tidak ada nilai yang diam-diam dilewati. Nilai nol diterima. Saat Leger terkunci, draft tidak dapat diubah.
+
+**Keputusan pemilik, 10 Desember 2026:** baris dengan nilai tidak valid dilaporkan bersama alasannya, sementara baris yang valid tetap dapat diproses. Perbaiki dan unggah ulang file untuk memasukkan baris yang gagal.
+
+Baris tanpa nama yang masih berisi nilai UH atau STS juga dilaporkan agar dapat diperbaiki. Nama siswa yang diawali kata “Rata” tidak otomatis dianggap baris rekap; identitasnya tetap diperiksa terhadap daftar siswa.
 
 Jika daftar siswa dan nilai gagal dimuat, halaman menampilkan pesan kegagalan. Periksa koneksi dan muat ulang sebelum mengisi atau mengirim nilai; kegagalan ini tidak berarti rombel tidak memiliki siswa.
 

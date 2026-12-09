@@ -10,6 +10,21 @@ Portal wali memakai penugasan yang dikembalikan server untuk periode STS aktif. 
 
 **Bukti kode:** [Layanan penugasan](../../backend/services/wali_assignment.go) menyimpan rombel, identitas guru, akun baru, dan penugasan dalam transaksi. [Halaman Wali Kelas](../../frontend/src/app/wali-kelas/page.jsx) mengirim data ke API dan membaca hasil server. Nama serta nomor telepon pada rombel yang belum memiliki penugasan tersimpan ditampilkan kosong; nama bawaan frontend tidak otomatis disimpan.
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Perilaku untuk Admin |
+| --- | --- |
+| Kotak pilih baris / kepala tabel | Memilih rombel satu per satu atau semua baris pada halaman saat ini untuk tindakan terpilih. |
+| **Tambah Penugasan Wali Kelas** | Membuka formulir rombel kosong, nama dan telepon; **Simpan** mengirim penugasan dan **Batal** menutup formulir. |
+| **Edit Terpilih** | Membuka tabel nama dan telepon setiap rombel terpilih. Nama setiap baris wajib diisi. **Simpan Perubahan** mengirim satu batch; **Batal** menutup tanpa mengirim. Gunakan hapus untuk mengosongkan penugasan. |
+| **Hapus Terpilih** | Menampilkan konfirmasi untuk mengosongkan penugasan rombel yang dipilih. Konfirmasi mengirim perubahan; **Batal** membatalkannya. Akun guru tetap ada. |
+| **Ekspor Excel** | Mengunduh seluruh rombel yang tersedia, termasuk yang tersembunyi filter. |
+| **Impor Excel Wali Kelas** | Membuka modal pemilihan file. **Unduh Template Kelas** membuat template, **Terapkan Penugasan Wali Kelas** menyimpan hasil yang telah diperiksa, dan **Batal** menutup modal. |
+| **Ubah Penugasan Guru** / **Hapus Penugasan** | Ikon pada baris membuka formulir edit atau meminta konfirmasi hapus untuk rombel tersebut. |
+| Ikon mata / kunci pada kolom password | Mata menampilkan atau menyembunyikan sandi yang tersedia; kunci membuka konfirmasi reset sandi. Sandi lama yang tidak tersedia hanya dapat diganti lewat reset. |
+
+Edit terpilih diperiksa berdasarkan kode dan memakai pemeriksaan perubahan asal yang sama dengan penyimpanan wali lainnya; pengujian interaktif browser untuk tombol baru masih diperlukan.
+
 ## Lihat atau ubah penugasan
 
 1. Masuk sebagai Admin, lalu buka **Data Master → Wali Kelas**.

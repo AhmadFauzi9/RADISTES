@@ -1,5 +1,13 @@
 # Master Kelas
 
+## Fungsi tombol
+
+| Tombol atau kontrol | Perilaku untuk Admin |
+| --- | --- |
+| Pilihan **Tingkat** dan **Bagian** | Menentukan kelas baru; pratinjau memperlihatkan gabungan pilihan. |
+| **Tambah** pada Master Kelas | Mengirim kelas baru ke server setelah validasi. |
+| **Hapus Kelas** | Membuka konfirmasi penghapusan; server menolak kelas yang sudah dipakai. **Batal** membatalkan. |
+
 **Cakupan:** Admin mengatur satu daftar kelas bersama untuk semua tahun ajaran. Penugasan dan data rombel tetap mengikuti tahun ajaran dan periode.
 
 1. Buka **Pengaturan → Kelas & Tahun Ajaran**, lalu lihat bagian **Master Kelas**.

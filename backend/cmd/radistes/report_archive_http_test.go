@@ -89,6 +89,82 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
+	// These endpoints expose teacher credentials or mutate shared master data.
+	// Verify the real session middleware and handlers with both non-admin roles.
+	for _, endpoint := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/akun-guru"},
+		{http.MethodPost, "/api/v1/akun-guru/siapkan"},
+		{http.MethodPost, "/api/v1/akun-guru/guru-uji/password-sementara"},
+		{http.MethodGet, "/api/v1/guru"},
+		{http.MethodPost, "/api/v1/guru"},
+		{http.MethodDelete, "/api/v1/guru/1"},
+		{http.MethodPost, "/api/v1/guru-mapel"},
+		{http.MethodDelete, "/api/v1/guru-mapel/1"},
+		{http.MethodPut, "/api/v1/mata-pelajaran"},
+		{http.MethodPut, "/api/v1/pengaturan-raport"},
+		{http.MethodPost, "/api/v1/siswa"},
+		{http.MethodPost, "/api/v1/siswa/impor"},
+		{http.MethodGet, "/api/v1/siswa/riwayat-keanggotaan?periode_id=1"},
+		{http.MethodDelete, "/api/v1/siswa/1/keanggotaan?periode_id=1&rombel_id=1"},
+		{http.MethodPost, "/api/v1/wali/penugasan"},
+	} {
+		if r := call(endpoint.method, endpoint.path, "", "application/json", []byte(`{}`)); r.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous %s %s: %d", endpoint.method, endpoint.path, r.Code)
+		}
+		for _, token := range []string{wali, guru} {
+			if r := call(endpoint.method, endpoint.path, token, "application/json", []byte(`{}`)); r.Code != http.StatusForbidden {
+				t.Fatalf("non-admin %s %s: %d", endpoint.method, endpoint.path, r.Code)
+			}
+		}
+	}
+	if r := call(http.MethodGet, "/api/v1/akun-guru", admin, "", nil); r.Code != http.StatusOK {
+		t.Fatalf("admin teacher accounts: %d", r.Code)
+	}
+	// A second synthetic class verifies that teachers cannot read another
+	// teacher's assignments, roster, or grades by changing URL identifiers.
+	classResult, err := db.ExecContext(ctx, `INSERT INTO rombel(tahun_ajaran_id,kode) SELECT tahun_ajaran_id,'7B' FROM periode_penilaian WHERE id=?`, period)
+	if err != nil {
+		t.Fatal(err)
+	}
+	classB, err := classResult.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		username string
+		classID  uint64
+	}{{"guru-demo", class}, {"wali-demo", uint64(classB)}} {
+		if _, err = db.ExecContext(ctx, `INSERT INTO penugasan_guru_mapel(periode_id,guru_id,rombel_id,mapel_kode) SELECT ?,guru_id,?,'ipa' FROM akun WHERE username=?`, period, row.classID, row.username); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO nilai_leger(periode_id,rombel_id,siswa_id,mapel_kode,nilai) SELECT periode_id,rombel_id,siswa_id,'mapel-lain',77 FROM keanggotaan_rombel WHERE periode_id=? AND rombel_id=?`, period, class); err != nil {
+		t.Fatal(err)
+	}
+	assignmentsPath := fmt.Sprintf("/api/v1/guru-mapel?periode_id=%d", period)
+	for _, item := range []struct{ token, own, other string }{{guru, "7A", "7B"}, {wali, "7B", "7A"}} {
+		r := call(http.MethodGet, assignmentsPath, item.token, "", nil)
+		if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"rombel":"`+item.own+`"`) || strings.Contains(r.Body.String(), `"rombel":"`+item.other+`"`) {
+			t.Fatalf("teacher assignment scope %s: %d %s", item.own, r.Code, r.Body.String())
+		}
+	}
+	for _, suffix := range []string{"siswa", "leger"} {
+		own := fmt.Sprintf("/api/v1/rombel/%d/%s?periode_id=%d", class, suffix, period)
+		other := fmt.Sprintf("/api/v1/rombel/%d/%s?periode_id=%d", classB, suffix, period)
+		if r := call(http.MethodGet, own, guru, "", nil); r.Code != http.StatusOK {
+			t.Fatalf("assigned teacher %s: %d", suffix, r.Code)
+		}
+		if r := call(http.MethodGet, other, guru, "", nil); r.Code != http.StatusForbidden {
+			t.Fatalf("unassigned teacher %s: %d", suffix, r.Code)
+		}
+	}
+	ledgerPath := fmt.Sprintf("/api/v1/rombel/%d/leger?periode_id=%d", class, period)
+	if r := call(http.MethodGet, ledgerPath, guru, "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"mapel_kode":"ipa"`) || strings.Contains(r.Body.String(), `"mapel_kode":"mapel-lain"`) {
+		t.Fatalf("teacher grade scope: %d %s", r.Code, r.Body.String())
+	}
+	if r := call(http.MethodGet, ledgerPath, wali, "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"mapel_kode":"mapel-lain"`) {
+		t.Fatalf("wali grade scope: %d %s", r.Code, r.Body.String())
+	}
 	base := fmt.Sprintf("/api/v1/rombel/%d/arsip-raport", class)
 	query := fmt.Sprintf("?periode_id=%d", period)
 	if r := call(http.MethodGet, base+"/sumber"+query, "", "", nil); r.Code != 401 {

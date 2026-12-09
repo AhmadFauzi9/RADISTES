@@ -1,5 +1,13 @@
 # Master Tahun Ajaran
 
+## Fungsi tombol
+
+| Tombol atau kontrol | Perilaku untuk Admin |
+| --- | --- |
+| **Tahun Mulai** | Menentukan awal tahun; format pasangan tahun ditampilkan sebagai pratinjau. |
+| **Tambah** pada Master Tahun Ajaran | Menambahkan tahun setelah validasi; tahun baru tidak otomatis aktif. |
+| **Aktifkan** | Meminta konfirmasi dan mengaktifkan tahun yang dipilih untuk pengguna lain. Tahun yang sudah aktif ditandai dan tidak dapat diaktifkan ulang melalui tombol tersebut. |
+
 **Cakupan:** Admin mengelola tahun ajaran dan memilih satu tahun aktif bersama. Tahun aktif dibaca dari backend oleh modul yang menggunakan pengaturan tahun ajaran.
 
 1. Buka **Pengaturan → Kelas & Tahun Ajaran**, lalu lihat bagian **Master Tahun Ajaran**.

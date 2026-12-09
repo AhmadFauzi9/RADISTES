@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import { useApp } from '@/context/AppContext';
-import { isSubjectActive, readSubjectCatalog, setSubjectActive } from '@/lib/subjectCatalog';
+import { isSubjectActive, newSubjectId, readSubjectCatalog, setSubjectActive } from '@/lib/subjectCatalog';
 
 export default function MataPelajaranPage() {
   const { isSuperAdmin, subjectCatalog, subjectCatalogReady, subjectCatalogError, subjectCatalogSaving, subjectCatalogUncertain, saveSubjectCatalog, showToast } = useApp();
   const changesBlocked = subjectCatalogSaving || subjectCatalogUncertain;
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(null);
 
   if (!isSuperAdmin) return <p className="module-panel text-sm text-slate-600">Menu Mata Pelajaran tersedia untuk administrator.</p>;
@@ -30,6 +31,13 @@ export default function MataPelajaranPage() {
     saveCatalog(reordered);
   }
 
+  function startAdd() {
+    try {
+      setEditing({ id: newSubjectId(), code: '', name: '', parentId: '', active: true });
+      setAdding(true);
+    } catch (error) { showToast(error.message, 'warning'); }
+  }
+
   async function saveEdit(event) {
     event.preventDefault();
     const code = editing.code.trim().toUpperCase();
@@ -42,10 +50,14 @@ export default function MataPelajaranPage() {
       showToast('Kode mata pelajaran sudah digunakan.', 'warning');
       return;
     }
-    const updated = subjects.map(subject => subject.id === editing.id ? { ...subject, ...editing, code, name } : subject);
+    let updated = adding
+      ? [...subjects, { ...editing, code, name }]
+      : subjects.map(subject => subject.id === editing.id ? { ...subject, ...editing, code, name } : subject);
+    if (adding && editing.active) updated = setSubjectActive(updated, editing.id, true);
     if (await saveCatalog(updated)) {
       setEditing(null);
-      showToast('Mata pelajaran berhasil diperbarui.', 'success');
+      setAdding(false);
+      showToast(adding ? 'Mata pelajaran berhasil ditambahkan.' : 'Mata pelajaran berhasil diperbarui.', 'success');
     }
   }
 
@@ -75,7 +87,9 @@ export default function MataPelajaranPage() {
             <i aria-hidden="true" className="fa-solid fa-book-open text-brand-400" />
             <span>Daftar Mata Pelajaran ({activeCount} aktif dari {subjects.length} mapel)</span>
           </h2>
-          <p className="font-mono text-[11px] font-normal text-slate-400">Centang mapel untuk menampilkannya di Leger.</p>
+          <button type="button" disabled={changesBlocked} onClick={startAdd} className="inline-flex h-8 items-center rounded-xl border border-brand-600 bg-brand-600 px-3 text-xs font-bold text-white transition hover:bg-brand-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
+            <i aria-hidden="true" className="fa-solid fa-plus mr-1" /> Tambah Mata Pelajaran
+          </button>
         </div>
         <div className="max-h-[560px] overflow-x-auto custom-scrollbar">
           <table aria-labelledby="subject-table-heading" className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">
@@ -118,7 +132,7 @@ export default function MataPelajaranPage() {
                       <button data-module-action type="button" disabled={changesBlocked || index === subjects.length - 1} onClick={() => moveSubject(index, 1)} data-tooltip="Pindah ke bawah" aria-label={`Pindah ${subject.code} ke bawah`}>
                         <i aria-hidden="true" className="fa-solid fa-arrow-down" />
                       </button>
-                      <button data-module-action data-action-tone="info" type="button" disabled={changesBlocked} onClick={() => setEditing({ ...subject })} data-tooltip="Edit mata pelajaran" aria-label={`Edit ${subject.code}`}>
+                      <button data-module-action data-action-tone="info" type="button" disabled={changesBlocked} onClick={() => { setAdding(false); setEditing({ ...subject }); }} data-tooltip="Edit mata pelajaran" aria-label={`Edit ${subject.code}`}>
                         <i aria-hidden="true" className="fa-solid fa-pen" />
                       </button>
                       <button data-module-action data-action-tone="danger" type="button" disabled={changesBlocked} onClick={() => setDeleting(subject)} data-tooltip="Hapus mata pelajaran" aria-label={`Hapus ${subject.code}`}>
@@ -136,12 +150,12 @@ export default function MataPelajaranPage() {
       {editing && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4">
           <form role="dialog" aria-modal="true" aria-labelledby="edit-subject" onSubmit={saveEdit} className="module-panel w-full max-w-md space-y-4 text-xs">
-            <h2 id="edit-subject" className="text-sm font-bold text-slate-900">Edit Mata Pelajaran</h2>
+            <h2 id="edit-subject" className="text-sm font-bold text-slate-900">{adding ? 'Tambah Mata Pelajaran' : 'Edit Mata Pelajaran'}</h2>
             {subjectCatalogUncertain && <p role="alert" className="text-amber-800">Hasil belum pasti. Tutup formulir, muat ulang dan periksa katalog.</p>}
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 font-semibold text-slate-700">
                 <span className="block">Kode</span>
-                <input required disabled={subjectCatalogSaving} value={editing.code} onChange={event => setEditing({ ...editing, code: event.target.value })} className="module-control w-full" />
+                <input required maxLength={32} disabled={subjectCatalogSaving} value={editing.code} onChange={event => setEditing({ ...editing, code: event.target.value })} className="module-control w-full" />
               </label>
               <label className="space-y-1 font-semibold text-slate-700">
                 <span className="block">Induk Mapel</span>
@@ -155,8 +169,14 @@ export default function MataPelajaranPage() {
             </div>
             <label className="block space-y-1 font-semibold text-slate-700">
               <span className="block">Mata Pelajaran</span>
-              <input required disabled={subjectCatalogSaving} value={editing.name} onChange={event => setEditing({ ...editing, name: event.target.value })} className="module-control w-full" />
+              <input required maxLength={160} disabled={subjectCatalogSaving} value={editing.name} onChange={event => setEditing({ ...editing, name: event.target.value })} className="module-control w-full" />
             </label>
+            {adding && <>
+              <label className="flex items-center gap-2 font-semibold text-slate-700">
+                <input type="checkbox" disabled={subjectCatalogSaving} checked={editing.active} onChange={event => setEditing({ ...editing, active: event.target.checked })} /> Aktifkan di Leger
+              </label>
+              {editing.parentId && editing.active && <p className="text-slate-600">Mengaktifkan submapel akan menonaktifkan induknya.</p>}
+            </>}
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
               <button type="button" disabled={subjectCatalogSaving} onClick={() => setEditing(null)} className="module-control">Batal</button>
               <button type="submit" disabled={changesBlocked} className="rounded-lg bg-brand-600 px-3 font-bold text-white hover:bg-brand-700 disabled:opacity-50">Simpan</button>

@@ -15,12 +15,13 @@ import useAppDialog from '@/components/common/useAppDialog';
 import { filterTeacherRows } from '@/lib/teacherAssignmentsView';
 import { deleteTeacherAssignments, isUncertainTeacherMutation } from '@/lib/deleteTeacherAssignments';
 import { saveSubjectTeacherAssignments, deleteSubjectTeacherAssignment, deleteTeacher, addTeacher } from '@/lib/authApi';
+import { createExcelTemplate, downloadExcelWorkbook } from '@/lib/excelTemplate';
 
 const empty = { kode: '', nama: '', guruId: '', mapel: '', classIds: [] };
 
 export default function GuruMapelPage() {
   const { isSuperAdmin, teachersList, teachersLoaded, teachersError, refreshTeachers, allClasses, allMapel, schoolSettings, subjectCatalog: serverSubjectCatalog, showToast } = useApp();
-  const { accounts, status: accountStatus, rememberNewAccounts } = useTeacherAccounts(isSuperAdmin);
+  const { accounts, status: accountStatus, rememberNewAccounts, passwords } = useTeacherAccounts(isSuperAdmin);
   const dialog = useAppDialog();
   const [form, setForm] = useState(empty);
   const [search, setSearch] = useState('');
@@ -42,6 +43,9 @@ export default function GuruMapelPage() {
   const [deletingKey, setDeletingKey] = useState(null);
   const [detailTeacherCode, setDetailTeacherCode] = useState(null);
   const [selectedDetailKeys, setSelectedDetailKeys] = useState([]);
+  const [selectedTeachers, setSelectedTeachers] = useState([]);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportCredentials, setExportCredentials] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [assignmentUncertain, setAssignmentUncertain] = useState(false);
   const assignmentUncertainRef = useRef(false);
@@ -94,6 +98,35 @@ export default function GuruMapelPage() {
       showToast('Guru dan akunnya telah dihapus.');
     } catch (error) { if (!markUncertain(error)) showToast(error.message, 'warning'); }
     finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
+  }
+
+  async function deleteSelectedTeachers() {
+    const chosen = teachersList.filter(teacher => selectedTeachers.includes(teacher.id));
+    if (!chosen.length || teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    if (!await dialog.open({ title: 'Hapus Guru Terpilih', message: `Hapus ${chosen.length} guru beserta akunnya? Guru dengan penugasan aktif atau riwayat yang dilindungi tidak dapat dihapus.`, confirmLabel: 'Hapus Guru' })) return;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    bulkDeletePending.current = true; setBulkDeleting(true);
+    const remaining = []; let completed = 0; let stopped = false;
+    for (const teacher of chosen) {
+      if (stopped) { remaining.push(teacher.id); continue; }
+      try { await deleteTeacher(teacher.id); completed++; }
+      catch (error) { remaining.push(teacher.id); if (markUncertain(error)) stopped = true; else showToast(`${teacher.nama}: ${error.message}`, 'warning'); }
+    }
+    setSelectedTeachers(remaining); if (completed) { refreshTeachers(); await rememberNewAccounts([]); }
+    bulkDeletePending.current = false; setBulkDeleting(false);
+    showToast(`${completed} guru dihapus; ${remaining.length} belum dihapus.`, remaining.length ? 'warning' : 'success');
+  }
+
+  async function exportTeachers() {
+    if (exportCredentials && accountStatus !== 'ready') { showToast('Data akun guru belum tersedia.', 'warning'); return; }
+    const chosen = selectedTeachers.length ? teachersList.filter(item => selectedTeachers.includes(item.id)) : visible.map(item => item.teacher);
+    const rows = [['Kode Guru', 'Nama Guru', 'Penugasan', ...(exportCredentials ? ['Username', 'Password'] : [])], ...chosen.map(teacher => {
+      const account = teacherAccountForAssignment(teacher, accounts, teachersList);
+      const assignments = (teacher.assignments || []).map(item => `${item.classId} - ${allMapel.find(subject => subject.key === item.subjectKey)?.name || item.subjectKey}`).join(', ');
+      return [teacher.kodeKurikulum || '', teacher.nama, assignments, ...(exportCredentials ? [account?.username || '', account?.password || passwords.get(account?.kode)?.password || 'Tidak tersedia'] : [])];
+    })];
+    const ok = await downloadExcelWorkbook('data-guru-mapel.xlsx', ExcelJS => createExcelTemplate(ExcelJS, { rows, sheetName: 'Guru Mapel', widths: exportCredentials ? [16, 32, 55, 20, 20] : [16, 32, 55], textColumns: [0] }), showToast);
+    if (ok) setExportOpen(false);
   }
 
   async function handleAddTeacher(event) {
@@ -496,6 +529,8 @@ export default function GuruMapelPage() {
         </div>
 
         <div aria-label="Aksi penugasan guru" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <button type="button" className="module-control font-bold" disabled={teachersUnavailable || !visible.length} onClick={() => { setExportCredentials(false); setExportOpen(true); }}>Unduh Excel</button>
+          <button type="button" className="module-control font-bold text-rose-700" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain || !selectedTeachers.length} onClick={deleteSelectedTeachers}>Hapus Terpilih ({selectedTeachers.length})</button>
           <button className="module-control inline-flex items-center gap-1.5 font-bold text-brand-700"
             type="button" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain} onClick={() => { setNewTeacher({ kode: '', nama: '' }); setIsTeacherModalOpen(true); }}
             aria-label="Tambah Guru Mapel">
@@ -537,6 +572,7 @@ export default function GuruMapelPage() {
           <table className="module-table-compact w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 text-slate-700 text-[11px] font-bold sticky top-0 z-10 border-b border-slate-300">
               <tr>
+                <th className="w-10 text-center"><input type="checkbox" aria-label="Pilih semua guru di halaman" checked={pageRows.length > 0 && pageRows.every(({ teacher }) => selectedTeachers.includes(teacher.id))} onChange={() => setSelectedTeachers(previous => pageRows.every(({ teacher }) => previous.includes(teacher.id)) ? previous.filter(id => !pageRows.some(({ teacher }) => teacher.id === id)) : [...new Set([...previous, ...pageRows.map(({ teacher }) => teacher.id)])])} /></th>
                 <th className="text-center w-10">No</th>
                 <th className="w-24">KODE</th>
                 <th>NAMA GURU</th>
@@ -548,9 +584,10 @@ export default function GuruMapelPage() {
             </thead>
             <tbody className="divide-y divide-slate-200">
               {visible.length === 0 ? (
-                <tr><td colSpan="7" className="py-8 text-center text-slate-400"><i className="fa-solid fa-inbox text-2xl mb-1 block" />{!teachersLoaded ? 'Memuat data guru...' : teachersError ? 'Data guru belum tersedia.' : 'Tidak ada guru yang sesuai dengan filter.'}</td></tr>
+                <tr><td colSpan="8" className="py-8 text-center text-slate-400"><i className="fa-solid fa-inbox text-2xl mb-1 block" />{!teachersLoaded ? 'Memuat data guru...' : teachersError ? 'Data guru belum tersedia.' : 'Tidak ada guru yang sesuai dengan filter.'}</td></tr>
               ) : pageRows.map(({ teacher, matching }, idx) => (
                 <tr key={teacher.username} className="hover:bg-brand-50/40 transition text-slate-700">
+                  <td className="text-center"><input type="checkbox" aria-label={`Pilih ${teacher.nama}`} checked={selectedTeachers.includes(teacher.id)} onChange={() => setSelectedTeachers(previous => previous.includes(teacher.id) ? previous.filter(id => id !== teacher.id) : [...previous, teacher.id])} /></td>
                   <td className="text-center font-mono font-semibold text-slate-500">{startIndex + idx + 1}</td>
                   <td className="font-mono text-[11px] text-slate-500">{teacher.kodeKurikulum || '—'}</td>
                   <td className="font-bold text-slate-800"><div className="flex items-center gap-1.5"><i className="fa-solid fa-chalkboard-user text-slate-400 text-xs" /><span>{teacher.nama}</span></div></td>
@@ -576,6 +613,7 @@ export default function GuruMapelPage() {
       </div>
 
       {/* Detail menampilkan semua penugasan, termasuk yang tersembunyi filter tabel. */}
+      {exportOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-labelledby="export-guru-title" className="module-panel w-full max-w-md space-y-4 text-xs"><h2 id="export-guru-title" className="text-base font-black">Unduh Data Guru</h2><p>{selectedTeachers.length ? `${selectedTeachers.length} guru terpilih akan diunduh.` : 'Semua guru sesuai filter akan diunduh.'}</p><label className="flex items-center gap-2"><input type="checkbox" checked={exportCredentials} disabled={accountStatus !== 'ready'} onChange={event => setExportCredentials(event.target.checked)} /> Sertakan username dan password</label><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={() => setExportOpen(false)}>Batal</button><button type="button" className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white" onClick={exportTeachers}>Unduh Excel</button></div></section></div>}
       {detailTeacher && (() => {
         const detailAssignments = detailTeacher.assignments || [];
         const allDetailKeys = detailAssignments.map(({ classId, subjectKey }) => [detailTeacher.username, classId, subjectKey].join(':'));

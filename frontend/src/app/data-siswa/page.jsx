@@ -5,12 +5,17 @@ import ModuleSearch from '@/components/common/ModuleSearch';
 import ModulePagination from '@/components/common/ModulePagination';
 import ImportStudentBiodataModal from '@/components/import/ImportStudentBiodataModal';
 import ImportStudentsModal from '@/components/import/ImportStudentsModal';
+import BulkStudentEditModal from '@/components/students/BulkStudentEditModal';
+import StudentDetails, { printStudentBiodata } from '@/components/students/StudentDetails';
+import { downloadStudents } from '@/lib/studentExport';
+import useAppDialog from '@/components/common/useAppDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { formatStudentBirth, STUDENT_BIODATA_FIELDS } from '@/lib/studentBiodata';
 import { readWaliPeriods, readWaliClasses, readClassStudents, addStudent, editStudent, endStudentMembership, importStudentBiodataApi, importStudents, readStudentMembershipHistory } from '@/lib/authApi';
 
 export default function DataSiswaPage() {
+  const dialog = useAppDialog();
   const {
     isSuperAdmin,
     isWaliKelas,
@@ -47,6 +52,9 @@ export default function DataSiswaPage() {
   const historyRequest = useRef(null);
   const [saving, setSaving] = useState(false);
   const [writeUncertain, setWriteUncertain] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [bulkEdit, setBulkEdit] = useState(false);
+  const [detail, setDetail] = useState(null);
   const reportWriteFailure = error => {
     if (!error.status || error.status === 408 || error.status >= 500) {
       setWriteUncertain(true);
@@ -57,6 +65,7 @@ export default function DataSiswaPage() {
 
   useEffect(() => {
     setHistoryOpen(false);
+    setSelected([]); setBulkEdit(false); setDetail(null);
     historyRequest.current?.abort();
     return () => historyRequest.current?.abort();
   }, [currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester]);
@@ -117,6 +126,9 @@ export default function DataSiswaPage() {
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = (safePage - 1) * pageSize;
   const paginatedStudents = filteredStudents.slice(startIndex, startIndex + pageSize);
+  const selectedStudents = roster.filter(student => selected.includes(student.id));
+  const toggleStudent = id => setSelected(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]);
+  const togglePage = () => setSelected(previous => paginatedStudents.every(student => previous.includes(student.id)) ? previous.filter(id => !paginatedStudents.some(student => student.id === id)) : [...new Set([...previous, ...paginatedStudents.map(student => student.id)])]);
 
   const activeClassId = isWaliKelas ? currentUser.kelasWali : levelFilter && sectionFilter ? `${levelFilter}${sectionFilter}` : '';
   const activeClassInfo = activeClassId ? allClasses.find(c => c.id === activeClassId) : null;
@@ -146,6 +158,47 @@ export default function DataSiswaPage() {
     setSaving(true);
     try { await endStudentMembership(student.id, student.classDbId, periodId); setDeletingKey(null); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast(`Keanggotaan ${student.nama} pada periode ini diakhiri.`, 'info'); }
     catch (error) { reportWriteFailure(error); } finally { setSaving(false); }
+  };
+
+  const saveSelectedStudents = async rows => {
+    if (saving || writeUncertain) return;
+    setSaving(true);
+    const remaining = [];
+    let completed = 0;
+    let stopped = false;
+    for (const row of rows) {
+      if (stopped || classStatus[row.studentClassId]?.isLocked) { remaining.push(row.id); continue; }
+      try {
+        await editStudent(row.id, row.classDbId, periodId, {
+          biodata: { tempat_lahir: row.biodata.tempatLahir, tanggal_lahir: row.biodata.tanggalLahir, nama_orang_tua: row.biodata.namaOrangTua },
+          ...(isSuperAdmin && { identitas: { nama: row.nama.trim(), lp: row.lp || '', keterangan: (row.keterangan || '').trim() } }),
+        });
+        completed++;
+      } catch (error) {
+        remaining.push(row.id);
+        if (!error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); }
+        else showToast(`${row.nama}: ${error.message}`, 'warning');
+      }
+    }
+    setSelected(remaining); if (!remaining.length) setBulkEdit(false); setSaving(false);
+    if (completed) { setRosterVersion(value => value + 1); refreshStudentRoster(); }
+    showToast(`${completed} siswa diperbarui; ${remaining.length} belum diperbarui.`, remaining.length ? 'warning' : 'success');
+    return remaining;
+  };
+
+  const deleteSelectedStudents = async () => {
+    if (saving || writeUncertain || !selectedStudents.length) return;
+    if (!await dialog.open({ title: 'Hapus Siswa Terpilih', message: `Akhiri keanggotaan ${selectedStudents.length} siswa pada periode ini? Riwayat tetap disimpan.`, confirmLabel: 'Akhiri Keanggotaan' })) return;
+    setSaving(true);
+    const remaining = []; let completed = 0; let stopped = false;
+    for (const student of selectedStudents) {
+      if (stopped || classStatus[student.studentClassId]?.isLocked) { remaining.push(student.id); continue; }
+      try { await endStudentMembership(student.id, student.classDbId, periodId); completed++; }
+      catch (error) { remaining.push(student.id); if (!error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); } else showToast(`${student.nama}: ${error.message}`, 'warning'); }
+    }
+    setSelected(remaining); setSaving(false);
+    if (completed) { setRosterVersion(value => value + 1); refreshStudentRoster(); }
+    showToast(`${completed} keanggotaan diakhiri; ${remaining.length} belum diubah.`, remaining.length ? 'warning' : 'success');
   };
 
   const importStudentBiodata = async entries => {
@@ -275,7 +328,11 @@ export default function DataSiswaPage() {
           />
         </div>
 
-        {isSuperAdmin && <div aria-label="Aksi data siswa" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+        <div aria-label="Aksi data siswa" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <button type="button" className="module-control font-bold" disabled={dataUnavailable || !filteredStudents.length} onClick={() => downloadStudents(selectedStudents.length ? selectedStudents : filteredStudents, showToast)}>Unduh Excel</button>
+          <button type="button" className="module-control font-bold" disabled={!selectedStudents.length || saving || writeUncertain} onClick={() => setBulkEdit(true)}>Edit Terpilih ({selectedStudents.length})</button>
+          {isSuperAdmin && <button type="button" className="module-control font-bold text-rose-700" disabled={!selectedStudents.length || saving || writeUncertain} onClick={deleteSelectedStudents}>Hapus Terpilih</button>}
+          {isSuperAdmin && <>
           <button type="button" disabled={loading || saving} className="module-control inline-flex items-center gap-1.5 font-bold text-slate-700" onClick={openHistory}><i aria-hidden="true" className="fa-solid fa-clock-rotate-left" /><span>Riwayat</span></button>
           <button type="button" disabled={writeUncertain} className="module-control inline-flex items-center gap-1.5 font-bold text-brand-700" onClick={() => setStudentImportOpen(true)} aria-label="Impor Data Siswa"><i aria-hidden="true" className="fa-solid fa-user-plus" /><span>Impor Siswa</span></button>
           <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={writeUncertain} onClick={() => setImportOpen(true)}
@@ -291,7 +348,8 @@ export default function DataSiswaPage() {
           >
             <i aria-hidden="true" className="fa-solid fa-plus" />
           </button>
-        </div>}
+          </>}
+        </div>
       </div>
 
       {/* Tabel Data Siswa */}
@@ -310,6 +368,7 @@ export default function DataSiswaPage() {
           <table className="module-table-compact w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 text-slate-700 text-[11px] font-bold border-b border-slate-300 sticky top-0 z-10">
               <tr>
+                <th className="w-10 text-center"><input type="checkbox" aria-label="Pilih semua siswa di halaman" checked={paginatedStudents.length > 0 && paginatedStudents.every(student => selected.includes(student.id))} onChange={togglePage} /></th>
                 <th className="text-center w-10">No</th>
                 <th className="w-32">NIS</th>
                 <th>Nama Lengkap Siswa</th>
@@ -324,7 +383,7 @@ export default function DataSiswaPage() {
             <tbody className="divide-y divide-slate-200">
               {dataUnavailable || paginatedStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="py-8 px-4 align-middle text-slate-400">
+                  <td colSpan="10" className="py-8 px-4 align-middle text-slate-400">
                     <div className="flex items-center justify-center gap-2.5 text-center">
                       <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
                       <span>{dataUnavailable ? unavailableMessage : 'Tidak ada siswa yang sesuai.'}</span>
@@ -337,6 +396,7 @@ export default function DataSiswaPage() {
 
                 return (
                   <tr key={rowKey} className={`hover:bg-brand-50/40 transition text-slate-700 ${isDeleting ? 'bg-rose-50' : ''}`}>
+                    <td className="text-center"><input type="checkbox" aria-label={`Pilih ${student.nama}`} checked={selected.includes(student.id)} onChange={() => toggleStudent(student.id)} /></td>
                     <td className="text-center font-mono font-semibold text-slate-500">{startIndex + index + 1}</td>
                     <td className="font-mono text-slate-500 text-[11px]">{student.nis}</td>
                     <td className="font-bold text-slate-800">{student.nama}</td>
@@ -374,6 +434,8 @@ export default function DataSiswaPage() {
                         </div>
                       ) : (
                         <div className="flex items-center justify-center gap-1.5">
+                          <button type="button" data-module-action data-action-tone="info" aria-label={`Lihat biodata ${student.nama}`} data-tooltip="Lihat Biodata" onClick={() => setDetail(student)}><i className="fa-solid fa-eye" aria-hidden="true" /></button>
+                          <button type="button" data-module-action data-action-tone="info" aria-label={`Cetak biodata ${student.nama}`} data-tooltip="Cetak Biodata" onClick={() => printStudentBiodata(student, schoolSettings, showToast)}><i className="fa-solid fa-print" aria-hidden="true" /></button>
                           <button
                             type="button"
                             disabled={writeUncertain}
@@ -430,6 +492,9 @@ export default function DataSiswaPage() {
       </div>
 
       {/* Modal Edit Siswa */}
+      {dialog.modal}
+      {detail && <StudentDetails student={detail} settings={schoolSettings} showToast={showToast} onClose={() => setDetail(null)} />}
+      {bulkEdit && <BulkStudentEditModal students={selectedStudents} isAdmin={isSuperAdmin} classStatus={classStatus} onSave={saveSelectedStudents} onClose={() => setBulkEdit(false)} busy={saving} uncertain={writeUncertain} />}
       {isSuperAdmin && historyOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-label="Riwayat Keanggotaan" className="module-panel flex max-h-[85vh] w-full max-w-3xl flex-col gap-3 text-xs"><ModuleHeading title="Riwayat Keanggotaan" label="Data Siswa" description={`${schoolSettings.tahunAjaran} · ${schoolSettings.semester} STS`} /><p className="text-slate-500">Riwayat mencatat pengakhiran keanggotaan dan pengaktifan kembali pada periode ini.</p>{historyError && <p role="alert" className="text-rose-700">{historyError}</p>}<div className="min-h-0 overflow-auto rounded-xl border border-slate-200"><table className="module-table-compact w-full text-left"><thead className="sticky top-0 bg-slate-100"><tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Diakhiri</th><th>Status</th></tr></thead><tbody>{history.map(item => <tr key={item.id}><td>{item.nis}</td><td>{item.nama}</td><td>{item.rombel}</td><td>{item.diakhiri_pada ? new Date(item.diakhiri_pada).toLocaleString('id-ID') : 'Tidak tercatat'}</td><td>{item.diaktifkan_pada ? 'Diaktifkan kembali' : 'Tidak aktif'}</td></tr>)}{!history.length && <tr><td colSpan={5} className="py-6 text-center text-slate-400">{historyLoading ? 'Memuat riwayat...' : historyError ? 'Riwayat tidak tersedia.' : 'Belum ada riwayat keanggotaan.'}</td></tr>}</tbody></table></div><div className="flex justify-end border-t border-slate-100 pt-3"><button type="button" className="module-control" onClick={closeHistory}>Tutup</button></div></section></div>}
       {isSuperAdmin && studentImportOpen && <ImportStudentsModal classes={allClasses} year={schoolSettings.tahunAjaran} semester={schoolSettings.semester} onImport={handleImportStudents} onClose={() => setStudentImportOpen(false)} showToast={showToast} />}
 

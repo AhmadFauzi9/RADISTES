@@ -61,6 +61,8 @@ Pilih menu yang ingin diuji. Nama bercetak tebal adalah label tombol, kolom, ata
 
 Rujukan. [Panduan kedua metode OTP](workflow-radistes.md#pemulihan-password-admin) · [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Navbar](../frontend/src/components/layout/Header.jsx) · [Sidebar](../frontend/src/components/layout/Sidebar.jsx) · [Pagination](../frontend/src/components/common/ModulePagination.jsx) · [Tooltip](../frontend/src/components/common/FloatingTooltip.jsx)
 
+**Implementasi saat ini:** lonceng Admin dan Wali membaca setoran terakhir dari server, bukan daftar demo; jumlahnya bukan jumlah belum dibaca. [Rincian Dashboard](menu/09-dashboard-dan-nilai-terbaik.md)
+
 ## Dashboard dan Nilai Terbaik
 
 1. Sebagai **Admin**, klik kartu **Setoran Nilai** untuk menuju pemantauan, atau **Tahun Aktif** untuk membuka Pengaturan. Kartu Total Siswa dan Total Rombel menampilkan ringkasan. Hitungan guru yang sudah setor didasarkan pada guru yang telah mengirim semua penugasan aktifnya.
@@ -106,6 +108,8 @@ Rujukan kode. [Data Siswa](../frontend/src/app/data-siswa/page.jsx) · [Modal bi
 | **Hapus Penugasan** dan **Hapus Terpilih** | Hapus satu baris melalui **Konfirmasi Hapus** di baris atau beberapa pilihan melalui **Konfirmasi Hapus Terpilih** di toolbar. Tombol hapus terpilih nonaktif jika jumlah pilihan nol. **Batal** menutup konfirmasi. Pada acuan, konfirmasi mengeluarkan rombel dari daftar yang sedang digunakan aplikasi. |
 | **Ekspor Excel** | Mengunduh seluruh daftar rombel yang ada, meskipun tabel sedang difilter atau hanya sebagian baris dicentang. Kolom berkas adalah **KELAS**, **WALI KELAS**, dan **NO TELPON**. |
 | **Impor Excel Wali Kelas** | Membuka modal pilih file penugasan dan tinjauan data. |
+
+**Implementasi saat ini:** nomor telepon yang dikosongkan disimpan kosong, termasuk pada impor; perubahan berlaku pada identitas guru yang sama. [Rincian Wali Kelas](menu/06-wali-kelas.md)
 
 ### Modal impor Wali Kelas
 

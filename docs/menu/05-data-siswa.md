@@ -8,6 +8,23 @@
 
 Jika daftar siswa atau master gagal dimuat, atau periode belum tersedia, ringkasan jumlah menampilkan `—` dan tabel menjelaskan data belum tersedia. Angka nol ditampilkan setelah sumber yang diperlukan berhasil dimuat dan daftar memang kosong. Periksa tahun aktif dan koneksi bila data tidak tersedia.
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Peran dan perilaku |
+| --- | --- |
+| Kotak pilih pada baris / kepala tabel | Admin dan Wali memilih siswa satu per satu atau seluruh siswa pada halaman tabel saat ini. Pilihan dapat tetap ada ketika filter atau halaman berubah; periksa jumlah terpilih sebelum bertindak. |
+| **Edit Terpilih** | Admin dan Wali membuka tabel isian untuk siswa yang dipilih. Admin dapat mengubah nama, jenis kelamin, keterangan dan biodata; Wali hanya biodata. Klik **Simpan Perubahan** untuk mengirim setiap siswa secara berurutan. Kelas terkunci dilewati; baris yang belum berhasil tetap terpilih dan tampil dalam formulir. |
+| **Hapus Terpilih** | Admin memilih siswa lalu menyetujui konfirmasi untuk mengakhiri keanggotaan periode aktif satu per satu. Baris terkunci atau ditolak tidak diakhiri. Identitas dan riwayat tidak dihapus. Jika hasil satu permintaan belum pasti, baris berikutnya tidak dikirim. |
+| **Unduh Excel** | Admin dan Wali mengunduh siswa terpilih; jika tidak ada yang dipilih, file berisi semua hasil filter, bukan hanya halaman tabel. File berisi identitas dan biodata yang tersedia; pilihan username/password siswa belum tersedia. |
+| **Riwayat** | Admin membuka riwayat keanggotaan tidak aktif dan pengaktifan kembali pada periode terpilih. **Tutup** menutup daftar. |
+| **Impor Siswa** / **Tambah Siswa** | Admin membuka impor keanggotaan atau formulir penambahan satu siswa. Setelah mengisi formulir pilih **Simpan Siswa**; **Batal** menutup tanpa mengirim. |
+| **Impor Biodata Excel** | Admin membuka impor untuk melengkapi siswa yang sudah terdaftar. **Unduh Template Biodata** membuat template; pilih file lalu **Impor Biodata**, atau **Batal**. Rincian perbedaan kedua impor ada di bawah. |
+| **Lihat Biodata** / **Cetak Biodata** | Admin dan Wali membuka detail siswa atau jendela cetak biodata. Detail juga menyediakan **Cetak Biodata** dan **Tutup**; pencetakan memerlukan izin pop-up browser. |
+| **Edit Siswa** / **Edit Biodata** | Membuka formulir satu siswa sesuai peran. **Simpan** mengirim perubahan; **Batal** atau tombol tutup menutup formulir tanpa mengirim. |
+| **Hapus Siswa** | Admin memunculkan tombol konfirmasi pada baris. Konfirmasi mengakhiri keanggotaan periode; tombol batal membatalkan pilihan hapus. |
+
+Pada modal impor siswa, **Unduh Template** membuat template; setelah memilih file, **Impor Siswa** mengirim data. Baris yang gagal ditampilkan untuk diperbaiki dan dikirim ulang, sedangkan **Tutup** menutup modal. Tombol dan alur baru di atas diperiksa terhadap kode; pengujian interaktif browser dan cetak masih diperlukan.
+
 ## Tambah siswa
 
 1. Login sebagai Admin dan pastikan tahun ajaran, semester, dan master kelas sudah benar.

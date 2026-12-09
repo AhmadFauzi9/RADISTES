@@ -53,7 +53,7 @@ function WaliSettingsForm() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold text-slate-700">
             <span className="block">NIPY Wali Kelas</span>
-            <input type="text" name="nipy" value={formData.nipy}
+            <input type="text" name="nipy" inputMode="numeric" maxLength={18} value={formData.nipy}
               onChange={event => setDraft(previous => ({ ...previous, nipy: event.target.value }))}
               className="module-control w-full" />
           </label>
@@ -307,6 +307,8 @@ function SchoolSettingsForm() {
               <input
                 id="nipy-kepala"
                 type="text"
+                inputMode="numeric"
+                maxLength={18}
                 name="nipyKepala"
                 value={formData.nipyKepala}
                 onChange={handleChange}

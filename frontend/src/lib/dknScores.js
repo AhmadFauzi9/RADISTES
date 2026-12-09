@@ -30,7 +30,7 @@ export function dknLegacySubjectKey(line, subjects) {
 
 // Summary labels are recognized only without an NIS; pupil names may contain Rata.
 export function isDknSummaryRow(name, nis) {
-  return !String(nis ?? '').trim() && /^(?:JUMLAH|RATA(?:-RATA)?)(?:\s|$)/i.test(String(name ?? '').trim());
+  return !String(nis ?? '').trim() && /^(?:JUMLAH(?:\s+(?:NILAI|SISWA))?|RATA(?:-RATA)?(?:\s+KELAS)?)$/i.test(String(name ?? '').trim());
 }
 
 export function calculateDknAverage(sts, uhScores, round = true) {
@@ -57,7 +57,8 @@ export function readDknRows(rows, { nameIndex, nisIndex, scoreIndex, startIndex,
     const nama = String(row[nameIndex] ?? '').trim();
     const nis = nisIndex >= 0 ? String(row[nisIndex] ?? '').trim() : '';
     const rawScore = row[scoreIndex];
-    if (isDknSummaryRow(nama, nis) || ((!nama || nama === '-') && (!nis || nis === '-') && (rawScore == null || rawScore === ''))) continue;
+    const hasGrade = hasValue(rawScore) || (isTemplate && [stsIndex, ...uhIndexes].some(index => hasValue(row[index])));
+    if (isDknSummaryRow(nama, nis) || ((!nama || nama === '-') && (!nis || nis === '-') && !hasGrade)) continue;
     if (!nama || nama === '-') { invalid.push({ row: i + 1, reason: 'Nama siswa kosong.' }); continue; }
     if (isTemplate) {
       const { sts, uhScores, score } = readDknTemplateValues(row, stsIndex, uhIndexes);

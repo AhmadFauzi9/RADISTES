@@ -1,5 +1,16 @@
 # Keamanan Akun dan Lupa Password Admin
 
+## Fungsi tombol
+
+| Tombol | Perilaku untuk Admin |
+| --- | --- |
+| **Siapkan Google Authenticator** / **Aktifkan Authenticator** | Memulai penyiapan dan mengaktifkannya setelah kode enam digit diverifikasi. |
+| **Verifikasi Email Pemulihan** / **Ganti Email Pemulihan** | Membuka formulir pendaftaran atau penggantian email. **Kirim Kode ke Email** meminta kode; **Verifikasi Email** memeriksa kode yang diterima. |
+| **Ganti HP Authenticator** | Membuka pemindahan: **Verifikasi HP Lama** memeriksa bukti lama, lalu **Konfirmasi HP Baru** menyelesaikan pemindahan. **Kembali** kembali ke langkah sebelumnya; **Batal** menutup formulir. |
+| **Buat Kode Cadangan Baru** | Setelah verifikasi, mengganti kode cadangan. **Saya Sudah Menyimpan Kode** menutup tampilan kode yang baru dibuat. |
+| **Kirim kode email / Kirim ulang kode email** | Pada halaman lupa password, meminta kode email untuk pemulihan sesuai batas waktu dan jumlah permintaan server. |
+| **Reset Password** | Mengirim bukti pemulihan dan password baru; setelah berhasil pengguna masuk kembali. |
+
 **Cakupan:** Pemulihan dan keamanan akun Admin.
 
 **Batas verifikasi:** Konfigurasi SMTP dan penerimaan email nyata bergantung pada lingkungan. Gunakan akun dan alamat email uji; hasil kode atau tes terisolasi tidak membuktikan pengiriman email pada server yang digunakan.

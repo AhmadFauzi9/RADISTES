@@ -137,7 +137,7 @@ export function AppProvider({ children }) {
       }
       if (!result.data) throw new Error('Pengaturan raport belum disiapkan oleh Admin.');
       if (!controller.signal.aborted) { reportRevision.current = result.revision; setSchoolSettings(previous => ({ ...previous, ...result.data })); setReportSettingsReady(true); }
-    })().catch(error => { if (error.name !== 'AbortError') showToast(error.message, 'warning'); });
+    })().catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') showToast(error.message, 'warning'); });
     return () => controller.abort();
   }, [currentUser?.id]);
 
@@ -156,7 +156,7 @@ export function AppProvider({ children }) {
         }
       }
       if (!controller.signal.aborted) { waliRevisions.current = Object.fromEntries(data.wali.map(item => [item.rombel, item.revision])); setWaliReportSettings(Object.fromEntries(data.wali.map(item => [item.rombel, { owner: item.owner.trim().toLowerCase(), nipy: item.nipy, signature: item.signature }]))); }
-    })().catch(error => { if (error.name !== 'AbortError') showToast(error.message, 'warning'); });
+    })().catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') showToast(error.message, 'warning'); });
     return () => controller.abort();
   }, [currentUser?.id, currentUser?.role, currentUser?.kelasWali, rosterAccess?.periodId, rosterVersion]);
 
@@ -241,7 +241,7 @@ export function AppProvider({ children }) {
         return { ...previous, teacherUsername: previous.kode_guru, assignments: matched?.assignments || [] };
       });
       setTeachersError(''); setTeachersLoaded(true);
-    }).catch(error => { if (error.name !== 'AbortError') { setTeachersList([]); setTeachersError(error.message); setTeachersLoaded(true); } });
+    }).catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setTeachersList([]); setTeachersError(error.message); setTeachersLoaded(true); } });
     return () => controller.abort();
   }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, teachersVersion]);
 
@@ -256,7 +256,7 @@ export function AppProvider({ children }) {
       setSchoolSettings(previous => ({ ...previous, tahunAjaran: result.tahun_ajaran.find(item => item.aktif)?.nama || '' }));
       setAcademicYearsLoaded(true);
     }).catch(error => {
-      if (error.name === 'AbortError') return;
+      if (controller.signal.aborted || error.name === 'AbortError') return;
       setAcademicYearsError(error.message);
       setAcademicYears([]);
       setSchoolSettings(previous => ({ ...previous, tahunAjaran: '' }));
@@ -292,7 +292,7 @@ export function AppProvider({ children }) {
       } else {
         setSelectedClassId(previous => classes.some(item => item.id === previous) ? previous : (classes[0]?.id || ''));
       }
-    }).catch(error => { if (error.name !== 'AbortError') { setMasterClassError(error.message); setMasterClassesLoaded(true); } });
+    }).catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setMasterClassError(error.message); setMasterClassesLoaded(true); } });
     return () => controller.abort();
   }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, masterClassVersion]);
 
@@ -356,7 +356,7 @@ export function AppProvider({ children }) {
         setSubmissionNoticeError(statusResult.error ? 'Status setoran belum dapat dimuat.' : '');
         setSubmissionNoticeLoading(false);
       }
-    })().catch(error => { if (error.name !== 'AbortError') { setLegerByClass({}); setRosterError(error.message || 'Terjadi kesalahan saat memuat data.'); if (noticeTicket === noticeRequest.current) { setSubmittedRows([]); setSubmissionNoticeError('Status setoran belum dapat dimuat.'); setSubmissionNoticeLoading(false); } showToast(`Daftar siswa gagal dimuat: ${error.message}`, 'warning'); } });
+    })().catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setLegerByClass({}); setRosterError(error.message || 'Terjadi kesalahan saat memuat data.'); if (noticeTicket === noticeRequest.current) { setSubmittedRows([]); setSubmissionNoticeError('Status setoran belum dapat dimuat.'); setSubmissionNoticeLoading(false); } showToast(`Daftar siswa gagal dimuat: ${error.message}`, 'warning'); } });
     return () => controller.abort();
   }, [currentUser?.id, reportSettingsReady, academicYearsLoaded, schoolSettings.tahunAjaran, schoolSettings.semester, rosterVersion, setLegerByClass]);
   const legerByClass = useMemo(() => Object.fromEntries(

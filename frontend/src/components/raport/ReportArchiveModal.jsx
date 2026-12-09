@@ -6,6 +6,7 @@ import PrintableRaport from './PrintableRaport';
 import { archiveReportView } from '@/lib/archiveReportView';
 import { ArchiveUncertainError, listReportArchives, listReportArchiveStudents, prepareReportArchive, publishReportArchive, readReportArchivePdf } from '@/lib/reportArchiveApi';
 import { createLatestRequest } from '@/lib/latestRequest';
+import { createExclusiveAction } from '@/lib/exclusiveAction';
 
 export default function ReportArchiveModal({ target, canPublish, onClose }) {
   const [versions, setVersions] = useState(null);
@@ -23,6 +24,7 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
   const renderRef = useRef(null);
   const mounted = useRef(true);
   const versionRequests = useRef(createLatestRequest());
+  const publishExclusive = useRef(createExclusiveAction());
   const pendingKey = `radistes:archive-pending:${target.periodId}:${target.classId}`;
 
   useEffect(() => {
@@ -85,36 +87,38 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
 
   async function publish() {
     if (!source || !view || !reviewed || busy || uncertain || !versions || (versions.length && !reason.trim())) return;
-    setBusy('Membuat PDF'); setMessage('');
-    let requestStarted = false;
-    try {
-      const { renderSingleRaportPdf } = await import('@/lib/downloadRaportPdf');
-      const documents = [];
-      let total = 0;
-      for (let i = 0; i < view.students.length; i++) {
-        setBusy(`Membuat PDF ${i + 1} dari ${view.students.length}`);
-        flushSync(() => setRenderIndex(i));
-        const bytes = await renderSingleRaportPdf(renderRef.current);
-        total += bytes.byteLength;
-        if (bytes.byteLength > 20 * 1024 * 1024 || total > 128 * 1024 * 1024) throw new Error('Ukuran PDF arsip melebihi batas server.');
-        documents.push({ studentId: view.students[i].id, pdf: new Blob([bytes], { type: 'application/pdf' }) });
-      }
-      setBusy('Menerbitkan arsip');
-      try { sessionStorage.setItem(pendingKey, '1'); }
-      catch { throw new Error('Penyimpanan sesi browser tidak tersedia. Penerbitan dibatalkan.'); }
-      requestStarted = true;
-      const result = await publishReportArchive(target.classId, target.periodId, source.sha256, reason.trim(), documents, source.template_versi);
-      try { sessionStorage.removeItem(pendingKey); } catch { throw new ArchiveUncertainError(); }
-      setSource(null); setView(null); setReviewed(false); setReason('');
-      setMessage(`Raport versi ${result.versi} berhasil diterbitkan.`);
-      const isCurrent = versionRequests.current.start();
-      try { const versions = await listReportArchives(target.classId, target.periodId); if (mounted.current && isCurrent()) setVersions(versions); }
-      catch { if (mounted.current && isCurrent()) { setVersions(null); setMessage(`Raport versi ${result.versi} berhasil diterbitkan. Muat ulang daftar versi.`); } }
-    } catch (error) {
-      if (error instanceof ArchiveUncertainError) { setUncertain(true); setVersions(null); setSource(null); setView(null); }
-      else if (requestStarted) { try { sessionStorage.removeItem(pendingKey); } catch {} }
-      setMessage(error.message || 'Arsip gagal diproses.');
-    } finally { if (mounted.current) { setRenderIndex(null); setBusy(''); } }
+    await publishExclusive.current(async () => {
+      setBusy('Membuat PDF'); setMessage('');
+      let requestStarted = false;
+      try {
+        const { renderSingleRaportPdf } = await import('@/lib/downloadRaportPdf');
+        const documents = [];
+        let total = 0;
+        for (let i = 0; i < view.students.length; i++) {
+          setBusy(`Membuat PDF ${i + 1} dari ${view.students.length}`);
+          flushSync(() => setRenderIndex(i));
+          const bytes = await renderSingleRaportPdf(renderRef.current);
+          total += bytes.byteLength;
+          if (bytes.byteLength > 20 * 1024 * 1024 || total > 128 * 1024 * 1024) throw new Error('Ukuran PDF arsip melebihi batas server.');
+          documents.push({ studentId: view.students[i].id, pdf: new Blob([bytes], { type: 'application/pdf' }) });
+        }
+        setBusy('Menerbitkan arsip');
+        try { sessionStorage.setItem(pendingKey, '1'); }
+        catch { throw new Error('Penyimpanan sesi browser tidak tersedia. Penerbitan dibatalkan.'); }
+        requestStarted = true;
+        const result = await publishReportArchive(target.classId, target.periodId, source.sha256, reason.trim(), documents, source.template_versi);
+        try { sessionStorage.removeItem(pendingKey); } catch { throw new ArchiveUncertainError(); }
+        setSource(null); setView(null); setReviewed(false); setReason('');
+        setMessage(`Raport versi ${result.versi} berhasil diterbitkan.`);
+        const isCurrent = versionRequests.current.start();
+        try { const versions = await listReportArchives(target.classId, target.periodId); if (mounted.current && isCurrent()) setVersions(versions); }
+        catch { if (mounted.current && isCurrent()) { setVersions(null); setMessage(`Raport versi ${result.versi} berhasil diterbitkan. Muat ulang daftar versi.`); } }
+      } catch (error) {
+        if (error instanceof ArchiveUncertainError) { setUncertain(true); setVersions(null); setSource(null); setView(null); }
+        else if (requestStarted) { try { sessionStorage.removeItem(pendingKey); } catch {} }
+        setMessage(error.message || 'Arsip gagal diproses.');
+      } finally { if (mounted.current) { setRenderIndex(null); setBusy(''); } }
+    });
   }
 
   const report = student => <PrintableRaport student={student} subjects={view.subjects} classInfo={view.classInfo} parentName={student.namaOrangTua || ''} schoolSettings={view.schoolSettings} waliReportSettings={view.waliReportSettings} totalStudents={view.students.length} archiveMode />;

@@ -38,6 +38,8 @@ export default function WaliKelasPage() {
   const [addingWali, setAddingWali] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkRows, setBulkRows] = useState(null);
+  const bulkBaseline = useRef(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [savingWali, setSavingWali] = useState(false);
   const savingWaliRef = useRef(false);
@@ -269,6 +271,22 @@ export default function WaliKelasPage() {
     return true;
   };
 
+  const openBulkEdit = () => {
+    bulkBaseline.current = { classes: serverClasses, scope: scopeKey };
+    setBulkRows(allClasses.filter(item => selectedIds.includes(item.id)).map(item => ({ rombel: item.id, nama: item.wali, telepon: item.telp })));
+  };
+  const saveBulkEdit = async event => {
+    event.preventDefault();
+    if (!bulkRows || bulkRows.some(row => !row.nama.trim())) { showToast('Nama wali kelas wajib diisi pada setiap baris.', 'warning'); return; }
+    const rows = bulkRows.map(row => ({ ...row, nama: row.nama.trim(), telepon: row.telepon.trim() }));
+    const saved = await saveToServer(rows, bulkBaseline.current);
+    if (!saved) return;
+    bulkImportWaliKelas(rows.map(row => ({ kelas: row.rombel, wali: row.nama, telp: row.telepon })));
+    if (saved.classes) applyServerClasses(saved.classes);
+    else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
+    setBulkRows(null); setSelectedIds([]); showToast('Penugasan wali kelas berhasil diperbarui.', 'success');
+  };
+
   function mergeSavedRows(previous, rows) {
     const updated = previous.filter(item => !rows.some(row => row.rombel === item.kode));
     return [...updated, ...rows.map(row => ({ kode: row.rombel, wali: row.nama, telepon: row.telepon }))];
@@ -409,6 +427,7 @@ export default function WaliKelasPage() {
         </div>
 
         <div aria-label="Aksi wali kelas" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <button type="button" data-module-action data-action-variant="soft" data-action-tone="info" disabled={!waliReady || savingWali || !selectedIds.length} onClick={openBulkEdit} data-tooltip="Edit Terpilih" aria-label="Edit Terpilih"><i aria-hidden="true" className="fa-solid fa-pen-to-square" /></button>
           <button data-module-action data-action-variant="soft" data-action-tone="info"
             type="button"
             disabled={!waliReady || savingWali}
@@ -453,6 +472,7 @@ export default function WaliKelasPage() {
       </div>
 
       {/* Konfirmasi Hapus Massal */}
+      {bulkRows && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form onSubmit={saveBulkEdit} role="dialog" aria-modal="true" aria-labelledby="bulk-wali-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs"><h2 id="bulk-wali-title" className="text-base font-black">Edit Wali Kelas Terpilih</h2><div className="min-h-0 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Nama Wali Kelas</th><th>No. Telepon</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td><input required maxLength={160} aria-label={`Nama wali ${row.rombel}`} className="module-control w-full" value={row.nama} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama: event.target.value } : item))} /></td><td><input aria-label={`Telepon wali ${row.rombel}`} className="module-control w-full" value={row.telepon} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, telepon: event.target.value } : item))} /></td></tr>)}</tbody></table></div><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={savingWali} onClick={() => setBulkRows(null)}>Batal</button><button type="submit" disabled={savingWali || waliUncertain || waliConflict} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Simpan Perubahan</button></div></form></div>}
       {confirmBulkDelete && selectedIds.length > 0 && (
         <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 font-semibold text-rose-800">

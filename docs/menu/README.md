@@ -8,6 +8,8 @@ Ruang lingkup dan batas pemeriksaan pembaruan dokumentasi dicatat dalam [Catatan
 
 Mulai dari berkas **01 Login dan Setup Admin**, lalu gunakan panduan sesuai menu; panduan master kelas dan tahun ajaran tersedia pada nomor 14 dan 15. Untuk pengujian, gunakan satu rombel dan satu periode STS, misalnya **7A, STS Ganjil 2026/2027** dengan data contoh. Pekerjaan yang belum terbukti selesai dicatat di [daftar pekerjaan](../../DAFTAR-PEKERJAAN-BELUM-SELESAI.md).
 
+Setiap panduan memuat bagian fungsi tombol atau kontrol dan alur penggunaannya sesuai kode yang diperiksa. Tombol modal, perbedaan peran dan batas penyimpanan dijelaskan pada panduan terkait; tombol navigasi bersama dijelaskan pada [Dashboard dan Nilai Terbaik](09-dashboard-dan-nilai-terbaik.md). Uraian tersebut merupakan pemeriksaan kode, bukan bukti bahwa setiap interaksi telah diuji di browser.
+
 ## Pilih menu
 
 | Menu atau halaman | Kondisi di kode saat ini | Panduan |

@@ -30,6 +30,13 @@ export const DEFAULT_SUBJECT_CATALOG = MATA_PELAJARAN.flatMap(({ key, name, shor
 
 const defaultGrades = new Map(MATA_PELAJARAN.map(subject => [subject.key, subject]));
 
+// Keep the internal identity independent from the editable curriculum code.
+export function newSubjectId(random = globalThis.crypto) {
+  if (!random?.getRandomValues) throw new Error('Browser tidak dapat membuat identitas mata pelajaran.');
+  const bytes = random.getRandomValues(new Uint8Array(16));
+  return `mapel-${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function readSubjectCatalog(saved) {
   if (!Array.isArray(saved)) return DEFAULT_SUBJECT_CATALOG;
   const activeIds = new Set(saved.filter(isSubjectActive).map(subject => subject.id));

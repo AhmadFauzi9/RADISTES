@@ -8,11 +8,23 @@
 
 **Bukti kode:** [Layanan master](../../backend/services/subject_catalog.go) menyimpan identitas, urutan, induk dan status dalam transaksi serta menolak revisi yang sudah berubah. [AppContext](../../frontend/src/context/AppContext.jsx) membaca katalog melalui API. Penghapusan dari daftar mempertahankan baris identitas di database agar rujukan nilai lama tidak terhapus.
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Perilaku untuk Admin |
+| --- | --- |
+| **Tambah Mata Pelajaran** | Membuka formulir mapel baru. Isi kode dan nama, tentukan induk serta status aktif, lalu **Simpan**; **Batal** menutup formulir tanpa mengirim. |
+| Kotak aktif di Leger | Mengaktifkan atau menonaktifkan mapel untuk Leger, dengan aturan hubungan induk dan submapel. |
+| **Pindah ke atas** / **Pindah ke bawah** | Mengubah urutan mapel; tombol batas atas atau bawah tidak dapat digunakan. |
+| **Edit mata pelajaran** | Membuka formulir kode, nama dan induk. **Simpan** mengirim perubahan; **Batal** menutup formulir. |
+| **Hapus mata pelajaran** | Membuka konfirmasi; **Hapus** menyembunyikan mapel dari katalog dan **Batal** membatalkan. Identitas untuk rujukan lama dipertahankan. |
+
+Perubahan warna tombol tambah saat hover telah diperiksa pada kode; tampilan browser masih perlu diperiksa.
+
 1. Buka **Data Master → Mata Pelajaran**. Centang mapel yang perlu tampil di Leger.
 2. Gunakan **Pindah ke atas** dan **Pindah ke bawah** untuk menyusun urutan yang juga akan dipakai di Leger.
 3. Klik **Edit mata pelajaran** untuk mengubah kode, induk, atau nama. Gunakan kode unik. Klik **Simpan**. Untuk menghapus mapel dari katalog, pilih **Hapus mata pelajaran**, lalu konfirmasi.
 
-Halaman ini belum menyediakan tombol untuk menambahkan mapel baru atau memulihkan mapel yang telah dihapus dari daftar. Menonaktifkan mapel mempertahankannya di daftar dan dapat dibatalkan dengan mencentang kembali; penghapusan menyembunyikannya dari katalog. Periksa pilihan sebelum menghapus.
+Untuk menambah mapel, pilih **Tambah Mata Pelajaran**, isi kode dan nama, lalu pilih induk jika diperlukan. Kode harus unik. Pilih apakah mapel langsung aktif di Leger, lalu simpan; mengaktifkan submapel akan menonaktifkan induknya. Identitas internal dibuat otomatis dan tetap ketika kode diubah. Halaman belum menyediakan tombol untuk memulihkan mapel yang telah dihapus dari daftar. Menonaktifkan mapel mempertahankannya di daftar dan dapat dibatalkan dengan mencentang kembali; penghapusan menyembunyikan mapel dari katalog.
 
 Jika mapel induk dihapus, submapelnya tetap ada tetapi berubah menjadi mapel tanpa induk. Dialog penghapusan menampilkan keterangan ini. Sebuah mapel yang masih memiliki submapel juga tidak dapat dipilihkan induk lain melalui formulir edit; pilihan induknya dinonaktifkan.
 

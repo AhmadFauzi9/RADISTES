@@ -8,17 +8,22 @@ const labels = { masuk: 'Masuk', ubah_sandi: 'Ganti password', pemulihan_cadanga
 
 export default function RiwayatAktivitasPage() {
   const { currentUser, isSuperAdmin } = useApp();
-  const [items, setItems] = useState([]);
-  const [status, setStatus] = useState('loading');
+  const [result, setResult] = useState({ accountId: null, items: [], status: 'loading' });
   useEffect(() => {
-    setItems([]);
+    let active = true;
     if (!currentUser || !isSuperAdmin) return;
+    const accountId = currentUser.id;
     const controller = new AbortController();
-    setStatus('loading');
-    readAccountActivity(controller.signal).then(data => { setItems(data.aktivitas); setStatus('ready'); }).catch(error => { if (error.name !== 'AbortError') setStatus('error'); });
-    return () => controller.abort();
+    setResult({ accountId, items: [], status: 'loading' });
+    readAccountActivity(controller.signal)
+      .then(data => { if (active) setResult({ accountId, items: data.aktivitas, status: 'ready' }); })
+      .catch(error => { if (active && error.name !== 'AbortError') setResult({ accountId, items: [], status: 'error' }); });
+    return () => { active = false; controller.abort(); };
   }, [currentUser?.id, isSuperAdmin]);
   if (!currentUser) return null;
+  const { items, status } = result.accountId === currentUser.id && isSuperAdmin
+    ? result
+    : { items: [], status: 'loading' };
 
   return (
     <div className="space-y-4">

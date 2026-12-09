@@ -1,10 +1,24 @@
 # Leger
 
+## Fungsi tombol dan alur kerja
+
+| Tombol atau kontrol | Perilaku |
+| --- | --- |
+| **Nilai Mata Pelajaran** / **Ekskul, Akhlak & Absensi** | Mengganti kelompok kolom yang ditampilkan; perubahan pada sel mengikuti aturan simpan dan kunci masing-masing. |
+| **Impor DKN Excel** | Admin membuka impor untuk kelas dan mapel. Pilih file lalu **Terapkan ke Leger**; **Unduh Contoh DKN** membuat template dan **Batal** menutup modal. |
+| **Kunci leger / Buka kunci leger** | Mengubah status kunci rombel/periode dan membatasi atau membuka kembali perubahan yang dilindungi. |
+| **Ekspor leger Excel** | Mengunduh rekap rombel aktif. |
+| **Cetak raport PDF** | Membuka halaman Raport; ikon cetak pada baris membuka pratinjau siswa. |
+| **Simpan leger** | Meminta penyelesaian perubahan nilai yang masih tertunda untuk rombel aktif; pesan berhasil ditampilkan setelah proses tersebut selesai. Data pendukung mengikuti alur penyimpanannya sendiri sebagaimana diterangkan di bawah. |
+| Filter kelas, bagian, pencarian, status dan pagination | Mengatur siswa yang ditampilkan; pilih rombel yang benar sebelum mengubah nilai atau kunci. |
+
 **Cakupan:** Pemeriksaan dan koreksi nilai oleh Admin dan Wali Kelas.
 
 **Batas:** Katalog mapel aktif, pengaturan, dan tanda tangan raport dibaca dari server; perhitungan total, rata-rata, serta peringkat masih menggunakan frontend. Lakukan uji sekolah pada data salinan sebelum pemakaian resmi.
 
 Impor DKN Admin mengubah Leger secara langsung setelah pemeriksaan siswa; berbeda dari impor guru yang masuk ke draft. Baris kosong atau bernilai tidak valid ditampilkan, sementara identitas siswa yang tidak cocok atau ganda menghentikan penyimpanan. Leger terkunci menolak impor.
+
+**Keputusan pemilik, 10 Desember 2026:** baris dengan nilai tidak valid dilaporkan bersama alasannya, sementara baris yang valid tetap dapat diproses. Perbaiki dan unggah ulang file untuk memasukkan baris yang gagal.
 
 Jika daftar siswa dan nilai gagal dimuat, tabel menampilkan pesan kegagalan. Periksa koneksi dan muat ulang; pesan ini bukan bukti bahwa siswa di rombel tersebut kosong.
 

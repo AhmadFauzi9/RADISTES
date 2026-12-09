@@ -1,5 +1,18 @@
 # Raport
 
+## Fungsi tombol dan alur kerja
+
+| Tombol | Perilaku |
+| --- | --- |
+| **Pratinjau Raport** | Membuka raport siswa. **Siswa Sebelumnya / Berikutnya** berpindah siswa, ikon cetak membuka dialog cetak/PDF, dan **Tutup Modal** menutup pratinjau. |
+| **Unduh Raport PDF / Simpan PDF** | Menghasilkan keluaran satu siswa sesuai peran dan alur browser. |
+| **Unduh Semua Raport PDF / Cetak Semua Raport** | Memproses seluruh siswa yang sesuai filter, termasuk halaman tabel lain. |
+| **Unduh Leger Excel / Cetak Leger (PDF)** | Membuat rekap leger untuk data yang dipilih halaman. |
+| **Edit Siswa / Hapus Siswa** | Khusus Admin: edit identitas atau konfirmasi pengakhiran keanggotaan periode. Wali mengelola biodata melalui Data Siswa. |
+| **Arsip Raport** | Membuka daftar versi. **Muat ulang** membaca ulang, **Lihat siswa** membuka daftar siswa versi, dan **Unduh PDF** mengunduh arsip siswa. |
+| **Siapkan penerbitan** | Admin membuka pemeriksaan pratinjau; **Sebelumnya / Berikutnya** berpindah siswa, **Batal** membatalkan, dan **Terbitkan dan arsipkan** mengirim setelah syarat dan pemeriksaan terpenuhi. |
+| **Saya sudah memeriksa daftar** | Pada status penerbitan yang belum pasti, menghapus penanda sesi setelah Admin memuat ulang dan memeriksa daftar versi. |
+
 Pada pratinjau dan cetakan baru, jumlah dan rata-rata memakai tanda `-` jika belum ada nilai mapel aktif. Nilai nol yang tersimpan ditampilkan sebagai `0` dengan terbilang “Nol”. Peringkat tidak diisi dengan angka tebakan jika belum ada nilai atau peringkat. Arsip PDF yang sudah diterbitkan tetap mempertahankan isi saat penerbitannya.
 
 Daftar siswa pada halaman Raport juga memakai `–` untuk jumlah, rata-rata dan peringkat jika siswa belum memiliki nilai mapel aktif; nilai nol yang tersimpan ditampilkan sebagai `0`.

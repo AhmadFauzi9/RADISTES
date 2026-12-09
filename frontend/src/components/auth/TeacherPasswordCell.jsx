@@ -91,11 +91,11 @@ export function TeacherPasswordProvider({ children }) {
 }
 
 export function useTeacherAccounts(enabled, prepare = true) {
-  const { accounts, status, load, rememberNewAccounts } = useContext(TemporaryPasswords);
+  const { accounts, status, load, rememberNewAccounts, passwords } = useContext(TemporaryPasswords);
   useEffect(() => {
     if (enabled) load(prepare);
   }, [enabled, load, prepare]);
-  return { accounts, status, rememberNewAccounts };
+  return { accounts, status, rememberNewAccounts, passwords };
 }
 
 export default function TeacherAccountCells({ account, status }) {

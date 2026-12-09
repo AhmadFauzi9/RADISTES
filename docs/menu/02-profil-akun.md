@@ -1,5 +1,15 @@
 # Profil Akun
 
+## Fungsi tombol
+
+| Tombol | Perilaku |
+| --- | --- |
+| **Pilih Foto** | Membuka pemilih berkas gambar; foto baru masih perlu disimpan. |
+| **Hapus Foto** | Menandai foto untuk dihapus ketika perubahan disimpan. |
+| Ikon mata pada password | Menampilkan atau menyembunyikan isian password pada formulir. |
+| **Batalkan perubahan** | Mengembalikan isian profil yang belum disimpan. |
+| **Simpan** | Menyimpan perubahan profil dan, jika diisi serta valid, password. Periksa hasil jika respons terputus seperti dijelaskan di bawah. |
+
 **Cakupan:** Admin, Wali Kelas, dan Guru Mapel.
 
 **Batas verifikasi:** Skenario perubahan profil dan pencabutan sesi perlu dijalankan dengan akun uji dan sesi terpisah. Tautan tes di bawah menunjukkan lokasi tes, bukan hasil tes terbaru.

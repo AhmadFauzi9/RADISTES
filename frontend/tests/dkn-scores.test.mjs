@@ -11,8 +11,28 @@ test('rata-rata DKN menerima nol dan mengabaikan UH kosong', () => {
 
 test('nama siswa bukan baris rekap meskipun mengandung Rata', () => {
   assert.equal(isDknSummaryRow('RATA PUTRA', '00001'), false);
+  assert.equal(isDknSummaryRow('RATA PUTRA', ''), false);
   assert.equal(isDknSummaryRow('PRATAMA', ''), false);
   assert.equal(isDknSummaryRow('RATA-RATA KELAS', ''), true);
+});
+
+test('baris tanpa identitas tetapi berisi UH atau STS tidak dilewati diam-diam', () => {
+  const rows = [
+    ['', '', 0, '', '', '', '', '', ''],
+    ['', '', '', '', '', '', '', 80, ''],
+    ['', '', '', '', '', '', '', '', ''],
+    ['', 'RATA PUTRA', '', '', '', '', '', 70, ''],
+    ['', 'RATA-RATA KELAS', '', '', '', '', '', '', 70],
+  ];
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'Uji');
+  const reopened = XLSX.read(XLSX.write(book, {type:'buffer', bookType:'xlsx'}), {type:'buffer'});
+  const imported = XLSX.utils.sheet_to_json(reopened.Sheets.Uji, {header:1, blankrows:true});
+  const result = readDknRows(imported, {nameIndex:1,nisIndex:0,scoreIndex:8,startIndex:0,stsIndex:7,uhIndexes:[2,3,4,5,6],isTemplate:true});
+  assert.deepEqual(result.invalid.map(item=>item.row), [1,2]);
+  assert.equal(result.parsed.length,1);
+  assert.equal(result.parsed[0].nama,'RATA PUTRA');
+  assert.equal(result.parsed[0].sourceRow,4);
 });
 
 test('rata-rata DKN menolak STS kosong dan nilai tidak valid', () => {
