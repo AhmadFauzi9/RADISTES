@@ -1,14 +1,22 @@
 package services_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"radistes/backend/middleware"
 	"radistes/backend/migrations"
+	"radistes/backend/routes"
+	"radistes/backend/seed"
 	"radistes/backend/services"
 	"radistes/backend/third_party/mysql"
 )
@@ -28,6 +36,7 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "teacher.key"))
 	ctx := context.Background()
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()").Scan(&count); err != nil || count != 0 {
@@ -83,6 +92,90 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		}
 		if _, _, err := services.Login(ctx, db, issued[0].Username, issued[0].Password); err != nil {
 			t.Fatalf("original password changed: %v", err)
+		}
+		cleared := []services.WaliAssignmentInput{{Rombel: "7A", Nama: "Wali Contoh Uji", Telepon: ""}}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", cleared); err != nil {
+			t.Fatalf("clear phone: %v", err)
+		}
+		var phone string
+		if err = db.QueryRowContext(ctx, `SELECT k.telepon FROM kontak_guru k JOIN guru g ON g.id=k.guru_id WHERE g.kode=?`, issued[0].Kode).Scan(&phone); err != nil || phone != "" {
+			t.Fatalf("phone was not cleared: %q %v", phone, err)
+		}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", rows); err != nil {
+			t.Fatalf("restore phone: %v", err)
+		}
+		expectedCode, expectedName, expectedPhone := issued[0].Kode, "Wali Contoh Uji", "081234"
+		changedPhone := "081999"
+		checked := []services.WaliAssignmentInput{{Rombel: "7A", Nama: "Wali Contoh Uji", Telepon: changedPhone, ExpectedCode: &expectedCode, ExpectedName: &expectedName, ExpectedPhone: &expectedPhone}}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", checked); err != nil {
+			t.Fatalf("checked edit: %v", err)
+		}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", checked); err == nil {
+			t.Fatal("stale phone accepted")
+		}
+		if err = db.QueryRowContext(ctx, `SELECT k.telepon FROM kontak_guru k JOIN guru g ON g.id=k.guru_id WHERE g.kode=?`, issued[0].Kode).Scan(&phone); err != nil || phone != changedPhone {
+			t.Fatalf("stale write changed phone: %q %v", phone, err)
+		}
+		empty := ""
+		batch := []services.WaliAssignmentInput{
+			{Rombel: "7B", Nama: "Guru Tidak Jadi", ExpectedCode: &empty, ExpectedName: &empty, ExpectedPhone: &empty},
+			{Rombel: "7A", Nama: "Wali Contoh Uji", ExpectedCode: &expectedCode, ExpectedName: &expectedName, ExpectedPhone: &expectedPhone},
+		}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", batch); err == nil {
+			t.Fatal("batch with stale row accepted")
+		}
+		if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM guru WHERE nama='Guru Tidak Jadi'").Scan(&count); err != nil || count != 0 {
+			t.Fatalf("stale batch created teacher: %d %v", count, err)
+		}
+		if _, err = db.ExecContext(ctx, "UPDATE guru SET nama='Nama Terbaru Uji' WHERE kode=?", expectedCode); err != nil {
+			t.Fatal(err)
+		}
+		checked[0].ExpectedPhone = &changedPhone
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", checked); err == nil {
+			t.Fatal("stale teacher name accepted")
+		}
+		if _, err = db.ExecContext(ctx, "UPDATE guru SET nama=? WHERE kode=?", expectedName, expectedCode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", rows); err != nil {
+			t.Fatalf("restore phone after conflict: %v", err)
+		}
+		if _, err = seed.Superuser(ctx, db, "Admin Uji", "admin-wali-uji", "PasswordUji123!"); err != nil {
+			t.Fatal(err)
+		}
+		firstToken, _, err := services.Login(ctx, db, "admin-wali-uji", "PasswordUji123!")
+		if err != nil {
+			t.Fatal(err)
+		}
+		secondToken, _, err := services.Login(ctx, db, "admin-wali-uji", "PasswordUji123!")
+		if err != nil || firstToken == secondToken {
+			t.Fatalf("two sessions: %v", err)
+		}
+		handler := routes.New(db, false)
+		request := func(token, newPhone string) int {
+			t.Helper()
+			body, e := json.Marshal(map[string]any{"tahun_ajaran": "2026/2027", "semester": "GANJIL", "rows": []any{map[string]any{"rombel": "7A", "nama": expectedName, "telepon": newPhone, "kode_wali_asal": expectedCode, "nama_wali_asal": expectedName, "telepon_asal": expectedPhone}}})
+			if e != nil {
+				t.Fatal(e)
+			}
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/wali/penugasan", bytes.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			r.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			return w.Code
+		}
+		if status := request(secondToken, "082222"); status != http.StatusOK {
+			t.Fatalf("second session: %d", status)
+		}
+		if status := request(firstToken, "083333"); status != http.StatusUnprocessableEntity {
+			t.Fatalf("stale first session: %d", status)
+		}
+		if err = db.QueryRowContext(ctx, `SELECT k.telepon FROM kontak_guru k JOIN guru g ON g.id=k.guru_id WHERE g.kode=?`, expectedCode).Scan(&phone); err != nil || phone != "082222" {
+			t.Fatalf("stale session overwrote phone: %q %v", phone, err)
+		}
+		if _, err = services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", rows); err != nil {
+			t.Fatal(err)
 		}
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM penugasan_wali p JOIN guru g ON g.id=p.guru_id
 			JOIN rombel r ON r.id=p.rombel_id WHERE r.kode='7A' AND g.nama='Wali Contoh Uji'`).Scan(&count); err != nil || count != 1 {

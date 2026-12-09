@@ -36,6 +36,8 @@ Saat tambah atau edit siswa sedang disimpan, isian dan penutupan formulir ditaha
 - Sistem memeriksa izin dan keanggotaan kembali saat menyimpan; jika penugasan wali berubah atau keanggotaan berakhir, pembaruan ditolak.
 - Jika Leger rombel dan periode terkait terkunci, formulir edit menonaktifkan identitas dan biodata untuk Admin maupun Wali; server juga menolak impor biodata sampai kunci dibuka. Saat penguncian, identitas dan biodata siswa aktif disalin untuk rombel dan periode tersebut; perubahan pada periode lain tidak mengubah salinan yang dibaca selama terkunci. Membuka kunci kembali menggunakan data induk terbaru; mengunci kembali mengambil salinan baru. Untuk Leger yang sudah terkunci sebelum migrasi 024, salinan awal mencerminkan data saat migrasi, bukan data historis yang tidak tersedia. Ini belum merupakan arsip raport resmi. Formulir terkunci diuji pada browser dengan data sintetis untuk kedua peran.
 
+Jika salinan identitas siswa pada Leger terkunci hilang, server menolak pembacaan daftar rombel tersebut dan aplikasi menampilkan data tidak tersedia. Admin perlu memeriksa integritas database dan cadangan; membuka lalu mengunci ulang mengambil identitas terbaru dan tidak memulihkan identitas historis yang hilang.
+
 ## Keluarkan siswa dari periode
 
 Admin dapat menekan ikon hapus lalu tombol konfirmasi pada baris siswa. Tindakan ini **mengakhiri keanggotaan pada rombel dan periode yang sedang dipilih**, bukan menghapus identitas siswa dari MySQL. Baris keanggotaan tetap disimpan dalam keadaan tidak aktif. Tombol **Riwayat** menampilkan pengakhiran serta status pengaktifan kembali pada periode tersebut. Waktu pengakhiran data lama yang sudah tidak aktif sebelum fitur riwayat dibuat ditampilkan sebagai tidak tercatat.

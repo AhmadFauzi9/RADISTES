@@ -15,6 +15,7 @@ import useAppDialog from '@/components/common/useAppDialog';
 export default function WaliKelasPage() {
   const {
     isSuperAdmin,
+    currentUser,
     allClasses: contextClasses,
     schoolSettings,
     setClassesList,
@@ -39,10 +40,25 @@ export default function WaliKelasPage() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [savingWali, setSavingWali] = useState(false);
+  const savingWaliRef = useRef(false);
   const [serverClasses, setServerClasses] = useState([]);
   const [waliReady, setWaliReady] = useState(false);
   const [waliLoadError, setWaliLoadError] = useState(false);
-  const [waliUncertain, setWaliUncertain] = useState(false);
+  const [uncertainScopes, setUncertainScopes] = useState({});
+  const [conflictScopes, setConflictScopes] = useState({});
+  const scopeKey = `${currentUser?.id ?? ''}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
+  const waliUncertain = Boolean(uncertainScopes[scopeKey]);
+  const waliConflict = Boolean(conflictScopes[scopeKey]);
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
+  const serverClassesRef = useRef(serverClasses);
+  serverClassesRef.current = serverClasses;
+  const editBaseline = useRef(null);
+  const importBaseline = useRef(null);
+  const mountedRef = useRef(false);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  const editStale = Boolean(editingClass && (editBaseline.current?.classes !== serverClasses || editBaseline.current?.scope !== scopeKey));
+  const importStale = Boolean(isImportModalOpen && (importBaseline.current?.classes !== serverClasses || importBaseline.current?.scope !== scopeKey));
   const allClasses = contextClasses.map(item => {
     const saved = serverClasses.find(row => row.kode === item.id);
     return { ...item, wali: saved?.wali || '', telp: saved?.telepon || '', waliKode: saved?.kode_guru || '' };
@@ -68,7 +84,7 @@ export default function WaliKelasPage() {
 
   useEffect(() => {
     if (!isSuperAdmin) return;
-    if (waliUncertain) { setWaliReady(false); return; }
+    if (waliUncertain || waliConflict) { setWaliReady(false); return; }
     const controller = new AbortController();
     setWaliReady(false);
     setWaliLoadError(false);
@@ -81,7 +97,7 @@ export default function WaliKelasPage() {
         setWaliReady(true);
       })
       .catch(error => {
-        if (error.name !== 'AbortError') {
+        if (!controller.signal.aborted && error.name !== 'AbortError') {
           setWaliLoadError(true);
           showToast('Data wali kelas belum dapat dimuat. Muat ulang halaman setelah koneksi tersedia.', 'warning');
         }
@@ -89,37 +105,72 @@ export default function WaliKelasPage() {
     return () => controller.abort();
   // The period is selected by the existing report settings.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperAdmin, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList, waliUncertain]);
+  }, [isSuperAdmin, currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList, waliUncertain, waliConflict]);
 
-  async function saveToServer(rows) {
-    if (savingWali || !waliReady || waliUncertain) return false;
+  async function saveToServer(rows, baseline = { classes: serverClasses, scope: scopeKey }) {
+    if (savingWaliRef.current || !waliReady || waliUncertain || waliConflict) return false;
+    if (!baseline || baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) { showToast('Data wali atau periode berubah. Buka kembali formulir sebelum menyimpan.', 'warning'); return false; }
+    savingWaliRef.current = true;
     setSavingWali(true);
     try {
       const periodId = await currentPeriod();
-      const pending = rows.map(row => ({ ...row }));
+      if (!mountedRef.current) return false;
+      if (baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) { showToast('Data wali atau periode berubah. Buka kembali formulir sebelum menyimpan.', 'warning'); return false; }
+      const pending = rows.map(row => {
+        const current = baseline.classes.find(item => item.kode === row.rombel);
+        return { ...row, kode_wali_asal: current?.kode_guru || '', nama_wali_asal: current?.wali || '', telepon_asal: current?.telepon || '' };
+      });
       for (;;) {
         try {
           const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending);
+          if (!mountedRef.current) return false;
+          if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+          if (baseline.scope !== scopeRef.current) { showToast('Penugasan tersimpan pada periode sebelumnya. Periksa kembali data periode tersebut.', 'warning'); return false; }
           refreshTeachers();
           await rememberNewAccounts(result.baru);
+          if (!mountedRef.current) return false;
+          if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+          if (baseline.scope !== scopeRef.current) { showToast('Penugasan tersimpan pada periode sebelumnya. Periksa kembali data periode tersebut.', 'warning'); return false; }
           try {
             const savedPeriodId = periodId || await currentPeriod();
-            return { classes: savedPeriodId ? await readWaliClasses(savedPeriodId) : null };
+            const classes = savedPeriodId ? await readWaliClasses(savedPeriodId) : null;
+            if (!mountedRef.current) return false;
+            if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+            if (baseline.scope !== scopeRef.current) { showToast('Penugasan tersimpan pada periode sebelumnya. Periksa kembali data periode tersebut.', 'warning'); return false; }
+            return { classes };
           } catch {
-            showToast('Penugasan tersimpan, tetapi daftar server belum dapat dimuat ulang.', 'warning');
+            if (!mountedRef.current) return false;
+            if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+            if (baseline.scope !== scopeRef.current) { showToast('Penugasan tersimpan pada periode sebelumnya. Periksa kembali data periode tersebut.', 'warning'); return false; }
+            setWaliReady(false);
+            setWaliLoadError(true);
+            showToast('Penugasan tersimpan, tetapi daftar server belum dapat dimuat ulang. Muat ulang halaman sebelum mengubah lagi.', 'warning');
             return { classes: null, pending };
           }
         } catch (error) {
+          if (!mountedRef.current) return false;
+          if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+          if (baseline.scope !== scopeRef.current) {
+            if (!error.status || error.status === 408 || error.status >= 500) setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
+            showToast('Hasil perubahan pada periode sebelumnya perlu diperiksa sebelum mencoba lagi.', 'warning'); return false;
+          }
           if (!error.status || error.status === 408 || error.status >= 500) {
-            setWaliUncertain(true);
+            setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
             setWaliReady(false);
             showToast('Hasil penyimpanan belum dapat dipastikan. Muat ulang dan periksa penugasan sebelum mencoba lagi.', 'warning');
+            return false;
+          }
+          if (error.status === 422 && error.message === 'Penugasan wali telah berubah; muat ulang sebelum menyimpan.') {
+            setConflictScopes(previous => ({ ...previous, [baseline.scope]: true }));
+            setWaliReady(false);
+            showToast(error.message, 'warning');
             return false;
           }
           const { candidates, row } = error.details || {};
           if (!Array.isArray(candidates) || !candidates.length || !pending[row - 1]) throw error;
           const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`).join('\n');
           const answer = await dialog.open({ title: 'Pilih Guru', message: `Nama wali pada baris ${row} cocok dengan beberapa guru.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+          if (!mountedRef.current || baseline.scope !== scopeRef.current) return false;
           if (answer === null) return false;
           const index = Number(answer) - 1;
           if (!Number.isInteger(index) || !candidates[index]) throw new Error('Pilihan guru tidak valid; penugasan belum disimpan.');
@@ -127,11 +178,14 @@ export default function WaliKelasPage() {
         }
       }
     } catch (error) {
+      if (!mountedRef.current) return false;
+      if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
       const prefix = error.details?.row ? `Baris ${error.details.row}: ` : '';
       showToast(prefix + (error.message || 'Penugasan belum dapat disimpan.'), 'warning');
       return false;
     } finally {
-      setSavingWali(false);
+      savingWaliRef.current = false;
+      if (mountedRef.current) setSavingWali(false);
     }
   }
 
@@ -175,12 +229,12 @@ export default function WaliKelasPage() {
 
   const handleSaveEditWali = async (e) => {
     e.preventDefault();
-    if (!editingClass || !targetClass) return;
+    if (!editingClass || !targetClass || editStale) return;
     const { id, wali, telp, targetClassId } = editingClass;
     if (!wali.trim()) { showToast('Nama wali kelas wajib diisi.', 'warning'); return; }
     if (addingWali) {
       if (targetClass.wali) { showToast('Kelas sudah memiliki wali. Gunakan tombol edit untuk mengubahnya.', 'warning'); return; }
-      const saved = await saveToServer([{ rombel: targetClassId, nama: wali.trim(), telepon: telp.trim(), hanya_kosong: true }]);
+      const saved = await saveToServer([{ rombel: targetClassId, nama: wali.trim(), telepon: telp.trim(), hanya_kosong: true }], editBaseline.current);
       if (saved) {
         if (saved.classes) applyServerClasses(saved.classes);
         else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
@@ -190,10 +244,9 @@ export default function WaliKelasPage() {
       }
       return;
     }
-    const sourceClass = allClasses.find(item => item.id === id);
-    const rows = [{ rombel: targetClassId, nama: wali, telepon: telp?.trim() || sourceClass?.telp || '' }];
+    const rows = [{ rombel: targetClassId, nama: wali, telepon: telp?.trim() ?? '' }];
     if (targetClassId !== id) rows.push({ rombel: id, nama: targetClass.wali || '', telepon: targetClass.telp || '' });
-    const saved = await saveToServer(rows);
+    const saved = await saveToServer(rows, editBaseline.current);
     if (saved) {
       if (updateSingleWaliKelas(id, wali, telp, targetClassId)) {
         if (saved.classes) applyServerClasses(saved.classes);
@@ -204,10 +257,11 @@ export default function WaliKelasPage() {
   };
 
   const handleImportWali = async (items) => {
+    if (importStale) return false;
     if (items.some(item => !allClasses.some(cls => cls.id === item.kelas))) { showToast('Ada kelas yang tidak tersedia di master kelas. Periksa file sebelum mengimpor.', 'warning'); return false; }
     const rows = items.map(item => ({ rombel: item.kelas, nama: item.wali, telepon: item.telp }));
     if (!rows.length) { showToast('Tidak ada rombel yang cocok untuk diimpor.', 'warning'); return false; }
-    const saved = await saveToServer(rows);
+    const saved = await saveToServer(rows, importBaseline.current);
     if (!saved) return false;
     bulkImportWaliKelas(items);
     if (saved.classes) applyServerClasses(saved.classes);
@@ -276,6 +330,7 @@ export default function WaliKelasPage() {
     <div className="space-y-4">
       {dialog.modal}
       {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penyimpanan belum dapat dipastikan. Muat ulang halaman dan periksa penugasan sebelum mencoba lagi.</p>}
+      {waliConflict && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Penugasan wali telah berubah. Muat ulang halaman dan periksa data sebelum mencoba lagi.</p>}
       {/* Header Info */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -301,8 +356,8 @@ export default function WaliKelasPage() {
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Status Data:</span>
-            <span className={`font-bold ${waliUncertain || waliLoadError ? 'text-rose-700' : 'text-emerald-700'}`}>
-              {waliUncertain ? 'Hasil belum pasti' : waliLoadError ? 'Gagal memuat data' : waliReady ? 'Sinkronisasi Aktif' : 'Memuat data'}
+            <span className={`font-bold ${waliUncertain || waliConflict || waliLoadError ? 'text-rose-700' : 'text-emerald-700'}`}>
+              {waliUncertain ? 'Hasil belum pasti' : waliConflict ? 'Data berubah' : waliLoadError ? 'Gagal memuat data' : waliReady ? 'Sinkronisasi Aktif' : 'Memuat data'}
             </span>
           </div>
         </div>
@@ -358,6 +413,7 @@ export default function WaliKelasPage() {
             type="button"
             disabled={!waliReady || savingWali}
             onClick={() => {
+              editBaseline.current = { classes: serverClasses, scope: scopeKey };
               setAddingWali(true);
               setEditingClass({ id: '', targetLevel: '', targetClassId: '', wali: '', telp: '' });
             }}
@@ -368,7 +424,7 @@ export default function WaliKelasPage() {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="danger"
             type="button"
-            disabled={!waliReady || !selectedIds.length}
+            disabled={!waliReady || savingWali || !selectedIds.length}
             onClick={() => setConfirmBulkDelete(true)}
             data-tooltip={selectedIds.length ? `Hapus Terpilih (${selectedIds.length})` : 'Pilih data untuk dihapus'}
             aria-label="Hapus Terpilih"
@@ -386,8 +442,8 @@ export default function WaliKelasPage() {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="info"
             type="button"
-            onClick={() => setIsImportModalOpen(true)}
-            disabled={!waliReady}
+            onClick={() => { importBaseline.current = { classes: serverClasses, scope: scopeKey }; setIsImportModalOpen(true); }}
+            disabled={!waliReady || savingWali}
             data-tooltip="Impor Excel Wali Kelas"
             aria-label="Impor Excel Wali Kelas"
           >
@@ -406,6 +462,7 @@ export default function WaliKelasPage() {
           <div className="flex items-center gap-1.5">
             <button data-module-action data-action-variant="soft" data-action-tone="danger"
               type="button"
+              disabled={savingWali}
               onClick={handleDeleteSelected}
               data-tooltip="Konfirmasi Hapus Terpilih"
               aria-label="Konfirmasi Hapus Terpilih"
@@ -444,7 +501,7 @@ export default function WaliKelasPage() {
                   <input
                     type="checkbox"
                     aria-label="Pilih semua wali kelas di halaman ini"
-                    disabled={!waliReady || !visibleIds.length}
+                    disabled={!waliReady || savingWali || !visibleIds.length}
                     checked={isAllVisibleSelected}
                     onChange={toggleSelectAll}
                     className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
@@ -474,7 +531,7 @@ export default function WaliKelasPage() {
                       type="checkbox"
                       aria-label={`Pilih kelas ${cls.nama}`}
                       checked={selectedIds.includes(cls.id)}
-                      disabled={!waliReady}
+                      disabled={!waliReady || savingWali}
                       onChange={() => toggleSelectRow(cls.id)}
                       className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
                     />
@@ -517,6 +574,7 @@ export default function WaliKelasPage() {
                         <button
                           type="button"
                           onClick={() => {
+                            editBaseline.current = { classes: serverClasses, scope: scopeKey };
                             setDeletingId(null);
                             setAddingWali(false);
                             setEditingClass({
@@ -527,7 +585,7 @@ export default function WaliKelasPage() {
                               telp: cls.telp || '',
                             });
                           }}
-                          disabled={!waliReady}
+                          disabled={!waliReady || savingWali}
                           data-module-action data-action-tone="info"
                           data-tooltip="Ubah Penugasan Guru"
                           aria-label="Ubah Penugasan Guru"
@@ -540,7 +598,7 @@ export default function WaliKelasPage() {
                             setEditingClass(null);
                             setDeletingId(cls.id);
                           }}
-                          disabled={!waliReady}
+                          disabled={!waliReady || savingWali}
                           className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
                           data-tooltip="Hapus Penugasan"
                           aria-label="Hapus Penugasan"
@@ -576,6 +634,7 @@ export default function WaliKelasPage() {
               <ModuleHeading compact label={addingWali ? 'Tambah Data' : 'Edit Data'} title={addingWali ? 'Tambah Penugasan Wali Kelas' : `Edit Wali Kelas ${editingClass.id}`} />
               <button data-module-action data-action-variant="soft" data-action-tone="neutral"
                 type="button"
+                disabled={savingWali}
                 onClick={() => setEditingClass(null)}
                 data-tooltip="Tutup Form"
                 aria-label="Tutup Form"
@@ -586,7 +645,10 @@ export default function WaliKelasPage() {
 
             <form onSubmit={handleSaveEditWali} className="space-y-3 text-xs">
               {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Hasil penyimpanan belum dapat dipastikan. Tutup formulir, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
-              <fieldset>
+              {waliConflict && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Penugasan wali telah berubah. Catat isian, tutup formulir, lalu muat ulang halaman sebelum mencoba lagi.</p>}
+              {editStale && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Data wali atau periode berubah. Catat isian, tutup dan buka kembali formulir sebelum menyimpan.</p>}
+              {savingWali && <p role="status" className="text-brand-700">Menyimpan penugasan wali...</p>}
+              <fieldset disabled={savingWali}>
                 <legend className="text-[11px] font-bold text-slate-600 mb-2">
                   Rombel tujuan
                 </legend>
@@ -634,6 +696,7 @@ export default function WaliKelasPage() {
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Nama Wali Kelas:</label>
                 <input
                   type="text"
+                  disabled={savingWali}
                   required
                   value={editingClass.wali}
                   onChange={(e) => setEditingClass({ ...editingClass, wali: e.target.value })}
@@ -646,6 +709,7 @@ export default function WaliKelasPage() {
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Nomor Telepon / WhatsApp:</label>
                 <input
                   type="text"
+                  disabled={savingWali}
                   value={editingClass.telp}
                   onChange={(e) => setEditingClass({ ...editingClass, telp: e.target.value })}
                   className="module-control w-full"
@@ -656,6 +720,7 @@ export default function WaliKelasPage() {
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={savingWali}
                   onClick={() => setEditingClass(null)}
                   className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold cursor-pointer"
                 >
@@ -663,7 +728,7 @@ export default function WaliKelasPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingWali || !waliReady}
+                  disabled={savingWali || !waliReady || editStale}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
@@ -680,8 +745,11 @@ export default function WaliKelasPage() {
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onApply={handleImportWali}
-        isSaving={savingWali || !waliReady}
+        isSaving={savingWali || !waliReady || importStale}
+        busy={savingWali}
         uncertain={waliUncertain}
+        conflict={waliConflict}
+        stale={importStale}
         classes={allClasses}
       />
     </div>

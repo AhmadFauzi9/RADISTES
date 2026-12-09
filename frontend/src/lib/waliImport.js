@@ -12,7 +12,7 @@ export function readWaliImportRows(rows, columns, validClasses) {
       errors.push({ row: i + 1, message: kelas ? `Kelas ${kelas} tidak ada di master kelas.` : 'Kelas belum diisi.' });
       continue;
     }
-    items.push({ kelas, wali, telp: telp || '-' });
+    items.push({ kelas, wali, telp });
   }
   return { items, errors };
 }

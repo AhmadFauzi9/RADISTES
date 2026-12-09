@@ -20,11 +20,14 @@ var waliYearPattern = regexp.MustCompile(`^[0-9]{4}/[0-9]{4}$`)
 // WaliAssignmentInput identifies an existing class in an existing STS period.
 // GuruID resolves an ambiguous name; zero requests exact-name matching.
 type WaliAssignmentInput struct {
-	Rombel      string `json:"rombel"`
-	Nama        string `json:"nama"`
-	Telepon     string `json:"telepon"`
-	GuruID      uint64 `json:"guru_id,omitempty"`
-	HanyaKosong bool   `json:"hanya_kosong,omitempty"`
+	Rombel        string  `json:"rombel"`
+	Nama          string  `json:"nama"`
+	Telepon       string  `json:"telepon"`
+	GuruID        uint64  `json:"guru_id,omitempty"`
+	HanyaKosong   bool    `json:"hanya_kosong,omitempty"`
+	ExpectedCode  *string `json:"kode_wali_asal,omitempty"`
+	ExpectedName  *string `json:"nama_wali_asal,omitempty"`
+	ExpectedPhone *string `json:"telepon_asal,omitempty"`
 }
 
 type WaliCredential struct {
@@ -61,6 +64,9 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 	}
 	seenClass := map[string]bool{}
 	for i := range rows {
+		if (rows[i].ExpectedCode == nil) != (rows[i].ExpectedPhone == nil) || (rows[i].ExpectedCode == nil) != (rows[i].ExpectedName == nil) {
+			return nil, &WaliInputError{Row: i + 1, Message: "Data penugasan asal tidak lengkap; muat ulang sebelum menyimpan."}
+		}
 		rows[i].Rombel = strings.ToUpper(strings.TrimSpace(rows[i].Rombel))
 		rows[i].Nama = strings.TrimSpace(rows[i].Nama)
 		rows[i].Telepon = strings.TrimSpace(rows[i].Telepon)
@@ -118,6 +124,9 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 			JOIN periode_penilaian p ON p.tahun_ajaran_id=r.tahun_ajaran_id
 			WHERE p.id=? AND r.kode=? FOR UPDATE`, periodID, input.Rombel).Scan(&classID)
 		if errors.Is(err, sql.ErrNoRows) {
+			if input.ExpectedCode != nil && (*input.ExpectedCode != "" || *input.ExpectedName != "" || *input.ExpectedPhone != "") {
+				return nil, &WaliInputError{Row: i + 1, Message: "Penugasan wali telah berubah; muat ulang sebelum menyimpan."}
+			}
 			if input.Nama == "" {
 				// Moving a newly entered wali from an unsaved source does not
 				// require creating an empty class merely to clear it.
@@ -136,6 +145,19 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		if err != nil {
 			return nil, err
+		}
+		if input.ExpectedCode != nil {
+			var code, name, phone string
+			err = tx.QueryRowContext(ctx, `SELECT g.kode,g.nama,COALESCE(k.telepon,'') FROM penugasan_wali w JOIN guru g ON g.id=w.guru_id LEFT JOIN kontak_guru k ON k.guru_id=g.id WHERE w.periode_id=? AND w.rombel_id=? FOR UPDATE`, periodID, classID).Scan(&code, &name, &phone)
+			if errors.Is(err, sql.ErrNoRows) {
+				code, name, phone, err = "", "", "", nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			if code != *input.ExpectedCode || name != *input.ExpectedName || phone != *input.ExpectedPhone {
+				return nil, &WaliInputError{Row: i + 1, Message: "Penugasan wali telah berubah; muat ulang sebelum menyimpan."}
+			}
 		}
 		if input.HanyaKosong {
 			var occupied bool

@@ -743,7 +743,7 @@ export function AppProvider({ children }) {
 
     const updatedClasses = classesList.map(c => {
       if (c.id === targetClassId) {
-        return { ...c, wali: waliName.trim(), telp: telp?.trim() || sourceClass.telp || '' };
+        return { ...c, wali: waliName.trim(), telp: telp?.trim() ?? '' };
       }
       if (c.id === classId) {
         return { ...c, wali: targetClass.wali || '', telp: targetClass.wali ? targetClass.telp : '' };
@@ -768,7 +768,7 @@ export function AppProvider({ children }) {
         return {
           ...cls,
           wali: found.wali || found.nama || cls.wali,
-          telp: found.telp || found.noTelp || found.no_telpon || cls.telp
+          telp: found.telp ?? found.noTelp ?? found.no_telpon ?? cls.telp
         };
       }
       return cls;
@@ -896,7 +896,7 @@ export function AppProvider({ children }) {
         teachersList,
         teachersLoaded,
         teachersError,
-        refreshTeachers: () => setTeachersVersion(value => value + 1),
+        refreshTeachers: () => { setTeachersLoaded(false); setTeachersVersion(value => value + 1); },
         submissionRecords,
         gradeDraftEdits,
         setGradeDraftEdits,

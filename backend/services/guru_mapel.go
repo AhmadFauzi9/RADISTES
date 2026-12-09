@@ -76,6 +76,21 @@ func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, sel
 // SaveMapelAssignments validates the whole request and commits identities,
 // accounts, classes and assignments in a single transaction.
 func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string) error {
+	return saveMapelAssignments(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, nil)
+}
+
+// SaveMapelAssignmentsChecked prevents an editor from replacing assignments
+// changed since the form was loaded. The expected IDs must be supplied for edits.
+func SaveMapelAssignmentsChecked(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64) error {
+	if replaceTeacher != "" || replaceSubject != "" {
+		if replaceTeacher == "" || replaceSubject == "" || expectedIDs == nil || len(*expectedIDs) == 0 {
+			return &WaliInputError{Message: "Data penugasan asal tidak lengkap; muat ulang sebelum menyimpan."}
+		}
+	}
+	return saveMapelAssignments(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs)
+}
+
+func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64) error {
 	year = strings.TrimSpace(year)
 	semester = strings.ToUpper(strings.TrimSpace(semester))
 	if !waliYearPattern.MatchString(year) || (semester != "GANJIL" && semester != "GENAP") || len(rows) == 0 || len(rows) > 100 {
@@ -116,6 +131,40 @@ func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 	if replaceTeacher != "" && replaceSubject != "" {
 		if !mapelKeyPattern.MatchString(replaceSubject) {
 			return &WaliInputError{Message: "Mapel asal tidak valid."}
+		}
+		if expectedIDs != nil {
+			expected := make(map[uint64]bool, len(*expectedIDs))
+			for _, id := range *expectedIDs {
+				if id == 0 || expected[id] {
+					return &WaliInputError{Message: "Data penugasan asal tidak valid; muat ulang sebelum menyimpan."}
+				}
+				expected[id] = true
+			}
+			current, e := tx.QueryContext(ctx, `SELECT p.id FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id WHERE p.aktif=TRUE AND p.periode_id=? AND g.kode=? AND p.mapel_kode=? FOR UPDATE`, periodID, replaceTeacher, replaceSubject)
+			if e != nil {
+				return e
+			}
+			count := 0
+			for current.Next() {
+				var id uint64
+				if e = current.Scan(&id); e != nil {
+					current.Close()
+					return e
+				}
+				if !expected[id] {
+					current.Close()
+					return &WaliInputError{Message: "Penugasan telah berubah; muat ulang sebelum menyimpan."}
+				}
+				count++
+			}
+			e = current.Err()
+			current.Close()
+			if e != nil {
+				return e
+			}
+			if count != len(expected) {
+				return &WaliInputError{Message: "Penugasan telah berubah; muat ulang sebelum menyimpan."}
+			}
 		}
 		result, deleteErr := tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id SET p.aktif=FALSE WHERE p.aktif=TRUE AND p.periode_id=? AND g.kode=? AND p.mapel_kode=?`, periodID, replaceTeacher, replaceSubject)
 		if deleteErr != nil {

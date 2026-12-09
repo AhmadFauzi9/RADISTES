@@ -209,6 +209,17 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM identitas_siswa_terkunci WHERE periode_id=? AND rombel_id=? AND siswa_id=?", periodID, classID, studentID); err != nil {
+		t.Fatal(err)
+	}
+	if roster, e := models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID); e == nil || roster != nil {
+		t.Fatalf("missing locked identity returned current identity: %+v %v", roster, e)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO identitas_siswa_terkunci (periode_id,rombel_id,siswa_id,nis,nisn,nama,lp,keterangan,tempat_lahir,tanggal_lahir,nama_orang_tua)
+		SELECT k.periode_id,k.rombel_id,k.siswa_id,s.nis,s.nisn,s.nama,s.lp,s.keterangan,s.tempat_lahir,s.tanggal_lahir,s.nama_orang_tua
+		FROM keanggotaan_rombel k JOIN siswa s ON s.id=k.siswa_id WHERE k.periode_id=? AND k.rombel_id=? AND k.siswa_id=?`, periodID, classID, studentID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.ExecContext(ctx, "DELETE FROM keanggotaan_rombel WHERE periode_id=? AND siswa_id=?", secondPeriod, studentID); err != nil {
 		t.Fatal(err)
 	}
@@ -461,6 +472,20 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM data_pendukung_raport d JOIN keanggotaan_rombel k ON k.periode_id=d.periode_id AND k.rombel_id=d.rombel_id AND k.siswa_id=d.siswa_id WHERE k.aktif=TRUE AND d.periode_id=? AND d.rombel_id=? AND d.siswa_id=?", periodID, classID, studentID).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("support unavailable after return: %d %v", n, err)
 	}
+	var returnedSupport string
+	if err = db.QueryRowContext(ctx, "SELECT data_json FROM data_pendukung_raport WHERE periode_id=? AND rombel_id=? AND siswa_id=?", periodID, classID, studentID).Scan(&returnedSupport); err != nil || returnedSupport != supportJSON {
+		t.Fatalf("support changed after return: %s %v", returnedSupport, err)
+	}
+	var returnedScore, returnedSTS, returnedUH1 float64
+	if err = db.QueryRowContext(ctx, "SELECT nilai FROM nilai_leger WHERE periode_id=? AND rombel_id=? AND siswa_id=? AND mapel_kode='ipa'", periodID, classID, studentID).Scan(&returnedScore); err != nil || returnedScore != 25 {
+		t.Fatalf("ledger score changed after return: %v %v", returnedScore, err)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT sts,uh1 FROM draft_nilai WHERE penugasan_id=? AND siswa_id=?", assignmentID, studentID).Scan(&returnedSTS, &returnedUH1); err != nil || returnedSTS != 0 || returnedUH1 != 50 {
+		t.Fatalf("draft changed after return: sts=%v uh1=%v err=%v", returnedSTS, returnedUH1, err)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM keanggotaan_rombel WHERE periode_id=? AND siswa_id=? AND aktif=TRUE", periodID, studentID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("return did not leave exactly one active membership: %d %v", n, err)
+	}
 	if _, err = db.ExecContext(ctx, "DELETE FROM data_pendukung_raport WHERE periode_id=? AND rombel_id=? AND siswa_id=?", periodID, classID, studentID); err != nil {
 		t.Fatal(err)
 	}
@@ -500,6 +525,25 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
 		return res.Code
+	}
+	if err = services.SetLegerLock(ctx, db, account, periodID, classID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM identitas_siswa_terkunci WHERE periode_id=? AND rombel_id=? AND siswa_id=?", periodID, classID, studentID); err != nil {
+		t.Fatal(err)
+	}
+	rosterPath := fmt.Sprintf("/api/v1/rombel/%d/siswa?periode_id=%d", classID, periodID)
+	for _, token := range []string{adminToken, waliToken, mapelToken} {
+		req := httptest.NewRequest(http.MethodGet, rosterPath, nil)
+		req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusInternalServerError || strings.Contains(res.Body.String(), "Siswa Uji") {
+			t.Fatalf("missing locked identity returned a roster: %d %s", res.Code, res.Body.String())
+		}
+	}
+	if err = services.SetLegerLock(ctx, db, account, periodID, classID, false); err != nil {
+		t.Fatal(err)
 	}
 	activityPath := "/api/v1/me/aktivitas"
 	if got := call(http.MethodGet, activityPath, "", ""); got != http.StatusUnauthorized {

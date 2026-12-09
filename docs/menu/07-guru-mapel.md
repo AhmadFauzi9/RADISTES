@@ -23,6 +23,12 @@ Perubahan guru dan penugasan satuan juga menampilkan hasil belum pasti jika resp
 
 Saat penambahan atau penghapusan guru maupun penyimpanan atau penghapusan penugasan sedang diproses, perubahan guru dan penugasan lain pada halaman menunggu sampai operasi selesai. Penahanan ini tidak berlaku untuk reset sandi, tab lain, atau perangkat lain.
 
+Setelah perubahan, daftar guru dan penugasan dimuat ulang. Tombol perubahan ditahan selama pemuatan atau jika daftar gagal dimuat; periksa koneksi dan muat ulang halaman jika muncul pesan gagal. Data yang masih terlihat selama pemuatan mungkin belum terbaru.
+
+Jika daftar guru berubah ketika formulir edit penugasan masih terbuka, penyimpanan formulir tersebut ditahan. Catat pilihan yang diperlukan, tutup formulir, lalu buka kembali edit dari daftar terbaru. Pemeriksaan ini bergantung pada daftar yang telah dimuat di halaman dan bukan penguncian perubahan pada tab atau perangkat lain.
+
+Saat menyimpan edit, server juga membandingkan daftar penugasan asal guru dan mapel dengan yang dibuka Admin. Jika penugasan tersebut berubah pada sesi lain, server menolak penyimpanan agar pilihan lama tidak menimpa perubahan baru. Formulir mempertahankan pilihan untuk dicatat, menahan penyimpanan ulang dan memuat ulang daftar guru; setelah daftar tersedia, tutup formulir lalu buka kembali dan periksa sebelum mengedit. Klien lama yang belum mengirim daftar penugasan asal harus diperbarui.
+
 ## Impor dari Excel
 
 1. Buka **Impor Penugasan Excel** dan unduh template.

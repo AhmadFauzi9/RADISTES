@@ -16,11 +16,23 @@ Portal wali memakai penugasan yang dikembalikan server untuk periode STS aktif. 
 2. Pilih **Kelas** dan **Bagian**, atau cari wali berdasarkan nama, kelas, atau nomor telepon. Gunakan pagination untuk melihat baris berikutnya.
 3. Klik ikon edit. Isi nama wali dan nomor telepon, lalu pilih rombel tujuan. Periksa keterangan pertukaran jika rombel tujuan sudah memiliki wali. Klik **Simpan** setelah sesuai.
 
+Nomor telepon boleh dikosongkan untuk menghapus nomor yang tersimpan. Kontak melekat pada identitas guru bersama, sehingga perubahan nomor berlaku juga pada penugasan lain yang memakai guru tersebut. Pada impor, kolom nomor kosong juga dikirim sebagai nomor kosong untuk wali yang diimpor.
+
 Untuk menambahkan satu penugasan, klik tombol **Tambah Penugasan Wali Kelas** di toolbar, pilih kelas dan bagian yang belum memiliki wali, lalu isi nama dan nomor telepon dan klik **Simpan**. Formulir tidak meminta username atau password; akun baru dibuat saat penyimpanan jika guru belum memiliki akun.
 
 Untuk menghapus satu penugasan, gunakan **Hapus Penugasan** pada baris dan konfirmasi. Untuk beberapa baris, pilih baris lalu **Hapus Terpilih** dan konfirmasi. Halaman mengirim nama kosong untuk rombel yang dipilih ke `POST /api/v1/wali/penugasan`; server menghapus hubungan wali dengan rombel pada periode itu. Identitas dan akun guru tidak dihapus, dan kelas tetap tersedia pada master. Perubahan penugasan memengaruhi akses wali yang sebelumnya bertugas.
 
 Jika hasil penyimpanan dinyatakan belum pasti karena koneksi terputus atau server mengalami kesalahan, perubahan mungkin sudah tersimpan. Tutup formulir atau modal, muat ulang halaman, lalu periksa penugasan sebelum mencoba lagi. Permintaan yang masih diproses mungkin belum tampak pada pemuatan pertama; jangan langsung menganggap data belum tersimpan. Penahanan kiriman ulang hanya berlaku pada halaman saat itu, bukan lintas tab atau perangkat.
+
+Saat satu perubahan wali sedang diproses, halaman menahan pengiriman perubahan lain hingga proses selesai. Isian dan penutupan formulir edit serta pemilihan file dan penutupan modal impor juga ditahan sampai respons diterima. Tab atau perangkat lain tetap dapat mengirim perubahan dan diperiksa server saat penyimpanan.
+
+Saat menyimpan, server memeriksa identitas, nama wali dan nomor telepon yang sebelumnya dibaca untuk setiap rombel dalam kiriman. Jika salah satunya berubah di sesi lain, seluruh kiriman ditolak; catat isian, tutup formulir, muat ulang halaman, dan periksa data terbaru. Hal ini juga berlaku untuk pemindahan dan impor. Klien lama yang belum mengirim data asal perlu diperbarui.
+
+Jika periode atau daftar wali berubah ketika formulir edit atau impor masih terbuka, tutup dan buka kembali formulir sebelum menyimpan. Jika periode berubah ketika kiriman sudah berjalan, periksa hasil pada periode asal; respons lama tidak diterapkan ke daftar periode yang sedang dibuka.
+
+Jika respons periode asal terputus, 408, atau 5xx setelah berpindah periode, status belum pasti ditandai untuk periode asal selama halaman tetap terbuka. Ketika kembali ke periode tersebut, perubahan ditahan sampai halaman dimuat ulang dan data diperiksa. Penanda ini tidak bertahan setelah halaman ditutup atau dimuat ulang dan tidak berlaku lintas tab.
+
+Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lama tidak diterapkan ke tampilan baru. Permintaan yang sudah diterima server masih dapat tersimpan; periksa periode asal setelah masuk kembali.
 
 **Contoh.** Untuk mengatur wali kelas **7A**, pilih **Kelas 7** dan **Bagian A**, lalu ubah nama dan nomor telepon. Setelah tersimpan, akun baru mendapat username dari nama depan: **Achmad Hadi Makin, S.Pd., Gr.** menjadi `achmad`, dan sandi awal enam karakter. Jika `achmad` telah dipakai, server mencoba satu kata nama berikutnya, yaitu `hadi`; kata ketiga tidak dicoba. Jika nama diawali singkatan seperti **Ah.**, **Moh.**, **Moch.**, atau **Muh.**, sistem memakai kata nama berikutnya: **Ah. Fauzi, S.Pd.** menjadi `fauzi`. Jika kandidat nama sudah dipakai, sistem menambahkan kode kurikulum guru pada kandidat pertama, misalnya `fauzi35`. Jika kode belum tersedia atau gabungannya sudah dipakai, penyimpanan dihentikan dan Admin perlu memeriksa data guru. Kandidat yang kurang dari tiga karakter ditambah `wali` agar memenuhi ketentuan minimal. Akun yang sudah ada tetap menggunakan username sebelumnya; guru dapat mengubahnya melalui Profil. Jika nama cocok dengan beberapa guru, masukkan nomor pilihan pada modal atau batalkan penyimpanan.
 

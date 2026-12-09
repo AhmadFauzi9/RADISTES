@@ -31,6 +31,12 @@ func (c Controller) Save(w http.ResponseWriter, r *http.Request, account models.
 	if !helper.ReadJSON(w, r, 128<<10, &input) {
 		return
 	}
+	for _, row := range input.Rows {
+		if row.ExpectedCode == nil || row.ExpectedName == nil || row.ExpectedPhone == nil {
+			helper.Problem(w, http.StatusUnprocessableEntity, "Data penugasan asal tidak lengkap; muat ulang sebelum menyimpan.")
+			return
+		}
+	}
 	created, err := services.SaveWaliAssignments(r.Context(), c.DB, input.PeriodID, input.Year, input.Semester, input.Rows)
 	var invalid *services.WaliInputError
 	if errors.As(err, &invalid) {

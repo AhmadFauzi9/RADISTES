@@ -3,7 +3,7 @@
 **Cakupan:** Admin mengelola tahun ajaran dan memilih satu tahun aktif bersama. Tahun aktif dibaca dari backend oleh modul yang menggunakan pengaturan tahun ajaran.
 
 1. Buka **Pengaturan → Kelas & Tahun Ajaran**, lalu lihat bagian **Master Tahun Ajaran**.
-2. Isi tahun mulai, misalnya `2026`, lalu klik **Tambah** pada bagian Master Tahun Ajaran. Sistem membentuk `2026/2027`; pasangan tahun harus berurutan dan tidak boleh duplikat. Tahun mulai paling awal yang diterima server adalah `1900`. Penambahan tidak otomatis mengaktifkan tahun tersebut.
+2. Isi tahun mulai, misalnya `2026`, lalu klik **Tambah** pada bagian Master Tahun Ajaran. Sistem membentuk `2026/2027`; pasangan tahun harus berurutan dan tidak boleh duplikat. Server menerima tahun mulai dari `1900` hingga `9998`, karena kedua bagian tahun harus terdiri dari empat digit. Penambahan tidak otomatis mengaktifkan tahun tersebut.
 3. Klik **Aktifkan** pada tahun yang dipilih dan konfirmasi. Perubahan berlaku untuk seluruh pengguna; halaman yang sudah terbuka memperbarui data saat tab kembali aktif atau halaman dimuat ulang.
 4. Tahun ajaran di **Pengaturan Raport** dapat dipilih dari daftar master. Menyimpan pilihan tersebut juga mengaktifkan tahun untuk semua pengguna. Semester dan pengaturan raport lainnya disimpan di server; aktivasi tahun dan penyimpanan pengaturan adalah dua operasi terpisah.
 

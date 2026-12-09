@@ -196,6 +196,14 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 		t.Fatalf("guru list: %d", r.Code)
 	}
 	studentPath := fmt.Sprintf("/api/v1/arsip-raport/%d/siswa", published.ID)
+	for _, path := range []string{base + query, studentPath, fmt.Sprintf("%s/%d", studentPath, ids[0])} {
+		if r := call(http.MethodGet, path, "", "", nil); r.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous archive read %s: %d", path, r.Code)
+		}
+	}
+	if r := call(http.MethodGet, studentPath, guru, "", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("guru student list: %d", r.Code)
+	}
 	if r := call(http.MethodGet, studentPath, wali, "", nil); r.Code != 200 || !strings.Contains(r.Body.String(), "Siswa Uji Satu") {
 		t.Fatalf("student list: %d %s", r.Code, r.Body.String())
 	}
@@ -216,6 +224,14 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 	}
 	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", replacement, period, class); err != nil {
 		t.Fatal(err)
+	}
+	for _, path := range []string{base + query, studentPath} {
+		if r := call(http.MethodGet, path, wali, "", nil); r.Code != http.StatusForbidden {
+			t.Fatalf("former wali archive read %s: %d", path, r.Code)
+		}
+		if r := call(http.MethodGet, path, guru, "", nil); r.Code != http.StatusOK {
+			t.Fatalf("replacement wali archive read %s: %d", path, r.Code)
+		}
 	}
 	if r := call(http.MethodGet, pdfPath, wali, "", nil); r.Code != 403 {
 		t.Fatalf("former wali download after reassignment: %d", r.Code)

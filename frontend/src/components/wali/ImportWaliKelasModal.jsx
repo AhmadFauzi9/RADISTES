@@ -7,7 +7,7 @@ import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { useApp } from '@/context/AppContext';
 import { readWaliImportRows } from '@/lib/waliImport';
 
-export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, uncertain = false, classes }) {
+export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, busy = false, uncertain = false, conflict = false, stale = false, classes }) {
   const { showToast } = useApp();
 
   const [fileName, setFileName] = useState('');
@@ -19,6 +19,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
 
   // Baca file Excel penugasan wali kelas
   const handleFileUpload = (e) => {
+    if (busy) return;
     const file = e.target.files[0];
     if (!file) return;
 
@@ -107,6 +108,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           <ModuleHeading compact label="Impor Excel" title="Impor Penugasan Wali Kelas" description="Unggah Excel pembagian tugas wali kelas." />
           <button data-module-action data-action-variant="soft" data-action-tone="neutral"
             type="button"
+            disabled={busy}
             onClick={onClose}
           data-tooltip="Tutup Modal"
           aria-label="Tutup Modal"
@@ -116,6 +118,9 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
         </div>
 
         {uncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penyimpanan belum dapat dipastikan. Tutup modal, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
+        {conflict && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Penugasan wali telah berubah. Tutup modal, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
+        {stale && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Data wali atau periode berubah. Tutup dan buka kembali impor sebelum melanjutkan.</p>}
+        {busy && <p role="status" className="text-xs text-brand-700">Menyimpan penugasan wali...</p>}
 
         {/* Upload Box */}
         <div className="module-upload">
@@ -123,6 +128,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
             type="file"
             id="wali-file-input" aria-label="Impor Penugasan Wali Kelas"
             accept=".xlsx, .xls, .csv"
+            disabled={busy}
             onChange={handleFileUpload}
             className="sr-only"
           />
@@ -180,7 +186,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
                     <tr key={idx} className="hover:bg-slate-50">
                       <td className="font-black text-brand-700">{item.kelas}</td>
                       <td className="font-bold text-slate-800">{item.wali}</td>
-                      <td className="font-mono text-slate-500">{item.telp}</td>
+                      <td className="font-mono text-slate-500">{item.telp || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -193,6 +199,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <button data-module-action data-action-variant="soft" data-action-tone="neutral"
             type="button"
+            disabled={busy}
             onClick={onClose}
           data-tooltip="Batal"
           aria-label="Batal"

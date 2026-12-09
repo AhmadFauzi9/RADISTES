@@ -260,8 +260,89 @@ func TestGuruMapelMariaDB(t *testing.T) {
 		t.Fatalf("admin delete: %d", delResp.Code)
 	}
 	updated := []services.MapelInput{{Code: issued[0].Kode, TeacherCode: issued[0].Kode, Name: "Guru Bersama, S.Pd.", Class: "8B", Subject: "mat"}}
-	if err := services.SaveMapelAssignments(ctx, db, "2026/2027", "GANJIL", updated, issued[0].Kode, "ipa"); err != nil {
-		t.Fatalf("edit: %v", err)
+	idsRows, err := db.QueryContext(ctx, "SELECT id FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='ipa' AND aktif=TRUE ORDER BY id", guruID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected []uint64
+	for idsRows.Next() {
+		var id uint64
+		if err = idsRows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		expected = append(expected, id)
+	}
+	if err = idsRows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	idsRows.Close()
+	if len(expected) != 2 {
+		t.Fatalf("expected two source assignments: %v", expected)
+	}
+	// Both editors start with the same snapshot but keep different classes.
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, row := range rows {
+		row := row
+		go func() {
+			<-start
+			results <- services.SaveMapelAssignmentsChecked(ctx, db, "2026/2027", "GANJIL", []services.MapelInput{row}, issued[0].Kode, "ipa", &expected)
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatalf("two concurrent editors must have one winner: %v / %v", first, second)
+	}
+	conflict := first
+	if conflict == nil {
+		conflict = second
+	}
+	if !strings.Contains(conflict.Error(), "Penugasan telah berubah") {
+		t.Fatalf("concurrent editor did not receive a conflict: %v", conflict)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='ipa' AND aktif=TRUE", guruID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("concurrent edit did not preserve winner: %d %v", count, err)
+	}
+	if err = services.SaveMapelAssignments(ctx, db, "2026/2027", "GANJIL", rows, "", ""); err != nil {
+		t.Fatalf("restore assignments after concurrent test: %v", err)
+	}
+	if err = services.SaveMapelAssignmentsChecked(ctx, db, "2026/2027", "GANJIL", updated, issued[0].Kode, "ipa", nil); err == nil {
+		t.Fatal("edit without source IDs accepted")
+	}
+	stale := expected[:1]
+	if err = services.SaveMapelAssignmentsChecked(ctx, db, "2026/2027", "GANJIL", updated, issued[0].Kode, "ipa", &stale); err == nil {
+		t.Fatal("stale edit accepted")
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='ipa' AND aktif=TRUE", guruID).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("stale edit changed assignments: %d %v", count, err)
+	}
+	makeEditRequest := func(ids string) int {
+		t.Helper()
+		requestBody = []byte(fmt.Sprintf(`{"tahun_ajaran":"2026/2027","semester":"GANJIL","ganti_guru":%q,"ganti_mapel":"ipa",%s"rows":[{"kode":%q,"kode_guru":%q,"nama":"Guru Bersama, S.Pd.","rombel":"8B","mapel_kode":"mat"}]}`, issued[0].Kode, ids, issued[0].Kode, issued[0].Kode))
+		return callSave(adminToken)
+	}
+	if got := makeEditRequest(""); got != http.StatusUnprocessableEntity {
+		t.Fatalf("HTTP edit without IDs: %d", got)
+	}
+	if got := makeEditRequest(fmt.Sprintf(`"penugasan_asal_ids":[%d],`, expected[0])); got != http.StatusUnprocessableEntity {
+		t.Fatalf("HTTP stale edit: %d", got)
+	}
+	// A second session ends one assignment after the first session loaded both.
+	if err = services.EndMapelAssignment(ctx, db, expected[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := makeEditRequest(fmt.Sprintf(`"penugasan_asal_ids":[%d,%d],`, expected[0], expected[1])); got != http.StatusUnprocessableEntity {
+		t.Fatalf("HTTP edit after another session ended an assignment: %d", got)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='ipa' AND aktif=TRUE", guruID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("stale HTTP edit changed remaining assignment: %d %v", count, err)
+	}
+	if err = services.SaveMapelAssignments(ctx, db, "2026/2027", "GANJIL", rows, "", ""); err != nil {
+		t.Fatalf("restore assignments for current edit: %v", err)
+	}
+	if got := makeEditRequest(fmt.Sprintf(`"penugasan_asal_ids":[%d,%d],`, expected[0], expected[1])); got != http.StatusOK {
+		t.Fatalf("HTTP edit with current IDs: %d", got)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM penugasan_guru_mapel WHERE guru_id=? AND mapel_kode='mat'", guruID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("edited: %d %v", count, err)

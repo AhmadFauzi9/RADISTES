@@ -71,12 +71,13 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 		Rows           []services.MapelInput `json:"rows"`
 		ReplaceTeacher string                `json:"ganti_guru,omitempty"`
 		ReplaceSubject string                `json:"ganti_mapel,omitempty"`
+		ExpectedIDs    *[]uint64             `json:"penugasan_asal_ids,omitempty"`
 	}
 	if !helper.ReadJSON(w, r, 128<<10, &input) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
-	err := services.SaveMapelAssignments(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject)
+	err := services.SaveMapelAssignmentsChecked(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs)
 	var invalid *services.WaliInputError
 	if errors.As(err, &invalid) {
 		helper.JSON(w, http.StatusUnprocessableEntity, invalid)

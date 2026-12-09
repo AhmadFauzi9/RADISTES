@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import PrintableRaport from './PrintableRaport';
 import { archiveReportView } from '@/lib/archiveReportView';
 import { ArchiveUncertainError, listReportArchives, listReportArchiveStudents, prepareReportArchive, publishReportArchive, readReportArchivePdf } from '@/lib/reportArchiveApi';
+import { createLatestRequest } from '@/lib/latestRequest';
 
 export default function ReportArchiveModal({ target, canPublish, onClose }) {
   const [versions, setVersions] = useState(null);
@@ -21,6 +22,7 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
   const [message, setMessage] = useState('');
   const renderRef = useRef(null);
   const mounted = useRef(true);
+  const versionRequests = useRef(createLatestRequest());
   const pendingKey = `radistes:archive-pending:${target.periodId}:${target.classId}`;
 
   useEffect(() => {
@@ -37,16 +39,19 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
         setMessage('Penyimpanan sesi browser tidak tersedia. Penerbitan dinonaktifkan agar hasil terputus dapat diperiksa.');
       }
     }
+    const isCurrent = versionRequests.current.start();
     listReportArchives(target.classId, target.periodId, controller.signal)
-      .then(setVersions).catch(error => { if (error.name !== 'AbortError') setMessage(error.message); });
-    return () => { mounted.current = false; controller.abort(); };
+      .then(result => { if (mounted.current && isCurrent()) setVersions(result); })
+      .catch(error => { if (mounted.current && isCurrent() && error.name !== 'AbortError') setMessage(error.message); });
+    return () => { mounted.current = false; versionRequests.current.invalidate(); controller.abort(); };
   }, [target.classId, target.periodId, pendingKey, canPublish]);
 
   async function refresh() {
+    const isCurrent = versionRequests.current.start();
     setBusy('Memuat daftar versi'); setMessage('');
-    try { setVersions(await listReportArchives(target.classId, target.periodId)); }
-    catch (error) { setVersions(null); setMessage(error.message); }
-    finally { if (mounted.current) setBusy(''); }
+    try { const result = await listReportArchives(target.classId, target.periodId); if (mounted.current && isCurrent()) setVersions(result); }
+    catch (error) { if (mounted.current && isCurrent()) { setVersions(null); setMessage(error.message); } }
+    finally { if (mounted.current && isCurrent()) setBusy(''); }
   }
 
   async function showStudents(version) {
@@ -102,8 +107,9 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
       try { sessionStorage.removeItem(pendingKey); } catch { throw new ArchiveUncertainError(); }
       setSource(null); setView(null); setReviewed(false); setReason('');
       setMessage(`Raport versi ${result.versi} berhasil diterbitkan.`);
-      try { setVersions(await listReportArchives(target.classId, target.periodId)); }
-      catch { setVersions(null); setMessage(`Raport versi ${result.versi} berhasil diterbitkan. Muat ulang daftar versi.`); }
+      const isCurrent = versionRequests.current.start();
+      try { const versions = await listReportArchives(target.classId, target.periodId); if (mounted.current && isCurrent()) setVersions(versions); }
+      catch { if (mounted.current && isCurrent()) { setVersions(null); setMessage(`Raport versi ${result.versi} berhasil diterbitkan. Muat ulang daftar versi.`); } }
     } catch (error) {
       if (error instanceof ArchiveUncertainError) { setUncertain(true); setVersions(null); setSource(null); setView(null); }
       else if (requestStarted) { try { sessionStorage.removeItem(pendingKey); } catch {} }

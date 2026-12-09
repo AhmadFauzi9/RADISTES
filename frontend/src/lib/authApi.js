@@ -92,8 +92,8 @@ export function readSubjectTeacherAssignments(periodId, signal) {
   return authRequest(`/guru-mapel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
 }
 
-export function saveSubjectTeacherAssignments(year, semester, rows, replaceTeacher = '', replaceSubject = '') {
-  return authRequest('/guru-mapel', { method: 'POST', body: { tahun_ajaran: year, semester, rows, ganti_guru: replaceTeacher, ganti_mapel: replaceSubject }, requiresSession: true });
+export function saveSubjectTeacherAssignments(year, semester, rows, replaceTeacher = '', replaceSubject = '', expectedIds = undefined) {
+  return authRequest('/guru-mapel', { method: 'POST', body: { tahun_ajaran: year, semester, rows, ganti_guru: replaceTeacher, ganti_mapel: replaceSubject, penugasan_asal_ids: expectedIds }, requiresSession: true });
 }
 
 export function deleteSubjectTeacherAssignment(id) {
