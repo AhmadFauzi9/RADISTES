@@ -49,11 +49,12 @@ export async function readReportArchivePdf(publicationId, studentId, signal) {
   return blob;
 }
 
-export async function publishReportArchive(classId, periodId, hash, reason, documents) {
+export async function publishReportArchive(classId, periodId, hash, reason, documents, templateVersion) {
   const classKey = safeId(classId), periodKey = safeId(periodId);
-  if (!/^[0-9a-f]{64}$/i.test(hash || '') || !Array.isArray(documents) || !documents.length) throw new Error('Sumber atau dokumen arsip tidak lengkap.');
+  if (!/^[0-9a-f]{64}$/i.test(hash || '') || !Array.isArray(documents) || !documents.length || templateVersion !== 'raport-sts-v1') throw new Error('Sumber, template, atau dokumen arsip tidak lengkap.');
   const form = new FormData();
   form.append('sha256', hash);
+  form.append('template_versi', templateVersion);
   form.append('alasan', reason || '');
   const seen = new Set();
   let total = 0;

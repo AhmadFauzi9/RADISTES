@@ -43,6 +43,7 @@ export default function GuruMapelPage() {
   const [selectedDetailKeys, setSelectedDetailKeys] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [assignmentUncertain, setAssignmentUncertain] = useState(false);
+  const assignmentUncertainRef = useRef(false);
   const bulkDeletePending = useRef(false);
   const assignmentSavePending = useRef(false);
   const [assignmentSaving, setAssignmentSaving] = useState(false);
@@ -50,6 +51,7 @@ export default function GuruMapelPage() {
 
   function markUncertain(error) {
     if (!isUncertainTeacherMutation(error)) return false;
+    assignmentUncertainRef.current = true;
     setAssignmentUncertain(true);
     showToast('Hasil perubahan belum dapat dipastikan. Muat ulang dan periksa data guru sebelum mencoba lagi.', 'warning');
     return true;
@@ -72,19 +74,25 @@ export default function GuruMapelPage() {
   }
 
   async function handleDeleteTeacher(teacher) {
-    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertain) return;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
     if (!await dialog.open({ title: 'Hapus Guru dan Akun', message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru dengan penugasan aktif atau riwayat nilai dan pengaturan raport tidak dapat dihapus.`, confirmLabel: 'Hapus' })) return;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    assignmentSavePending.current = true;
+    setAssignmentSaving(true);
     try {
       await deleteTeacher(teacher.id);
       refreshTeachers();
       await rememberNewAccounts([]);
       showToast('Guru dan akunnya telah dihapus.');
     } catch (error) { if (!markUncertain(error)) showToast(error.message, 'warning'); }
+    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
   }
 
   async function handleAddTeacher(event) {
     event.preventDefault();
-    if (savingTeacher || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertain) return;
+    if (savingTeacher || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    assignmentSavePending.current = true;
+    setAssignmentSaving(true);
     setSavingTeacher(true);
     let teacherCode = '';
     try {
@@ -109,11 +117,11 @@ export default function GuruMapelPage() {
           teacherCode = candidates[index].kode;
         }
       }
-    } finally { setSavingTeacher(false); }
+    } finally { setSavingTeacher(false); assignmentSavePending.current = false; setAssignmentSaving(false); }
   }
 
   async function saveRows(rows) {
-    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertain) return false;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return false;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try { return await saveRowsOnce(rows); }
@@ -214,17 +222,20 @@ export default function GuruMapelPage() {
   }
 
   async function handleRemoveAssignment(teacherUsername, classId, subjectKey) {
-    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertain) return;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
     const assignment = teachersList.find(teacher => teacher.username === teacherUsername)?.assignments?.find(item => item.classId === classId && item.subjectKey === subjectKey);
     if (!assignment?.id) { showToast('Penugasan belum tersedia di server.', 'warning'); return; }
+    assignmentSavePending.current = true;
+    setAssignmentSaving(true);
     try {
       await deleteSubjectTeacherAssignment(assignment.id);
       refreshTeachers(); setDeletingKey(null); showToast('Penugasan berhasil dihapus.', 'info');
     } catch (error) { if (!markUncertain(error)) showToast(error.message || 'Penugasan belum dihapus.', 'warning'); }
+    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
   }
 
   async function handleDeleteSelectedAssignments(teacher, keys) {
-    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertain) return;
+    if (bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
     const chosen = (teacher.assignments || []).filter(item => keys.includes([teacher.username, item.classId, item.subjectKey].join(':')));
     if (!chosen.length) return;
     bulkDeletePending.current = true;
@@ -236,6 +247,7 @@ export default function GuruMapelPage() {
       const remaining = [...result.failed, ...(result.uncertain ? [result.uncertain] : []), ...result.unprocessed];
       setSelectedDetailKeys(remaining.map(item => [teacher.username, item.classId, item.subjectKey].join(':')));
       if (result.uncertain) {
+        assignmentUncertainRef.current = true;
         setAssignmentUncertain(true);
         showToast(`${result.deleted} berhasil, ${result.failed.length} ditolak, 1 belum pasti, dan ${result.unprocessed.length} belum diproses. Muat ulang dan periksa penugasan.`, 'warning');
       } else if (result.failed.length) showToast(`${result.deleted} berhasil, ${result.failed.length} gagal. ${result.failed[0].message || 'Periksa kembali.'}`, 'warning');
@@ -245,7 +257,7 @@ export default function GuruMapelPage() {
 
   async function handleUpdateAssignment(event) {
     event.preventDefault();
-    if (!editing || assignmentUncertain || bulkDeletePending.current || assignmentSavePending.current) return;
+    if (!editing || assignmentUncertainRef.current || bulkDeletePending.current || assignmentSavePending.current) return;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try { await updateAssignmentOnce(); }

@@ -12,6 +12,8 @@
 2. Gunakan **Pindah ke atas** dan **Pindah ke bawah** untuk menyusun urutan yang juga akan dipakai di Leger.
 3. Klik **Edit mata pelajaran** untuk mengubah kode, induk, atau nama. Gunakan kode unik. Klik **Simpan**. Untuk menghapus mapel dari katalog, pilih **Hapus mata pelajaran**, lalu konfirmasi.
 
+Halaman ini belum menyediakan tombol untuk menambahkan mapel baru atau memulihkan mapel yang telah dihapus dari daftar. Menonaktifkan mapel mempertahankannya di daftar dan dapat dibatalkan dengan mencentang kembali; penghapusan menyembunyikannya dari katalog. Periksa pilihan sebelum menghapus.
+
 **Contoh.** Aktifkan **PAI** jika ingin satu kolom gabungan. Sistem akan menonaktifkan empat submapel agama. Jika ingin kolom terpisah, aktifkan submapel dan cek bahwa PAI menjadi nonaktif. Aturan yang sama berlaku antara **MULOK** dan submapelnya.
 
 Halaman menyimpan katalog melalui API. Server memeriksa mapel aktif saat menyimpan penugasan baru dan koreksi Leger; penugasan dan nilai yang sudah tersimpan tidak dihapus saat mapel dinonaktifkan. [Halaman Mata Pelajaran](../../frontend/src/app/mata-pelajaran/page.jsx) · [Aturan katalog](../../frontend/src/lib/subjectCatalog.js) · [Migrasi](../../backend/migrations/019_master_mata_pelajaran.sql)

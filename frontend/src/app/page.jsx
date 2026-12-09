@@ -8,7 +8,7 @@ import RankingCard, { RankingList } from '@/components/grades/RankingCard';
 import SubjectRankingCard from '@/components/grades/SubjectRankingCard';
 import { activeTeacherAssignments, gradeSummary, teachingAssignments } from '@/lib/teaching';
 import { hitungStatistikSiswa } from '@/lib/masterData';
-import { dashboardClassStatistics } from '@/lib/dashboardStatistics';
+import { dashboardClassStatistics, dashboardTaughtTotals } from '@/lib/dashboardStatistics';
 
 export default function DashboardPage() {
   const { 
@@ -220,7 +220,7 @@ export default function DashboardPage() {
           return { classId, subjectKey, subjectName, studentCount: students.length, ...summary };
         });
         const readyCount = assignmentStats.filter(item => item.ready).length;
-        const totalStudentsCount = assignmentStats.reduce((sum, item) => sum + item.studentCount, 0);
+        const taughtTotals = dashboardTaughtTotals(assignmentStats, legerByClass);
         const overallCompletion = assignmentStats.length
           ? Math.round(assignmentStats.reduce((sum, item) => sum + item.completion, 0) / assignmentStats.length)
           : 0;
@@ -236,7 +236,7 @@ export default function DashboardPage() {
                   <i aria-hidden="true" className="fa-solid fa-chart-column text-brand-600" />
                   <span>Statistik Kelas yang Diampu</span>
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">Ringkasan kelengkapan dan distribusi nilai per rombel.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Kelengkapan nilai di Leger per penugasan, bukan status draft atau pengiriman.</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                 {taughtSubjectNames && (
@@ -245,13 +245,13 @@ export default function DashboardPage() {
                   </span>
                 )}
                 <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
-                  {assignmentStats.length} Kelas
+                  {taughtTotals.classes} Kelas
                 </span>
                 <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-700">
-                  {readyCount} Siap
+                  {readyCount} Penugasan Nilai Lengkap
                 </span>
                 <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-700">
-                  {assignmentStats.length - readyCount} Belum Lengkap
+                  {assignmentStats.length - readyCount} Penugasan Nilai Belum Lengkap
                 </span>
               </div>
             </div>
@@ -280,21 +280,21 @@ export default function DashboardPage() {
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                       <span className="text-xl font-black text-slate-800">{overallCompletion}%</span>
-                      <span className="text-[10px] font-semibold text-slate-500">Progres Total</span>
+                      <span className="text-[10px] font-semibold text-slate-500">Kelengkapan Leger</span>
                     </div>
                   </div>
                   <div className="mt-3 w-full space-y-1.5 border-t border-slate-200 pt-3 text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-emerald-500" />Siap dikirim</span>
-                      <span className="font-bold text-slate-800">{readyCount} kelas</span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-emerald-500" />Nilai lengkap</span>
+                      <span className="font-bold text-slate-800">{readyCount} penugasan</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-amber-400" />Belum lengkap</span>
-                      <span className="font-bold text-slate-800">{assignmentStats.length - readyCount} kelas</span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-amber-400" />Nilai belum lengkap</span>
+                      <span className="font-bold text-slate-800">{assignmentStats.length - readyCount} penugasan</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-1.5 text-slate-600"><span className="h-2 w-2 rounded-full bg-brand-500" />Total siswa</span>
-                      <span className="font-bold text-slate-800">{totalStudentsCount} siswa</span>
+                      <span className="font-bold text-slate-800">{taughtTotals.students} siswa</span>
                     </div>
                   </div>
                 </div>
@@ -318,6 +318,8 @@ export default function DashboardPage() {
                           {item.completion}%
                         </span>
                       </div>
+
+                      <p className="mt-1 break-words text-[10px] font-semibold leading-snug text-slate-600">{item.subjectName}</p>
 
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
                         <div

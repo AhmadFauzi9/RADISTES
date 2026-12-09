@@ -1,6 +1,16 @@
 const signatureCrops = new Map();
 export const RAPORT_PAPER = { width: 210, height: 297, marginX: 12, marginY: 10 };
 
+export function raportCanvasPlacement(width, height) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('Gambar Raport gagal dibentuk. Periksa pratinjau sebelum mencoba lagi.');
+  }
+  const { width: paperWidth, height: paperHeight, marginX, marginY } = RAPORT_PAPER;
+  const scale = Math.min((paperWidth - marginX * 2) / width, (paperHeight - marginY * 2) / height);
+  const scaledWidth = width * scale;
+  return { x: (paperWidth - scaledWidth) / 2, y: marginY, width: scaledWidth, height: height * scale };
+}
+
 function findSignatureCrop(image) {
   const scale = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight));
   const width = Math.max(1, Math.round(image.naturalWidth * scale));

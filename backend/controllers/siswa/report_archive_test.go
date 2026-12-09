@@ -5,6 +5,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"radistes/backend/models"
@@ -59,6 +60,26 @@ func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
 	controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) { _ = w.WriteField("sha256", "x"); _ = w.WriteField("sha256", "y") }), models.Account{Admin: true})
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate hash: %d", res.Code)
+	}
+	for _, version := range []string{"", "raport-sts-v0", "raport-sts-v2"} {
+		res = httptest.NewRecorder()
+		controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {
+			_ = w.WriteField("sha256", strings.Repeat("a", 64))
+			if version != "" {
+				_ = w.WriteField("template_versi", version)
+			}
+		}), models.Account{Admin: true})
+		if res.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("template %q: %d", version, res.Code)
+		}
+	}
+	res = httptest.NewRecorder()
+	controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {
+		_ = w.WriteField("template_versi", "raport-sts-v1")
+		_ = w.WriteField("template_versi", "raport-sts-v1")
+	}), models.Account{Admin: true})
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate template: %d", res.Code)
 	}
 	res = httptest.NewRecorder()
 	controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {

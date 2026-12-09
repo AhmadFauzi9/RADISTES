@@ -20,9 +20,11 @@ Gambar disimpan dan dibaca dalam potongan kecil dalam satu transaksi agar pengat
 
 Pengaktifan tahun dan penyimpanan pengaturan dilakukan melalui permintaan terpisah. Jika tahun berhasil diaktifkan tetapi penyimpanan pengaturan gagal, tahun tetap aktif dan halaman menampilkan peringatan. Periksa tahun aktif serta pengaturan yang tersimpan sebelum mencoba lagi.
 
-Ketika penyimpanan Pengaturan Admin atau Wali sedang berlangsung, isian formulir ditahan dan status proses ditampilkan. Setelah penolakan, isian tetap tersedia. Jika koneksi terputus, periksa kembali data yang tersimpan setelah memuat ulang: permintaan sebelumnya mungkin sudah diterima server.
+Ketika penyimpanan Pengaturan Admin atau Wali sedang berlangsung, isian formulir ditahan dan status proses ditampilkan. Setelah penolakan yang jelas, isian tetap tersedia. Jika respons terputus, 408, 5xx, atau revisi respons tidak lengkap, hasilnya belum pasti dan formulir ditahan. Catat isian, muat ulang dan periksa pengaturan sebelum mencoba lagi; permintaan sebelumnya mungkin masih diproses. Jika aktivasi tahun belum pasti, pengaturan lain belum dikirim. Jika aktivasi berhasil tetapi respons pengaturan hilang, tahun mungkin sudah aktif dan pengaturan mungkin sudah tersimpan. Penahanan tidak berlaku lintas tab atau perangkat; penanda Admin hanya selama formulir terbuka, sedangkan penanda Wali mengikuti konteks sebagaimana dijelaskan di bawah.
 
 Isian Wali yang belum tersimpan dipisahkan menurut tahun dan semester selama halaman dan sesi tetap terbuka; isian periode lama tidak otomatis diterapkan pada periode lain. Jika kembali ke periode semula, periksa isian dan data server sebelum menyimpannya, terutama jika permintaan sebelumnya belum pasti.
+
+Jika respons penyimpanan wali lama gagal setelah konteks periode atau rombel berubah, penanda hasil belum pasti dicatat untuk konteks asal selama sesi aplikasi tetap terbuka. Saat kembali ke konteks itu, penyimpanan ditahan sampai halaman dimuat ulang dan data diperiksa. Penanda tidak disimpan lintas tab, perangkat, logout, atau muat ulang.
 
 ## Untuk Wali Kelas
 

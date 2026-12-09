@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { getWaliReportSettings } from '@/lib/waliReportSettings';
 import { activateAcademicYear } from '@/lib/authApi';
+import { isUncertainOutcome } from '@/lib/uncertainOutcome';
 
 export default function PengaturanPage() {
   const { currentUser, isSuperAdmin, isWaliKelas } = useApp();
@@ -15,7 +16,7 @@ export default function PengaturanPage() {
 }
 
 function WaliSettingsForm() {
-  const { currentUser, allClasses, schoolSettings, waliReportSettings, saveWaliReportSettings, showToast } = useApp();
+  const { currentUser, allClasses, schoolSettings, waliReportSettings, waliSettingsUncertain, saveWaliReportSettings, showToast } = useApp();
   const [drafts, setDrafts] = useState({});
   const periodScope = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const draft = drafts[periodScope] || {};
@@ -30,10 +31,12 @@ function WaliSettingsForm() {
 
   async function handleSave(event) {
     event.preventDefault();
-    if (isReadingImage || isSaving) return;
+    if (isReadingImage || isSaving || waliSettingsUncertain) return;
     setIsSaving(true);
     try {
-      if (!await saveWaliReportSettings(formData)) return;
+      const outcome = await saveWaliReportSettings(formData);
+      if (outcome === 'uncertain') return;
+      if (outcome !== true) return;
       setDraft({});
       showToast('NIPY dan tanda tangan wali kelas berhasil disimpan.', 'success');
     } finally { setIsSaving(false); }
@@ -46,7 +49,7 @@ function WaliSettingsForm() {
           description="Atur NIPY dan tanda tangan yang tampil pada raport kelas Anda." />
       </div>
       <form onSubmit={handleSave} className="module-panel space-y-4">
-        <fieldset disabled={isSaving} className="space-y-4">
+        <fieldset disabled={isSaving || waliSettingsUncertain} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold text-slate-700">
             <span className="block">NIPY Wali Kelas</span>
@@ -66,6 +69,7 @@ function WaliSettingsForm() {
         </div>
         </fieldset>
         {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan wali kelas...</p>}
+        {waliSettingsUncertain && <p role="alert" className="text-xs text-amber-800">Hasil penyimpanan belum pasti. Catat isian, muat ulang halaman, lalu periksa pengaturan sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
       </form>
     </div>
   );
@@ -77,6 +81,7 @@ function SchoolSettingsForm() {
   const [draft, setDraft] = useState({});
   const [isReadingImage, setIsReadingImage] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveUncertain, setSaveUncertain] = useState('');
   const yearInfoRef = useRef(null);
   const formData = { ...schoolSettings, ...draft };
 
@@ -99,7 +104,7 @@ function SchoolSettingsForm() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (isReadingImage || isSaving) return;
+    if (isReadingImage || isSaving || saveUncertain) return;
     const selected = academicYears.find(item => item.nama === formData.tahunAjaran);
     if (!selected) { showToast('Pilih tahun pelajaran yang tersedia di Master Tahun Ajaran.', 'warning'); return; }
     setIsSaving(true);
@@ -108,13 +113,18 @@ function SchoolSettingsForm() {
         await activateAcademicYear(selected.id);
         refreshAcademicYears();
       }
-      if (!await saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() })) {
+      const outcome = await saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() });
+      if (outcome === 'uncertain') { setSaveUncertain('Hasil penyimpanan pengaturan belum pasti. Tahun yang dipilih mungkin sudah aktif.'); return; }
+      if (outcome !== true) {
         if (!selected.aktif) showToast('Tahun pelajaran sudah diaktifkan, tetapi pengaturan lainnya belum tersimpan.', 'warning');
         return;
       }
       setDraft({});
       showToast('Pengaturan lembaga & format raport STS berhasil diperbarui!', 'success');
-    } catch (error) { showToast(error.message || 'Tahun pelajaran belum dapat diaktifkan.', 'warning'); }
+    } catch (error) {
+      if (isUncertainOutcome(error)) setSaveUncertain('Hasil aktivasi tahun belum pasti. Pengaturan lainnya belum dikirim.');
+      else showToast(error.message || 'Tahun pelajaran belum dapat diaktifkan.', 'warning');
+    }
     finally { setIsSaving(false); }
   };
 
@@ -127,7 +137,7 @@ function SchoolSettingsForm() {
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
-        <fieldset disabled={isSaving} className="space-y-4">
+        <fieldset disabled={isSaving || Boolean(saveUncertain)} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
         <section aria-labelledby="kop-surat-heading" className="module-panel min-w-0">
           <h2 id="kop-surat-heading" className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-800">
@@ -325,6 +335,7 @@ function SchoolSettingsForm() {
 
         </fieldset>
         {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan raport...</p>}
+        {saveUncertain && <p role="alert" className="text-xs text-amber-800">{saveUncertain} Catat isian, muat ulang halaman, lalu periksa tahun dan pengaturan sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
       </form>
 
     </div>

@@ -11,7 +11,7 @@
 ## Ubah nama, username, atau foto
 
 1. Klik menu akun di kanan atas, lalu pilih **Profil**.
-2. Ubah **Nama Lengkap** atau **Username**. Username perlu terdiri dari 3–64 karakter, dimulai dengan huruf atau angka. Karakter berikutnya dapat berupa huruf, angka, titik, garis bawah, atau tanda hubung.
+2. Ubah **Nama Lengkap** atau **Username**. Nama wajib diisi, maksimal 160 karakter. Username perlu terdiri dari 3–64 karakter, dimulai dengan huruf Latin atau angka. Karakter berikutnya dapat berupa huruf Latin, angka, titik, garis bawah, atau tanda hubung. Spasi di awal dan akhir dibuang dan huruf besar diubah menjadi huruf kecil sebelum disimpan.
 3. Untuk mengganti foto, klik **Pilih Foto**. Gunakan PNG, JPEG, atau WebP hingga 1 MB. Untuk menghapus foto yang ada, klik **Hapus Foto**.
 4. Klik **Simpan**. Periksa nama, username, dan foto di menu akun. Setelah foto dihapus, aplikasi menampilkan inisial. Pilih **Batalkan perubahan** jika ingin membuang isian sebelum menyimpan.
 
@@ -23,9 +23,9 @@ Jika respons terputus, 408 atau 5xx, langkah yang sedang diproses ditandai **bel
 
 ## Ganti password
 
-1. Pada bagian **Ganti Password Akun**, isi **Password Saat Ini** dan **Password Baru**. Password baru minimal 8 karakter.
+1. Pada bagian **Ganti Password Akun**, isi **Password Saat Ini** dan **Password Baru**. Password baru minimal 8 karakter dan maksimal 1.024 byte dalam UTF-8; beberapa karakter dapat menggunakan lebih dari satu byte.
 2. Ulangi isian di **Konfirmasi Password Baru**. Gunakan ikon mata jika perlu memeriksa isian.
-3. Klik **Simpan**. Perangkat yang sedang dipakai tetap masuk. Sesi akun yang sama pada perangkat lain dicabut. Jika hanya mengedit profil, kosongkan semua kolom password.
+3. Klik **Simpan**. Sesi yang digunakan untuk mengganti password tetap masuk. Sesi lain dari akun yang sama dicabut, termasuk sesi pada browser atau perangkat yang sama. Jika hanya mengedit profil, kosongkan semua kolom password.
 
 Jika Admin lupa password, ikuti panduan pemulihan dari layar login. [Keamanan Akun](03-keamanan-akun.md)
 

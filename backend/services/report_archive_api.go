@@ -20,6 +20,15 @@ type ReportArchiveUpload struct {
 	PDF       []byte
 }
 
+// Require the version used when the source was prepared. This does not prove
+// that a client-generated PDF actually depicts that template or source.
+func ValidateReportArchiveTemplate(version string) error {
+	if version != reportArchiveTemplateVersion {
+		return studentInputError("Versi template raport berubah atau tidak didukung. Siapkan ulang penerbitan.")
+	}
+	return nil
+}
+
 func PrepareReportArchive(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64) (ReportArchivePreparation, error) {
 	result := ReportArchivePreparation{}
 	encoded, hash, err := captureReportArchiveSource(ctx, db, actor, periodID, classID)
@@ -39,7 +48,10 @@ func PrepareReportArchive(ctx context.Context, db *sql.DB, actor models.Account,
 	return result, nil
 }
 
-func PublishReportArchive(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64, hash [32]byte, reason string, uploads []ReportArchiveUpload) (uint64, uint32, error) {
+func PublishReportArchive(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64, hash [32]byte, reason, templateVersion string, uploads []ReportArchiveUpload) (uint64, uint32, error) {
+	if err := ValidateReportArchiveTemplate(templateVersion); err != nil {
+		return 0, 0, err
+	}
 	items := make([]archiveUpload, 0, len(uploads))
 	for _, item := range uploads {
 		items = append(items, archiveUpload{StudentID: item.StudentID, PDF: item.PDF})

@@ -13,4 +13,8 @@ Menu pengelolaan hanya tampil untuk Admin. API pembacaan tahun memerlukan sesi d
 
 Jika daftar tahun gagal dimuat, status dan jumlah ditandai **Tidak tersedia** dan perubahan tahun ditahan. Periksa koneksi dan muat ulang. Daftar kosong yang berhasil dimuat tetap memungkinkan Admin menambah tahun pertama.
 
+Jika respons tambah atau aktivasi tahun terputus, 408, atau 5xx, hasilnya belum pasti. Perubahan tahun dan kelas pada halaman ditahan: muat ulang dan periksa data sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses, dan penahanan tidak berlaku di tab atau perangkat lain.
+
+Saat perubahan tahun atau kelas pada halaman ini sedang diproses, tombol perubahan pada kedua bagian dinonaktifkan sampai respons diterima.
+
 **Persiapan SI-MATSAMA:** Migrasi [010](../../backend/migrations/010_master_tahun_ajaran.sql) menyiapkan pemetaan ID tahun lokal, sumber, lingkup instalasi, dan ID eksternal. Tabel pemetaan awalnya kosong. Pemeriksaan kode SI-MATSAMA menemukan rujukan `master_tahun_ajarans.id`; kesamaan label tahun tidak otomatis membuktikan identitas yang sama. Status runtime, kontrak API, pemilik data, dan pencocokan harus diverifikasi pada tahap integrasi. Sinkronisasi belum dijalankan.

@@ -13,6 +13,10 @@ Menu pengelolaan hanya tampil untuk Admin. API pembacaan master memerlukan sesi 
 
 Jika daftar kelas gagal dimuat, jumlah ditandai **Tidak tersedia** dan perubahan kelas ditahan. Jika belum ada tahun aktif, aktifkan tahun terlebih dahulu. Keterangan belum ada kelas hanya ditampilkan setelah daftar berhasil dimuat.
 
+Jika respons tambah atau hapus kelas terputus, 408, atau 5xx, hasilnya belum pasti. Perubahan kelas dan tahun pada halaman ditahan: muat ulang dan periksa data sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses, dan penahanan tidak berlaku di tab atau perangkat lain.
+
+Saat perubahan kelas atau tahun pada halaman ini sedang diproses, tombol perubahan pada kedua bagian dinonaktifkan sampai respons diterima.
+
 ## Persiapan integrasi SI-MATSAMA
 
 RADISTES mempertahankan ID lokal `master_kelas.id`. Migrasi [008](../../backend/migrations/008_master_kelas_external_identity.sql) menyiapkan tabel pemetaan terpisah berisi ID lokal, nama sistem asal, lingkup instalasi, dan ID eksternal. Kombinasi sistem, lingkup, dan ID eksternal unik; satu kelas lokal hanya dapat memiliki satu ID eksternal untuk sistem dan lingkup yang sama. Penghapusan kelas yang sudah memiliki pemetaan ditolak oleh foreign key. Tabel ini awalnya kosong dan tidak mengubah data kelas atau penugasan.

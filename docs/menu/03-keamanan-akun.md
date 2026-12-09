@@ -13,7 +13,7 @@
 1. Masuk sebagai Admin. Buka dropdown akun, pilih **Keamanan Akun**, lalu klik **Siapkan Google Authenticator**.
 2. Masukkan password RADISTES. Pindai QR dengan Google Authenticator di HP. Jika perlu memasukkan kunci secara manual, pilih kode berbasis waktu.
 3. Isi kode 6 digit lalu klik **Aktifkan Authenticator**.
-4. Simpan kode cadangan yang muncul di tempat aman yang terpisah dari HP. Kode cadangan hanya ditampilkan saat dibuat dan hanya bisa dipakai sekali.
+4. Simpan kode cadangan yang muncul di tempat aman yang terpisah dari HP. Sistem menyimpan satu kode cadangan aktif untuk akun tersebut. Kode hanya ditampilkan saat dibuat dan hanya bisa dipakai sekali.
 
 ## Daftarkan email pemulihan
 
@@ -26,7 +26,7 @@
 1. Siapkan HP lama dan HP baru. Klik **Ganti HP Authenticator** di kartu Google Authenticator.
 2. Isi password RADISTES dan kode dari HP lama. Klik **Verifikasi HP Lama**.
 3. Pindai QR di HP baru dan masukkan kode dari HP baru. Klik **Konfirmasi HP Baru** dalam 10 menit.
-4. Simpan kode cadangan baru. Kode dari HP lama dan kode cadangan lama berhenti berlaku setelah konfirmasi berhasil. Email yang telah diverifikasi tetap terdaftar. Jika proses dibatalkan atau kode baru salah, HP lama tetap aktif. Tunggu kode HP lama berganti jika kode sebelumnya sudah dipakai untuk verifikasi.
+4. Simpan kode cadangan baru. Kode dari HP lama dan kode cadangan sebelumnya berhenti berlaku setelah konfirmasi berhasil. Email yang telah diverifikasi tetap terdaftar. Jika proses dibatalkan atau kode baru salah, HP lama tetap aktif. Tunggu kode HP lama berganti jika kode sebelumnya sudah dipakai untuk verifikasi.
 
 ## Jika lupa password
 
@@ -34,7 +34,7 @@
 2. Siapkan dua kode. Kode pertama berasal dari Authenticator. Kode kedua berasal dari email terverifikasi atau kode cadangan.
 3. Jika memakai email, klik **Kirim kode email** dan masukkan kode dari pesan RADISTES. Kode email untuk reset berlaku 5 menit. Jika perlu meminta lagi, tunggu satu menit dan gunakan kode terbaru. Server membatasi permintaan menjadi paling banyak lima kode per jam untuk setiap tujuan penggunaan kode; jika batas tercapai, tunggu sampai periode pembatasan berakhir.
 4. Masukkan dan konfirmasi password baru, lalu pilih **Reset Password**. Sesi lama dicabut dan Anda bisa masuk kembali dengan password baru.
-5. Jika kode cadangan tadi sudah dipakai, buat kode pengganti dari **Keamanan Akun → Buat Kode Cadangan Baru**. Jika HP yang menyimpan Authenticator hilang, gunakan prosedur pemulihan darurat melalui pengelola server. [Reset darurat lewat terminal](../../backend/README.md#pemulihan-darurat-lewat-terminal)
+5. Jika kode cadangan tadi sudah dipakai, buat kode pengganti dari **Keamanan Akun → Buat Kode Cadangan Baru** dengan password akun dan kode Authenticator yang baru berganti. Pembuatan kode baru menggantikan kode cadangan sebelumnya. Jika HP yang menyimpan Authenticator hilang, gunakan prosedur pemulihan darurat melalui pengelola server. [Reset darurat lewat terminal](../../backend/README.md#pemulihan-darurat-lewat-terminal)
 
 **Contoh.** Anda lupa password dan masih memegang HP. Jika email bisa dibuka, ambil kode pertama dari Authenticator dan kode kedua dari email. Jika email tidak bisa dibuka, pakai kode cadangan sebagai kode kedua. Login harian tetap memakai username dan password.
 

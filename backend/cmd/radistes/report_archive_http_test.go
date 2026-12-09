@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"radistes/backend/middleware"
 	"radistes/backend/migrations"
@@ -114,11 +115,14 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 		t.Fatalf("source: %+v %v", source, err)
 	}
 	pdf := []byte("%PDF-1.4\ncontoh sintetis\n%%EOF\n")
-	form := func(hash, reason string, ids []uint64) ([]byte, string) {
+	form := func(hash, reason, template string, ids []uint64) ([]byte, string) {
 		t.Helper()
 		var buf bytes.Buffer
 		writer := multipart.NewWriter(&buf)
 		if e := writer.WriteField("sha256", hash); e != nil {
+			t.Fatal(e)
+		}
+		if e := writer.WriteField("template_versi", template); e != nil {
 			t.Fatal(e)
 		}
 		if reason != "" {
@@ -141,11 +145,20 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 		return buf.Bytes(), writer.FormDataContentType()
 	}
 	ids := []uint64{source.Source.Students[0].ID, source.Source.Students[1].ID}
-	body, ctype := form(source.SHA256, "", ids[:1])
+	for _, template := range []string{"", "raport-sts-v0", "raport-sts-v2"} {
+		body, ctype := form(source.SHA256, "", template, ids)
+		if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
+			t.Fatalf("unsupported template %q: %d %s", template, r.Code, r.Body.String())
+		}
+	}
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM raport_penerbitan").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rejected template created archive: %d %v", n, err)
+	}
+	body, ctype := form(source.SHA256, "", "raport-sts-v1", ids[:1])
 	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
 		t.Fatalf("incomplete upload: %d %s", r.Code, r.Body.String())
 	}
-	body, ctype = form(source.SHA256, "", ids)
+	body, ctype = form(source.SHA256, "", "raport-sts-v1", ids)
 	if r := call(http.MethodPost, base+query, wali, ctype, body); r.Code != 403 {
 		t.Fatalf("wali publication: %d", r.Code)
 	}
@@ -163,6 +176,22 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 	if r := call(http.MethodGet, base+query, wali, "", nil); r.Code != 200 || !strings.Contains(r.Body.String(), `"versi":1`) {
 		t.Fatalf("wali list: %d %s", r.Code, r.Body.String())
 	}
+	archiveList := call(http.MethodGet, base+query, admin, "", nil)
+	var listed struct {
+		Versions []struct {
+			PublishedAt string `json:"diterbitkan_pada"`
+		} `json:"versi"`
+	}
+	if err = json.Unmarshal(archiveList.Body.Bytes(), &listed); err != nil || len(listed.Versions) != 1 {
+		t.Fatalf("archive list: %d %s %v", archiveList.Code, archiveList.Body.String(), err)
+	}
+	publishedAt, err := time.Parse(time.RFC3339Nano, listed.Versions[0].PublishedAt)
+	if err != nil {
+		t.Fatalf("publication time should be UTC: %q %v", listed.Versions[0].PublishedAt, err)
+	}
+	if delta := time.Since(publishedAt); delta < -time.Minute || delta > time.Minute {
+		t.Fatalf("publication time does not match current UTC time: %q (delta %v)", listed.Versions[0].PublishedAt, delta)
+	}
 	if r := call(http.MethodGet, base+query, guru, "", nil); r.Code != 403 {
 		t.Fatalf("guru list: %d", r.Code)
 	}
@@ -178,13 +207,32 @@ func TestArchiveHTTPMariaDB(t *testing.T) {
 	if r := call(http.MethodGet, pdfPath, guru, "", nil); r.Code != 403 {
 		t.Fatalf("guru download: %d", r.Code)
 	}
+	var originalWali, replacement uint64
+	if err = db.QueryRowContext(ctx, "SELECT guru_id FROM penugasan_wali WHERE periode_id=? AND rombel_id=?", period, class).Scan(&originalWali); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRowContext(ctx, "SELECT guru_id FROM akun WHERE username='guru-demo'").Scan(&replacement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", replacement, period, class); err != nil {
+		t.Fatal(err)
+	}
+	if r := call(http.MethodGet, pdfPath, wali, "", nil); r.Code != 403 {
+		t.Fatalf("former wali download after reassignment: %d", r.Code)
+	}
+	if r := call(http.MethodGet, pdfPath, guru, "", nil); r.Code != 200 || !bytes.Equal(r.Body.Bytes(), pdf) {
+		t.Fatalf("replacement wali download: %d", r.Code)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", originalWali, period, class); err != nil {
+		t.Fatal(err)
+	}
 	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
 		t.Fatalf("missing republication reason: %d", r.Code)
 	}
 	if _, err = services.SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sekolah Baru", "judulRaport": "Raport Uji", "tglRaport": "1 Januari", "kepalaMadrasah": "Kepala Uji", "semester": "GANJIL"}, 1); err != nil {
 		t.Fatal(err)
 	}
-	body, ctype = form(source.SHA256, "Koreksi uji", ids)
+	body, ctype = form(source.SHA256, "Koreksi uji", "raport-sts-v1", ids)
 	if r := call(http.MethodPost, base+query, admin, ctype, body); r.Code != 422 {
 		t.Fatalf("stale source: %d", r.Code)
 	}

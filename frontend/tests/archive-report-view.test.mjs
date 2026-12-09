@@ -46,3 +46,31 @@ test('nilai PAI lama dihitung dengan aturan yang sama seperti Leger', () => {
   assert.equal(view.students[0].totalNilai,85);
   assert.equal(view.students[0].ranking,2);
 });
+
+test('tampilan snapshot lama tetap memakai identitas, nilai, pengaturan dan catatan versi lama', () => {
+  const oldSource = snapshot();
+  oldSource.pengaturan.data.judulRaport = 'Raport awal';
+  oldSource.wali.nama = 'Wali Awal';
+  const oldView = archiveReportView(oldSource);
+  const newSource = structuredClone(oldSource);
+  newSource.pengaturan.data.judulRaport = 'Raport revisi';
+  newSource.wali.nama = 'Wali Baru';
+  newSource.siswa[0].nama = 'Siswa Baru';
+  newSource.nilai[0].nilai = 88;
+  newSource.pendukung[0].data.catatanWali = 'Catatan revisi';
+  newSource.pendukung[0].data.absensi.izin = 4;
+  const newView = archiveReportView(newSource);
+
+  assert.equal(oldView.schoolSettings.judulRaport, 'Raport awal');
+  assert.equal(oldView.classInfo.wali, 'Wali Awal');
+  assert.equal(oldView.students[0].nama, 'Siswa A');
+  assert.equal(oldView.students[0].grades.ipa, 0);
+  assert.equal(oldView.students[0].catatanWali, 'Catatan Uji');
+  assert.equal(oldView.students[0].absensi.izin, 1);
+  assert.equal(newView.schoolSettings.judulRaport, 'Raport revisi');
+  assert.equal(newView.classInfo.wali, 'Wali Baru');
+  assert.equal(newView.students[0].nama, 'Siswa Baru');
+  assert.equal(newView.students[0].grades.ipa, 88);
+  assert.equal(newView.students[0].catatanWali, 'Catatan revisi');
+  assert.equal(newView.students[0].absensi.izin, 4);
+});

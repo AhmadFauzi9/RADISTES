@@ -5,10 +5,9 @@ import useAppDialog from '@/components/common/useAppDialog';
 import { useApp } from '@/context/AppContext';
 import { addAcademicYear, activateAcademicYear } from '@/lib/authApi';
 
-export default function MasterTahunAjaranPage() {
+export default function MasterTahunAjaranPage({ busy, beginMutation, finishMutation, mutationUncertain, onMutationUncertain }) {
   const { isSuperAdmin, academicYears, academicYearsLoaded, academicYearsError, refreshAcademicYears, showToast } = useApp();
   const [start, setStart] = useState('');
-  const [busy, setBusy] = useState(false);
   const dialog = useAppDialog();
   const end = /^\d{4}$/.test(start) ? Number(start) + 1 : '';
   const activeYear = academicYears.find(item => item.aktif);
@@ -17,20 +16,20 @@ export default function MasterTahunAjaranPage() {
 
   async function add(event) {
     event.preventDefault();
-    if (busy || !academicYearsLoaded || academicYearsError || !end) return;
-    setBusy(true);
+    if (busy || mutationUncertain || !academicYearsLoaded || academicYearsError || !end) return;
+    if (!beginMutation()) return;
     try { await addAcademicYear(`${start}/${end}`); setStart(''); refreshAcademicYears(); showToast('Tahun ajaran berhasil ditambahkan.', 'success'); }
-    catch (error) { showToast(error.message, 'warning'); }
-    finally { setBusy(false); }
+    catch (error) { if (!error.status || error.status === 408 || error.status >= 500) onMutationUncertain(); else showToast(error.message, 'warning'); }
+    finally { finishMutation(); }
   }
 
   async function activate(item) {
-    if (busy || !academicYearsLoaded || academicYearsError || item.aktif) return;
+    if (busy || mutationUncertain || !academicYearsLoaded || academicYearsError || item.aktif) return;
     if (!await dialog.open({ title: 'Aktifkan Tahun Ajaran', message: `Gunakan ${item.nama} sebagai tahun ajaran aktif untuk semua pengguna? Data tahun sebelumnya tetap tersimpan.`, confirmLabel: 'Aktifkan' })) return;
-    setBusy(true);
+    if (!beginMutation()) return;
     try { await activateAcademicYear(item.id); refreshAcademicYears(); showToast(`Tahun ajaran ${item.nama} diaktifkan.`, 'success'); }
-    catch (error) { showToast(error.message, 'warning'); }
-    finally { setBusy(false); }
+    catch (error) { if (!error.status || error.status === 408 || error.status >= 500) onMutationUncertain(); else showToast(error.message, 'warning'); }
+    finally { finishMutation(); }
   }
 
   return (
@@ -78,7 +77,7 @@ export default function MasterTahunAjaranPage() {
           </div>
           <button
             type="submit"
-            disabled={busy || !academicYearsLoaded || Boolean(academicYearsError)}
+            disabled={busy || mutationUncertain || !academicYearsLoaded || Boolean(academicYearsError)}
             aria-label="Tambah Tahun Ajaran"
             className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-600 px-3 font-bold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-50"
           >
@@ -130,7 +129,7 @@ export default function MasterTahunAjaranPage() {
                       ) : (
                         <button
                           type="button"
-                          disabled={busy || !academicYearsLoaded || Boolean(academicYearsError)}
+                          disabled={busy || mutationUncertain || !academicYearsLoaded || Boolean(academicYearsError)}
                           onClick={() => activate(item)}
                           className="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700 transition hover:bg-brand-100 disabled:opacity-50"
                         >

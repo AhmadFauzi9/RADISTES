@@ -14,6 +14,7 @@ import { activeLegerSubjects, readSubjectCatalog, isSubjectActive } from '@/lib/
 import { mergeStudentRosters } from '@/lib/studentRoster';
 import { waitForPendingClassWrites } from '@/lib/pendingClassWrites';
 import { submittedAssignments } from '@/lib/submissionNotices';
+import { isUncertainOutcome } from '@/lib/uncertainOutcome';
 
 import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, readTeachingClasses, readClassStudents, editStudent, endStudentMembership, readLegerLocks, updateLegerLock, readClassLedger, correctClassLedger, saveReportSupport, readSubmissionStatuses, readSubjectCatalogFromServer, saveSubjectCatalogToServer, readReportSettings, saveReportSettings, readReportWaliSettings, saveReportWaliSettings, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 
@@ -56,6 +57,8 @@ export function AppProvider({ children }) {
   const subjectSaving = useRef(false);
   const allMapel = useMemo(() => activeLegerSubjects(readSubjectCatalog(subjectCatalog)), [subjectCatalog]);
   const [waliReportSettings, setWaliReportSettings] = useState({});
+  const [waliUncertainScopes, setWaliUncertainScopes] = useState({});
+  const waliUncertainRef = useRef(new Set());
   const [reportSettingsReady, setReportSettingsReady] = useState(false);
   const reportRevision = useRef(0);
   const waliRevisions = useRef({});
@@ -455,6 +458,7 @@ export function AppProvider({ children }) {
     sessionGeneration.current += 1;
     supportPending.current.clear(); supportVersions.current.clear(); supportQueues.current.clear(); gradeQueues.current.clear(); gradeRevisions.current.clear(); failedGradeWrites.current.clear();
     setGradeDraftEdits({});
+    waliUncertainRef.current.clear(); setWaliUncertainScopes({});
     setIsPreviewOpen(false);
   }, []);
 
@@ -508,6 +512,7 @@ export function AppProvider({ children }) {
       const updated = { ...settings, tahunAjaran: schoolSettings.tahunAjaran };
       const saved = await saveReportSettings(reportPayload(updated), reportRevision.current);
       if (generation !== sessionGeneration.current) return false;
+      if (!Number.isSafeInteger(saved?.revision) || saved.revision < 0) throw new Error('Respons revisi pengaturan tidak lengkap.');
       reportRevision.current = saved.revision;
       // Tahun aktif berasal dari master dan dapat berubah saat PUT pengaturan berjalan.
       setSchoolSettings(previous => ({ ...updated, tahunAjaran: previous.tahunAjaran }));
@@ -515,6 +520,7 @@ export function AppProvider({ children }) {
     } catch (error) {
       if (generation !== sessionGeneration.current) return false;
       console.error(error);
+      if (isUncertainOutcome(error)) return 'uncertain';
       showToast(error.message || 'Pengaturan gagal disimpan ke server.', 'warning');
       return false;
     }
@@ -529,15 +535,24 @@ export function AppProvider({ children }) {
     }
     const generation = sessionGeneration.current;
     const scope = waliSettingsScope.current;
+    if (waliUncertainRef.current.has(scope)) return 'uncertain';
     try {
       const saved = await saveReportWaliSettings(classId, rosterAccess.periodId, waliRevisions.current[classInfo.id] ?? 0, settings.nipy.trim(), settings.signature || '');
-      if (generation !== sessionGeneration.current || scope !== waliSettingsScope.current) return false;
+      if (generation !== sessionGeneration.current) return false;
+      if (!Number.isSafeInteger(saved?.revision) || saved.revision < 0) throw new Error('Respons revisi pengaturan wali tidak lengkap.');
+      if (scope !== waliSettingsScope.current) return false;
       waliRevisions.current[classInfo.id] = saved.revision;
       setWaliReportSettings(previous => ({ ...previous, [classInfo.id]: { owner: classInfo.wali.trim().toLowerCase(), nipy: settings.nipy.trim(), signature: settings.signature || '' } }));
       return true;
     } catch (error) {
-      if (generation !== sessionGeneration.current || scope !== waliSettingsScope.current) return false;
+      if (generation !== sessionGeneration.current) return false;
       console.error(error);
+      if (isUncertainOutcome(error)) {
+        waliUncertainRef.current.add(scope);
+        setWaliUncertainScopes(previous => ({ ...previous, [scope]: true }));
+        return scope === waliSettingsScope.current ? 'uncertain' : false;
+      }
+      if (scope !== waliSettingsScope.current) return false;
       showToast(error.message || 'Pengaturan wali kelas gagal disimpan ke server.', 'warning');
       return false;
     }
@@ -872,6 +887,7 @@ export function AppProvider({ children }) {
         subjectCatalogUncertain,
         saveSubjectCatalog,
         waliReportSettings,
+        waliSettingsUncertain: Boolean(waliUncertainScopes[waliSettingsScope.current]),
         saveWaliReportSettings,
         currentUser,
         sessionExpired,

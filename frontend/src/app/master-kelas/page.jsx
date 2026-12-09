@@ -1,51 +1,70 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import { useApp } from '@/context/AppContext';
 import { addMasterClass, deleteMasterClass } from '@/lib/authApi';
 import useAppDialog from '@/components/common/useAppDialog';
 import MasterTahunAjaran from '@/components/master/MasterTahunAjaran';
+import { createMasterMutationGate } from '@/lib/masterMutationGate';
 
 export default function MasterKelasPage() {
   const { isSuperAdmin, allClasses, schoolSettings, academicYears, academicYearsLoaded, academicYearsError, masterClassError, masterClassesLoaded, refreshMasterClasses, showToast } = useApp();
   const [level, setLevel] = useState('7');
   const [section, setSection] = useState('A');
   const [busy, setBusy] = useState(false);
+  const [mutationUncertain, setMutationUncertain] = useState(false);
+  const mutationGate = useRef(null);
+  if (!mutationGate.current) mutationGate.current = createMasterMutationGate();
   const dialog = useAppDialog();
   const year = schoolSettings.tahunAjaran;
-  const classDataReady = Boolean(year && masterClassesLoaded && !masterClassError && !academicYearsError);
+  const currentYear = useRef(year);
+  currentYear.current = year;
+  const classDataReady = Boolean(year && masterClassesLoaded && !masterClassError && !academicYearsError && !mutationUncertain);
   const classStatus = academicYearsError || masterClassError ? 'Tidak tersedia' : !academicYearsLoaded ? 'Memuat...' : !year ? 'Pilih tahun aktif' : !masterClassesLoaded ? 'Memuat...' : '';
   const activeYearStatus = academicYearsError ? 'Tidak tersedia' : !academicYearsLoaded ? 'Memuat...' : academicYears.find(item => item.aktif)?.nama || 'Belum dipilih';
 
   if (!isSuperAdmin) return <p className="module-panel text-sm text-slate-600">Master Kelas hanya tersedia untuk Admin.</p>;
 
+  function beginMutation() {
+    if (!mutationGate.current.begin()) return false;
+    setBusy(true); return true;
+  }
+  function finishMutation() { mutationGate.current.end(); setBusy(false); }
+  function markUncertain() { mutationGate.current.markUncertain(); setMutationUncertain(true); }
+
   async function add(event) {
     event.preventDefault();
-    if (busy || !classDataReady) return;
-    setBusy(true);
+    if (!classDataReady || !beginMutation()) return;
     try {
       await addMasterClass(year, level + section);
       refreshMasterClasses();
       showToast(`Kelas ${level + section} ditambahkan.`, 'success');
-    } catch (error) { showToast(error.message, 'warning'); }
-    finally { setBusy(false); }
+    } catch (error) {
+      if (!error.status || error.status === 408 || error.status >= 500) markUncertain();
+      else showToast(error.message, 'warning');
+    }
+    finally { finishMutation(); }
   }
 
   async function remove(item) {
     if (busy || !classDataReady || !await dialog.open({ title: 'Hapus Kelas', message: `Hapus ${item.id} dari master kelas semua tahun ajaran?`, confirmLabel: 'Hapus' })) return;
-    setBusy(true);
+    if (currentYear.current !== year || !beginMutation()) return;
     try {
       await deleteMasterClass(item.dbId);
       refreshMasterClasses();
       showToast(`Kelas ${item.id} dihapus.`, 'success');
-    } catch (error) { showToast(error.message, 'warning'); }
-    finally { setBusy(false); }
+    } catch (error) {
+      if (!error.status || error.status === 408 || error.status >= 500) markUncertain();
+      else showToast(error.message, 'warning');
+    }
+    finally { finishMutation(); }
   }
 
   return (
     <div className="space-y-4">
       {dialog.modal}
+      {mutationUncertain && <p role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">Hasil perubahan kelas atau tahun ajaran belum pasti. Muat ulang halaman dan periksa data sebelum mencoba lagi; permintaan sebelumnya mungkin masih diproses.</p>}
 
       {/* Header & Ringkasan */}
       <div className="module-panel space-y-4">
@@ -196,7 +215,7 @@ export default function MasterKelasPage() {
 
       {/* Bagian 2: Master Tahun Ajaran */}
       <section id="tahun-ajaran" className="min-w-0 scroll-mt-24">
-        <MasterTahunAjaran />
+        <MasterTahunAjaran busy={busy} beginMutation={beginMutation} finishMutation={finishMutation} mutationUncertain={mutationUncertain} onMutationUncertain={markUncertain} />
       </section>
 
       </div>

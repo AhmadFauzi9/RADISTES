@@ -98,7 +98,7 @@ export default function ReportArchiveModal({ target, canPublish, onClose }) {
       try { sessionStorage.setItem(pendingKey, '1'); }
       catch { throw new Error('Penyimpanan sesi browser tidak tersedia. Penerbitan dibatalkan.'); }
       requestStarted = true;
-      const result = await publishReportArchive(target.classId, target.periodId, source.sha256, reason.trim(), documents);
+      const result = await publishReportArchive(target.classId, target.periodId, source.sha256, reason.trim(), documents, source.template_versi);
       try { sessionStorage.removeItem(pendingKey); } catch { throw new ArchiveUncertainError(); }
       setSource(null); setView(null); setReviewed(false); setReason('');
       setMessage(`Raport versi ${result.versi} berhasil diterbitkan.`);

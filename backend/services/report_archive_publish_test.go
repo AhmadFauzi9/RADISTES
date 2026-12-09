@@ -1,6 +1,20 @@
 package services
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"radistes/backend/models"
+)
+
+func TestPublishReportArchiveRejectsTemplateBeforeDatabase(t *testing.T) {
+	for _, template := range []string{"", "raport-sts-v0", "raport-sts-v2"} {
+		_, _, err := PublishReportArchive(context.Background(), nil, models.Account{Admin: true}, 1, 2, [32]byte{}, "", template, nil)
+		if err == nil {
+			t.Fatalf("template %q accepted", template)
+		}
+	}
+}
 
 func TestReportArchiveSourceMinimum(t *testing.T) {
 	zero := 0.0

@@ -152,8 +152,8 @@ func (c Controller) PublishReportArchive(w http.ResponseWriter, r *http.Request,
 		helper.Problem(w, http.StatusBadRequest, "Formulir dokumen tidak valid.")
 		return
 	}
-	var hashText, reason string
-	var hashSeen, reasonSeen bool
+	var hashText, reason, templateVersion string
+	var hashSeen, reasonSeen, templateSeen bool
 	uploads := []services.ReportArchiveUpload{}
 	total := 0
 	for {
@@ -166,7 +166,7 @@ func (c Controller) PublishReportArchive(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		switch part.FormName() {
-		case "sha256", "alasan":
+		case "sha256", "alasan", "template_versi":
 			if part.FileName() != "" {
 				part.Close()
 				helper.Problem(w, http.StatusBadRequest, "Metadata arsip tidak valid.")
@@ -185,13 +185,20 @@ func (c Controller) PublishReportArchive(w http.ResponseWriter, r *http.Request,
 				}
 				hashSeen = true
 				hashText = string(value)
-			} else {
+			} else if part.FormName() == "alasan" {
 				if reasonSeen {
 					helper.Problem(w, http.StatusBadRequest, "Alasan arsip ganda.")
 					return
 				}
 				reasonSeen = true
 				reason = string(value)
+			} else {
+				if templateSeen {
+					helper.Problem(w, http.StatusBadRequest, "Versi template arsip ganda.")
+					return
+				}
+				templateSeen = true
+				templateVersion = string(value)
 			}
 		case "dokumen":
 			name := part.FileName()
@@ -225,9 +232,13 @@ func (c Controller) PublishReportArchive(w http.ResponseWriter, r *http.Request,
 		helper.Problem(w, http.StatusBadRequest, "Hash sumber Raport tidak valid.")
 		return
 	}
+	if err := services.ValidateReportArchiveTemplate(templateVersion); err != nil {
+		archiveFailure(w, err)
+		return
+	}
 	var hash [32]byte
 	copy(hash[:], decoded)
-	id, version, err := services.PublishReportArchive(r.Context(), c.DB, a, period, class, hash, reason, uploads)
+	id, version, err := services.PublishReportArchive(r.Context(), c.DB, a, period, class, hash, reason, templateVersion, uploads)
 	if err != nil {
 		archiveFailure(w, err)
 		return

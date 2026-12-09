@@ -21,7 +21,7 @@ Jika respons penghapusan terpilih terputus, kedaluwarsa, atau server memberi gal
 
 Perubahan guru dan penugasan satuan juga menampilkan hasil belum pasti jika respons terputus, kedaluwarsa, atau server memberi galat 5xx. Tutup formulir, muat ulang, dan periksa data sebelum mengulangi; permintaan sebelumnya dapat saja sudah tersimpan atau masih diproses.
 
-Saat penambahan, impor, atau edit penugasan sedang diproses, tombol pengiriman dinonaktifkan sampai operasi selesai agar permintaan yang sama tidak terkirim berulang.
+Saat penambahan atau penghapusan guru maupun penyimpanan atau penghapusan penugasan sedang diproses, perubahan guru dan penugasan lain pada halaman menunggu sampai operasi selesai. Penahanan ini tidak berlaku untuk reset sandi, tab lain, atau perangkat lain.
 
 ## Impor dari Excel
 

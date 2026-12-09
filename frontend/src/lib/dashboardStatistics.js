@@ -12,3 +12,12 @@ export function dashboardClassStatistics(students, subjects) {
     lowest: Math.min(...averages).toFixed(1),
   };
 }
+
+// Setiap rombel dihitung sekali meskipun guru mengajar beberapa mapel di sana.
+export function dashboardTaughtTotals(assignments, rosterByClass) {
+  const classIds = new Set(assignments.map(item => item.classId).filter(Boolean));
+  return {
+    classes: classIds.size,
+    students: [...classIds].reduce((sum, classId) => sum + (rosterByClass[classId]?.length || 0), 0),
+  };
+}
