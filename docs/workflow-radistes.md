@@ -151,7 +151,7 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 
 - **Admin** melihat ringkasan siswa, rombel, tahun pelajaran, dan guru yang sudah menyelesaikan semua penugasan aktif.
 - **Wali Kelas** melihat ringkasan rombel dan kartu **3 Peringkat Terbaik** di samping alur kerja. Kartu menyediakan **Lihat Leger** serta pratinjau raport peringkat pertama jika ada siswa.
-- **Guru Mapel** melihat batas akhir pengiriman, ringkasan penugasan, dan tiga nilai terbaik per rombel dan mapel. Jika ada lebih dari satu penugasan, gunakan panah atau tombol jeda untuk mengatur pergantian kartu. **Lihat semua** membuka menu **Nilai Terbaik**, yang juga tersedia bagi Wali Kelas yang mengajar.
+- **Guru Mapel** melihat batas akhir pengiriman, ringkasan penugasan, dan tiga nilai akhir terbaik per rombel dan mapel. Jika ada lebih dari satu penugasan, gunakan panah atau tombol jeda untuk mengatur pergantian kartu. **Lihat semua** membuka menu **Nilai Terbaik per Mapel**; draft belum dikirim tidak termasuk. Pada portal **Wali Kelas**, menu **Nilai Terbaik** menampilkan tiga peringkat kelas asuh dari jumlah seluruh mapel, sama dengan Leger/Raport.
 
 [Kontrol Dashboard dan Nilai Terbaik](perilaku-frontend-radistes.md#dashboard-dan-nilai-terbaik)
 

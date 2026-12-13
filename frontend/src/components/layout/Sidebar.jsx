@@ -71,7 +71,7 @@ export default function Sidebar({ collapsed }) {
           title: 'Nilai Terbaik',
           icon: 'fa-trophy',
           path: '/nilai-terbaik',
-          visible: isGuruMapelOnly || isWaliKelas
+          visible: true
         },
       ],
     },

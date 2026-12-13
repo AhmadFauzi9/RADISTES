@@ -53,7 +53,7 @@ type ReportArchivePreparation struct {
 
 // ReportArchiveTemplateFingerprint is the approved digest of the explicitly
 // tracked frontend template inputs; it does not authenticate the PDF content.
-const ReportArchiveTemplateFingerprint = "06dc56970387c9ac13b35595be7bdecdf21562256615cc9b409841b580ff8766"
+const ReportArchiveTemplateFingerprint = "54b3f3a21dff89b0ebfa85a9e360f18790fb3aed39212111a8726d418434911d"
 
 func ReportArchiveTemplateIdentity() (string, string) {
 	return reportArchiveTemplateVersion, ReportArchiveTemplateFingerprint

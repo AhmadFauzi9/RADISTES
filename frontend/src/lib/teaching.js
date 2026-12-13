@@ -46,3 +46,10 @@ export function topSubjectStudents(students, subjectKey) {
     .sort((a, b) => Number(b.score) - Number(a.score))
     .slice(0, 3);
 }
+
+// Use the exact class ranking already computed for Leger and Raport.
+export function topClassStudents(students) {
+  return students.filter(student => Number.isInteger(student.ranking) && student.ranking > 0)
+    .sort((a, b) => a.ranking - b.ranking)
+    .slice(0, 3);
+}

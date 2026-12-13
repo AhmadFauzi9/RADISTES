@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { terbilangNilai } from '@/lib/terbilang';
-import { hitungStatistikSiswa, MATA_PELAJARAN, predikatPengembanganDiri, subjectGrade } from '@/lib/masterData';
+import { hitungStatistikSiswa, MATA_PELAJARAN, predikatPengembanganDiri, formatAkhlakRaport, subjectGrade } from '@/lib/masterData';
 import { fitRaportSignature } from '@/lib/raportPrint';
 import { getWaliReportSettings } from '@/lib/waliReportSettings';
 import { belowReportKKM } from '@/lib/reportGradeColor.mjs';
@@ -262,19 +262,19 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
                 <td className="w-6 font-mono">1.</td>
                 <td className="w-36">Kelakuan / Ketaatan</td>
                 <td className="w-3">:</td>
-                <td className="font-bold">{student.akhlak?.kelakuan?.ket || '–'}</td>
+                <td className="font-bold">{formatAkhlakRaport(student.akhlak?.kelakuan)}</td>
               </tr>
               <tr>
                 <td className="font-mono">2.</td>
                 <td>Kerajinan / Disiplin</td>
                 <td>:</td>
-                <td className="font-bold">{student.akhlak?.kerajinan?.ket || '–'}</td>
+                <td className="font-bold">{formatAkhlakRaport(student.akhlak?.kerajinan)}</td>
               </tr>
               <tr>
                 <td className="font-mono">3.</td>
                 <td>Kerapian / Kebersihan</td>
                 <td>:</td>
-                <td className="font-bold">{student.akhlak?.kerapian?.ket || '–'}</td>
+                <td className="font-bold">{formatAkhlakRaport(student.akhlak?.kerapian)}</td>
               </tr>
             </tbody>
           </table>

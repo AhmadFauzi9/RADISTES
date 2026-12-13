@@ -1,47 +1,102 @@
-'use client';
+"use client";
 
-import ModuleSearch from '@/components/common/ModuleSearch';
-import ModuleHeading from '@/components/common/ModuleHeading';
-import ModulePagination from '@/components/common/ModulePagination';
-import TeacherAssignmentFields from '@/components/grades/TeacherAssignmentFields';
-import BulkTeacherEditModal from '@/components/grades/BulkTeacherEditModal';
-import { useEffect, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
-import { downloadTeacherAssignmentTemplate, findAssignmentSubject, readTeacherAssignmentRows } from '@/lib/teacherAssignmentWorkbook';
-import { readSubjectCatalog } from '@/lib/subjectCatalog';
-import { useApp } from '@/context/AppContext';
-import { trackMutation } from '@/lib/pendingMutations.mjs';
-import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
-import { normalizeTeacherName, teacherNameIdentity, teacherAccountsByIdentity, teacherAccountForAssignment } from '@/lib/teacherAccounts';
-import useAppDialog from '@/components/common/useAppDialog';
-import { confirmWaliPresence } from '@/lib/confirmWaliPresence';
-import { filterTeacherRows } from '@/lib/teacherAssignmentsView';
-import { isUncertainTeacherMutation } from '@/lib/deleteTeacherAssignments';
-import { readTeachers, readWaliPeriods, readSubjectTeacherAssignments, recordBrowserActivity } from '@/lib/authApi';
-import { createExcelTemplate, downloadExcelWorkbook } from '@/lib/excelTemplate';
-import { teacherAssignmentComparison, teacherComparisonCurrent } from '@/lib/teacherAssignmentComparison.mjs';
-import {startTeacherOperation,readPendingTeacher,subscribeTeacherOperations,retryPendingTeacher,checkPendingTeacher,closePendingTeacher,startTeacherDeletion,finishTeacherDeletion} from '@/lib/teacherPendingOperation.mjs';
+import ModuleSearch from "@/components/common/ModuleSearch";
+import ModuleHeading from "@/components/common/ModuleHeading";
+import ModulePagination from "@/components/common/ModulePagination";
+import TeacherAssignmentFields from "@/components/grades/TeacherAssignmentFields";
+import BulkTeacherEditModal from "@/components/grades/BulkTeacherEditModal";
+import { useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
+import {
+  downloadTeacherAssignmentTemplate,
+  findAssignmentSubject,
+  readTeacherAssignmentRows,
+} from "@/lib/teacherAssignmentWorkbook";
+import { readSubjectCatalog } from "@/lib/subjectCatalog";
+import { useApp } from "@/context/AppContext";
+import { trackMutation } from "@/lib/pendingMutations.mjs";
+import TeacherAccountCells, {
+  useTeacherAccounts,
+} from "@/components/auth/TeacherPasswordCell";
+import {
+  normalizeTeacherName,
+  teacherNameIdentity,
+  teacherAccountsByIdentity,
+  teacherAccountForAssignment,
+} from "@/lib/teacherAccounts";
+import useAppDialog from "@/components/common/useAppDialog";
+import { confirmWaliPresence } from "@/lib/confirmWaliPresence";
+import { filterTeacherRows } from "@/lib/teacherAssignmentsView";
+import { isUncertainTeacherMutation } from "@/lib/deleteTeacherAssignments";
+import {
+  readTeachers,
+  readWaliPeriods,
+  readSubjectTeacherAssignments,
+  recordBrowserActivity,
+} from "@/lib/authApi";
+import {
+  createExcelTemplate,
+  downloadExcelWorkbook,
+} from "@/lib/excelTemplate";
+import {
+  teacherAssignmentComparison,
+  teacherComparisonCurrent,
+} from "@/lib/teacherAssignmentComparison.mjs";
+import {
+  startTeacherOperation,
+  readPendingTeacher,
+  subscribeTeacherOperations,
+  retryPendingTeacher,
+  checkPendingTeacher,
+  closePendingTeacher,
+  startTeacherDeletion,
+  finishTeacherDeletion,
+} from "@/lib/teacherPendingOperation.mjs";
 
-const empty = { kode: '', nama: '', guruId: '', mapel: '', classIds: [] };
+const empty = { kode: "", nama: "", guruId: "", mapel: "", classIds: [] };
 
 export default function GuruMapelPage() {
-  const { currentUser, isSuperAdmin, teachersList, teachersLoaded, teachersError, refreshTeachers, allClasses, allMapel, schoolSettings, archivePeriodId, waliPresence, waliPresenceError, subjectCatalog: serverSubjectCatalog, subjectCatalogReady, subjectCatalogSaving, subjectCatalogUncertain, subjectCatalogError, showToast } = useApp();
-  const { accounts, status: accountStatus, rememberNewAccounts, passwords } = useTeacherAccounts(isSuperAdmin);
+  const {
+    currentUser,
+    isSuperAdmin,
+    teachersList,
+    teachersLoaded,
+    teachersError,
+    refreshTeachers,
+    allClasses,
+    allMapel,
+    schoolSettings,
+    archivePeriodId,
+    waliPresence,
+    waliPresenceError,
+    subjectCatalog: serverSubjectCatalog,
+    subjectCatalogReady,
+    subjectCatalogSaving,
+    subjectCatalogUncertain,
+    subjectCatalogError,
+    showToast,
+  } = useApp();
+  const {
+    accounts,
+    status: accountStatus,
+    rememberNewAccounts,
+    passwords,
+  } = useTeacherAccounts(isSuperAdmin);
   const dialog = useAppDialog();
   const [form, setForm] = useState(empty);
-  const [search, setSearch] = useState('');
-  const [classFilter, setClassFilter] = useState('');
-  const [levelFilter, setLevelFilter] = useState('');
-  const [subjectFilter, setSubjectFilter] = useState('');
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const tableViewportRef = useRef(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
-  const [newTeacher, setNewTeacher] = useState({ kode: '', nama: '' });
+  const [newTeacher, setNewTeacher] = useState({ kode: "", nama: "" });
   const [savingTeacher, setSavingTeacher] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importFileName, setImportFileName] = useState('');
+  const [importFileName, setImportFileName] = useState("");
   const [importRows, setImportRows] = useState([]);
   const [editing, setEditing] = useState(null);
   const [editingConflict, setEditingConflict] = useState(false);
@@ -53,23 +108,40 @@ export default function GuruMapelPage() {
   const [selectedTeachers, setSelectedTeachers] = useState([]);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const bulkEditBaseline = useRef(null);
-  const scopeRef = useRef('');
-  scopeRef.current = `${currentUser?.id ?? ''}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
-  const confirmPresence = classes => confirmWaliPresence({classes,periodId:archivePeriodId,scope:scopeRef.current,currentScope:() => scopeRef.current,dialog,showToast});
+  const scopeRef = useRef("");
+  scopeRef.current = `${currentUser?.id ?? ""}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
+  const confirmPresence = (classes) =>
+    confirmWaliPresence({
+      classes,
+      periodId: archivePeriodId,
+      scope: scopeRef.current,
+      currentScope: () => scopeRef.current,
+      dialog,
+      showToast,
+    });
   const [exportOpen, setExportOpen] = useState(false);
   const [exportCredentials, setExportCredentials] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [assignmentUncertain, setAssignmentUncertain] = useState(false);
-  const [pendingTeacher,setPendingTeacher]=useState(null);
-  const [teacherRecoveryError,setTeacherRecoveryError]=useState('');
-  const [teacherRecoveryReady,setTeacherRecoveryReady]=useState(false);
-  const [recoveryBusy,setRecoveryBusy]=useState(false);
+  const [pendingTeacher, setPendingTeacher] = useState(null);
+  const [teacherRecoveryError, setTeacherRecoveryError] = useState("");
+  const [teacherRecoveryReady, setTeacherRecoveryReady] = useState(false);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const assignmentUncertainRef = useRef(false);
   const bulkDeletePending = useRef(false);
   const assignmentSavePending = useRef(false);
   const [assignmentSaving, setAssignmentSaving] = useState(false);
-  const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
-  const teachersUnavailable = !teacherRecoveryReady || !teachersLoaded || Boolean(teachersError) || catalogBlocked;
+  const catalogBlocked = Boolean(
+    !subjectCatalogReady ||
+    subjectCatalogSaving ||
+    subjectCatalogUncertain ||
+    subjectCatalogError,
+  );
+  const teachersUnavailable =
+    !teacherRecoveryReady ||
+    !teachersLoaded ||
+    Boolean(teachersError) ||
+    catalogBlocked;
   const teachersUnavailableRef = useRef(teachersUnavailable);
   teachersUnavailableRef.current = teachersUnavailable;
   const currentTeachersRef = useRef(teachersList);
@@ -79,50 +151,206 @@ export default function GuruMapelPage() {
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const mountedRef = useRef(false);
-  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  const addTeacher=(...args)=>startTeacherOperation(currentUser.id,'tambah',args);
-  const editTeacherWithAssignments=(...args)=>startTeacherOperation(currentUser.id,'edit',args);
-  const deleteTeacher=(...args)=>startTeacherOperation(currentUser.id,'hapus',args);
-  const saveSubjectTeacherAssignments=(...args)=>startTeacherOperation(currentUser.id,'penugasan',args);
-  const deleteSubjectTeacherAssignment=(...args)=>startTeacherOperation(currentUser.id,'akhiri',args,{periodId:archivePeriodId,classes:teachersList.flatMap(item=>item.assignments||[]).filter(item=>item.id===args[0]).map(item=>item.classId)});
-  useEffect(()=>{let active=true,version=0;setTeacherRecoveryReady(false);setPendingTeacher(null);const refresh=()=>{const ticket=++version;if(!currentUser?.id){setTeacherRecoveryReady(true);return}readPendingTeacher(currentUser.id).then(value=>{if(active&&ticket===version){setPendingTeacher(value);setTeacherRecoveryError('');setTeacherRecoveryReady(true);assignmentUncertainRef.current=Boolean(value);setAssignmentUncertain(Boolean(value))}}).catch(()=>{if(active&&ticket===version){assignmentUncertainRef.current=true;setAssignmentUncertain(true);setTeacherRecoveryError('Penyimpanan pemulihan guru tidak tersedia. Perubahan ditahan. Periksa izin penyimpanan browser lalu muat ulang.')}})};refresh();const unsubscribe=subscribeTeacherOperations(currentUser?.id,refresh);window.addEventListener('focus',refresh);return()=>{active=false;unsubscribe();window.removeEventListener('focus',refresh)}},[currentUser?.id,isSuperAdmin]);
-  async function recoverTeacher(check){
-    if(!pendingTeacher||recoveryBusy)return;const scope=scopeRef.current;
-    if(check==='close'&&!await dialog.open({title:'Tutup Proses Guru',message:'Perubahan yang sudah tersimpan tetap berlaku. Proses yang belum diterima dibatalkan; kiriman lama akan ditolak.',confirmLabel:'Tutup Proses'}))return;
-    if(scope!==scopeRef.current)return;setRecoveryBusy(true);
-    try{
-      if(check===false){
-        const targets=pendingTeacher.kind==='hapus-terpilih'?pendingTeacher.items.slice(pendingTeacher.next).map(item=>item.classId):pendingTeacher.kind==='penugasan'?pendingTeacher.args[2].map(row=>row.rombel):pendingTeacher.kind==='edit'?[...(pendingTeacher.args[1].penugasan||[]).map(item=>item.rombel),...(teachersList.find(item=>item.id===pendingTeacher.args[0])?.assignments||[]).map(item=>item.classId)]:teachersList.flatMap(item=>item.assignments||[]).filter(item=>item.id===pendingTeacher.args[0]).map(item=>item.classId);
-                let processPeriod=pendingTeacher.kind==='hapus-terpilih'?pendingTeacher.args[0]:pendingTeacher.context?.periodId||archivePeriodId;
-        if(pendingTeacher.kind==='penugasan'||pendingTeacher.kind==='edit'){
-          const year=pendingTeacher.kind==='penugasan'?pendingTeacher.args[0]:pendingTeacher.args[1].tahun_ajaran;
-          const semester=pendingTeacher.kind==='penugasan'?pendingTeacher.args[1]:pendingTeacher.args[1].semester;
-          const result=await readWaliPeriods();processPeriod=result.periode.find(item=>item.tahun_ajaran===year&&item.semester===semester&&item.jenis==='STS')?.id;
-        }
-        if(pendingTeacher.kind==='akhiri'&&!pendingTeacher.context?.periodId&&!targets.length)throw new Error('Konteks kelas proses lama tidak tersedia. Periksa hasil atau tutup proses sebelum membuat perubahan baru.');
-        if(!await confirmWaliPresence({classes:[...targets,...(pendingTeacher.context?.classes||[])],periodId:processPeriod,scope,currentScope:()=>scopeRef.current,dialog,showToast}))return;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const addTeacher = (...args) =>
+    startTeacherOperation(currentUser.id, "tambah", args);
+  const editTeacherWithAssignments = (...args) =>
+    startTeacherOperation(currentUser.id, "edit", args);
+  const deleteTeacher = (...args) =>
+    startTeacherOperation(currentUser.id, "hapus", args);
+  const saveSubjectTeacherAssignments = (...args) =>
+    startTeacherOperation(currentUser.id, "penugasan", args);
+  const deleteSubjectTeacherAssignment = (...args) =>
+    startTeacherOperation(currentUser.id, "akhiri", args, {
+      periodId: archivePeriodId,
+      classes: teachersList
+        .flatMap((item) => item.assignments || [])
+        .filter((item) => item.id === args[0])
+        .map((item) => item.classId),
+    });
+  useEffect(() => {
+    let active = true,
+      version = 0;
+    setTeacherRecoveryReady(false);
+    setPendingTeacher(null);
+    const refresh = () => {
+      const ticket = ++version;
+      if (!currentUser?.id) {
+        setTeacherRecoveryReady(true);
+        return;
       }
-      if(check==='finish')await finishTeacherDeletion(currentUser.id);else if(check==='close')await closePendingTeacher(currentUser.id);else if(check)await checkPendingTeacher(currentUser.id);else await retryPendingTeacher(currentUser.id);
-      if(scopeRef.current!==scope)return;
-      const remaining=await readPendingTeacher(currentUser.id);setPendingTeacher(remaining);assignmentUncertainRef.current=Boolean(remaining);setAssignmentUncertain(Boolean(remaining));refreshTeachers();
-      if(!remaining)window.location.reload();
-    }catch(error){if(scopeRef.current===scope)showToast(error.status===404?'Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima.':error.message,'warning')}finally{setRecoveryBusy(false)}
+      readPendingTeacher(currentUser.id)
+        .then((value) => {
+          if (active && ticket === version) {
+            setPendingTeacher(value);
+            setTeacherRecoveryError("");
+            setTeacherRecoveryReady(true);
+            assignmentUncertainRef.current = Boolean(value);
+            setAssignmentUncertain(Boolean(value));
+          }
+        })
+        .catch(() => {
+          if (active && ticket === version) {
+            assignmentUncertainRef.current = true;
+            setAssignmentUncertain(true);
+            setTeacherRecoveryError(
+              "Penyimpanan pemulihan guru tidak tersedia. Perubahan ditahan. Periksa izin penyimpanan browser lalu muat ulang.",
+            );
+          }
+        });
+    };
+    refresh();
+    const unsubscribe = subscribeTeacherOperations(currentUser?.id, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [currentUser?.id, isSuperAdmin]);
+  async function recoverTeacher(check) {
+    if (!pendingTeacher || recoveryBusy) return;
+    const scope = scopeRef.current;
+    if (
+      check === "close" &&
+      !(await dialog.open({
+        title: "Tutup Proses Guru",
+        message:
+          "Perubahan yang sudah tersimpan tetap berlaku. Proses yang belum diterima dibatalkan; kiriman lama akan ditolak.",
+        confirmLabel: "Tutup Proses",
+      }))
+    )
+      return;
+    if (scope !== scopeRef.current) return;
+    setRecoveryBusy(true);
+    try {
+      if (check === false) {
+        const targets =
+          pendingTeacher.kind === "hapus-terpilih"
+            ? pendingTeacher.items
+                .slice(pendingTeacher.next)
+                .map((item) => item.classId)
+            : pendingTeacher.kind === "penugasan"
+              ? pendingTeacher.args[2].map((row) => row.rombel)
+              : pendingTeacher.kind === "edit"
+                ? [
+                    ...(pendingTeacher.args[1].penugasan || []).map(
+                      (item) => item.rombel,
+                    ),
+                    ...(
+                      teachersList.find(
+                        (item) => item.id === pendingTeacher.args[0],
+                      )?.assignments || []
+                    ).map((item) => item.classId),
+                  ]
+                : teachersList
+                    .flatMap((item) => item.assignments || [])
+                    .filter((item) => item.id === pendingTeacher.args[0])
+                    .map((item) => item.classId);
+        let processPeriod =
+          pendingTeacher.kind === "hapus-terpilih"
+            ? pendingTeacher.args[0]
+            : pendingTeacher.context?.periodId || archivePeriodId;
+        if (
+          pendingTeacher.kind === "penugasan" ||
+          pendingTeacher.kind === "edit"
+        ) {
+          const year =
+            pendingTeacher.kind === "penugasan"
+              ? pendingTeacher.args[0]
+              : pendingTeacher.args[1].tahun_ajaran;
+          const semester =
+            pendingTeacher.kind === "penugasan"
+              ? pendingTeacher.args[1]
+              : pendingTeacher.args[1].semester;
+          const result = await readWaliPeriods();
+          processPeriod = result.periode.find(
+            (item) =>
+              item.tahun_ajaran === year &&
+              item.semester === semester &&
+              item.jenis === "STS",
+          )?.id;
+        }
+        if (
+          pendingTeacher.kind === "akhiri" &&
+          !pendingTeacher.context?.periodId &&
+          !targets.length
+        )
+          throw new Error(
+            "Konteks kelas proses lama tidak tersedia. Periksa hasil atau tutup proses sebelum membuat perubahan baru.",
+          );
+        if (
+          !(await confirmWaliPresence({
+            classes: [...targets, ...(pendingTeacher.context?.classes || [])],
+            periodId: processPeriod,
+            scope,
+            currentScope: () => scopeRef.current,
+            dialog,
+            showToast,
+          }))
+        )
+          return;
+      }
+      if (check === "finish") await finishTeacherDeletion(currentUser.id);
+      else if (check === "close") await closePendingTeacher(currentUser.id);
+      else if (check) await checkPendingTeacher(currentUser.id);
+      else await retryPendingTeacher(currentUser.id);
+      if (scopeRef.current !== scope) return;
+      const remaining = await readPendingTeacher(currentUser.id);
+      setPendingTeacher(remaining);
+      assignmentUncertainRef.current = Boolean(remaining);
+      setAssignmentUncertain(Boolean(remaining));
+      refreshTeachers();
+      if (!remaining) window.location.reload();
+    } catch (error) {
+      if (scopeRef.current === scope)
+        showToast(
+          error.status === 404
+            ? "Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima."
+            : error.message,
+          "warning",
+        );
+    } finally {
+      setRecoveryBusy(false);
+    }
   }
   const previousScope = useRef(scopeRef.current);
   useEffect(() => {
     if (previousScope.current === scopeRef.current) return;
     previousScope.current = scopeRef.current;
-    setEditing(null); setEditingConflict(false); setComparison(null);
+    setEditing(null);
+    setEditingConflict(false);
+    setComparison(null);
     editingBaselineRef.current = null;
   }, [currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester]);
-  const editingStale = Boolean(editing && (editingConflict || editingTeachersRef.current !== teachersList));
-  const uncertainNotice = (assignmentUncertain || catalogBlocked) && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{catalogBlocked ? 'Katalog mata pelajaran belum pasti. Simpan dan impor ditahan sampai katalog diperiksa dan dimuat ulang.' : 'Hasil perubahan belum pasti. Tutup formulir, muat ulang halaman, dan periksa data guru serta penugasan sebelum mencoba lagi.'}</p>;
+  const editingStale = Boolean(
+    editing && (editingConflict || editingTeachersRef.current !== teachersList),
+  );
+  const uncertainNotice = (assignmentUncertain || catalogBlocked) && (
+    <p
+      role="alert"
+      className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+    >
+      {catalogBlocked
+        ? "Katalog mata pelajaran belum pasti. Simpan dan impor ditahan sampai katalog diperiksa dan dimuat ulang."
+        : "Hasil perubahan belum pasti. Tutup formulir, muat ulang halaman, dan periksa data guru serta penugasan sebelum mencoba lagi."}
+    </p>
+  );
 
   function markUncertain(error) {
-    if (!error.pendingTeacher && !isUncertainTeacherMutation(error)) return false;
+    if (!error.pendingTeacher && !isUncertainTeacherMutation(error))
+      return false;
     assignmentUncertainRef.current = true;
     setAssignmentUncertain(true);
-    showToast('Hasil perubahan belum dapat dipastikan. Muat ulang dan periksa data guru sebelum mencoba lagi.', 'warning');
+    showToast(
+      "Hasil perubahan belum dapat dipastikan. Muat ulang dan periksa data guru sebelum mencoba lagi.",
+      "warning",
+    );
     return true;
   }
 
@@ -133,11 +361,38 @@ export default function GuruMapelPage() {
           <i className="fa-solid fa-lock"></i>
         </div>
         <div>
-          <h2 className="text-lg font-black text-slate-800">Akses Khusus Administrator</h2>
+          <h2 className="text-lg font-black text-slate-800">
+            Akses Khusus Administrator
+          </h2>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             Halaman penugasan Guru Mapel hanya tersedia untuk Administrator.
           </p>
-          {pendingTeacher&&<div role="alert" className="mt-3 space-y-2 text-xs"><p>Masih ada proses guru milik akun ini yang perlu ditutup. Hasil perubahan tidak ditampilkan.</p><button type="button" disabled={recoveryBusy} className="module-control" onClick={()=>recoverTeacher(pendingTeacher.kind==='hapus-terpilih'&&pendingTeacher.next===pendingTeacher.items.length?'finish':'close')}>{pendingTeacher.kind==='hapus-terpilih'&&pendingTeacher.next===pendingTeacher.items.length?'Selesai Penghapusan':'Tutup Proses Guru'}</button></div>}
+          {pendingTeacher && (
+            <div role="alert" className="mt-3 space-y-2 text-xs">
+              <p>
+                Masih ada proses guru milik akun ini yang perlu ditutup. Hasil
+                perubahan tidak ditampilkan.
+              </p>
+              <button
+                type="button"
+                disabled={recoveryBusy}
+                className="module-control"
+                onClick={() =>
+                  recoverTeacher(
+                    pendingTeacher.kind === "hapus-terpilih" &&
+                      pendingTeacher.next === pendingTeacher.items.length
+                      ? "finish"
+                      : "close",
+                  )
+                }
+              >
+                {pendingTeacher.kind === "hapus-terpilih" &&
+                pendingTeacher.next === pendingTeacher.items.length
+                  ? "Selesai Penghapusan"
+                  : "Tutup Proses Guru"}
+              </button>
+            </div>
+          )}
           {dialog.modal}
         </div>
       </div>
@@ -145,314 +400,830 @@ export default function GuruMapelPage() {
   }
 
   async function handleDeleteTeacher(teacher) {
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
-    if (!await dialog.open({ title: 'Hapus Guru dan Akun', message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru dengan penugasan aktif atau riwayat nilai dan pengaturan raport tidak dapat dihapus.`, confirmLabel: 'Hapus' })) return;
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
+    if (
+      !(await dialog.open({
+        title: "Hapus Guru dan Akun",
+        message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru dengan penugasan aktif atau riwayat nilai dan pengaturan raport tidak dapat dihapus.`,
+        confirmLabel: "Hapus",
+      }))
+    )
+      return;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try {
       await deleteTeacher(teacher.id);
       refreshTeachers();
       await rememberNewAccounts([]);
-      showToast('Guru dan akunnya telah dihapus.');
-    } catch (error) { if (!markUncertain(error)) showToast(error.message, 'warning'); }
-    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
+      showToast("Guru dan akunnya telah dihapus.");
+    } catch (error) {
+      if (!markUncertain(error)) showToast(error.message, "warning");
+    } finally {
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+    }
   }
 
   async function deleteSelectedTeachers() {
-    const chosen = teachersList.filter(teacher => selectedTeachers.includes(teacher.id));
-    if (!chosen.length || teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
-    if (!await dialog.open({ title: 'Hapus Guru Terpilih', message: `Hapus ${chosen.length} guru beserta akunnya? Guru dengan penugasan aktif atau riwayat yang dilindungi tidak dapat dihapus.`, confirmLabel: 'Hapus Guru' })) return;
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    const chosen = teachersList.filter((teacher) =>
+      selectedTeachers.includes(teacher.id),
+    );
+    if (
+      !chosen.length ||
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
+    if (
+      !(await dialog.open({
+        title: "Hapus Guru Terpilih",
+        message: `Hapus ${chosen.length} guru beserta akunnya? Guru dengan penugasan aktif atau riwayat yang dilindungi tidak dapat dihapus.`,
+        confirmLabel: "Hapus Guru",
+      }))
+    )
+      return;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
     return trackMutation(async () => {
-    bulkDeletePending.current = true; setBulkDeleting(true);
-    const remaining = []; let completed = 0; let stopped = false;
-    for (const teacher of chosen) {
-      if (stopped || teachersUnavailableRef.current) { remaining.push(teacher.id); stopped = true; continue; }
-      try { await deleteTeacher(teacher.id); completed++; }
-      catch (error) { remaining.push(teacher.id); if (markUncertain(error)) stopped = true; else showToast(`${teacher.nama}: ${error.message}`, 'warning'); }
-    }
-    setSelectedTeachers(remaining); if (completed) { refreshTeachers(); await rememberNewAccounts([]); }
-    bulkDeletePending.current = false; setBulkDeleting(false);
-    showToast(`${completed} guru dihapus; ${remaining.length} belum dihapus.`, remaining.length ? 'warning' : 'success');
+      bulkDeletePending.current = true;
+      setBulkDeleting(true);
+      const remaining = [];
+      let completed = 0;
+      let stopped = false;
+      for (const teacher of chosen) {
+        if (stopped || teachersUnavailableRef.current) {
+          remaining.push(teacher.id);
+          stopped = true;
+          continue;
+        }
+        try {
+          await deleteTeacher(teacher.id);
+          completed++;
+        } catch (error) {
+          remaining.push(teacher.id);
+          if (markUncertain(error)) stopped = true;
+          else showToast(`${teacher.nama}: ${error.message}`, "warning");
+        }
+      }
+      setSelectedTeachers(remaining);
+      if (completed) {
+        refreshTeachers();
+        await rememberNewAccounts([]);
+      }
+      bulkDeletePending.current = false;
+      setBulkDeleting(false);
+      showToast(
+        `${completed} guru dihapus; ${remaining.length} belum dihapus.`,
+        remaining.length ? "warning" : "success",
+      );
     });
   }
 
   async function saveBulkTeacherEdits(rows) {
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
-    if (bulkEditBaseline.current?.teachers !== currentTeachersRef.current || bulkEditBaseline.current?.scope !== scopeRef.current) { showToast('Data guru atau periode berubah. Tutup formulir dan buka kembali.', 'warning'); return; }
-    const affectedClasses = rows.flatMap(row => [...row.assignments.map(item => item.rombel), ...(teachersList.find(teacher => teacher.id === row.id)?.assignments || []).map(item => item.classId), ...allClasses.filter(item => item.waliKode && item.waliKode === teachersList.find(teacher => teacher.id === row.id)?.kodeGuru).map(item => item.id)]);
-    if (!await confirmPresence(affectedClasses)) return rows.map(row => row.id);
-    if (bulkEditBaseline.current?.teachers !== currentTeachersRef.current || bulkEditBaseline.current?.scope !== scopeRef.current) return rows.map(row => row.id);
-    return trackMutation(async () => {
-    assignmentSavePending.current = true; setAssignmentSaving(true);
-    const remaining = []; let completed = 0; let stopped = false;
-    for (const row of rows) {
-      if (stopped || teachersUnavailableRef.current || bulkEditBaseline.current.scope !== scopeRef.current) { remaining.push(row.id); stopped = true; continue; }
-      try {
-        await editTeacherWithAssignments(row.id, { tahun_ajaran: schoolSettings.tahunAjaran, semester: schoolSettings.semester, nama: row.nama.trim(), kode_kurikulum: row.kode.trim(), nama_asal: row.originalName, kode_kurikulum_asal: row.originalCode, penugasan_asal_ids: row.originalIDs, penugasan: row.assignments });
-        completed++;
-      } catch (error) {
-        remaining.push(row.id);
-        if (markUncertain(error)) stopped = true;
-        else showToast(`${row.originalName}: ${error.message}`, 'warning');
-      }
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
+    if (
+      bulkEditBaseline.current?.teachers !== currentTeachersRef.current ||
+      bulkEditBaseline.current?.scope !== scopeRef.current
+    ) {
+      showToast(
+        "Data guru atau periode berubah. Tutup formulir dan buka kembali.",
+        "warning",
+      );
+      return;
     }
-    setSelectedTeachers(remaining); if (!remaining.length) setBulkEditOpen(false);
-    if (completed) { refreshTeachers(); await rememberNewAccounts([]); }
-    assignmentSavePending.current = false; setAssignmentSaving(false);
-    showToast(`${completed} guru diperbarui; ${remaining.length} belum diperbarui.${completed && remaining.length ? ' Periksa pesan, lalu buka kembali formulir dari daftar terbaru.' : ''}`, remaining.length ? 'warning' : 'success');
-    return remaining;
+    const affectedClasses = rows.flatMap((row) => [
+      ...row.assignments.map((item) => item.rombel),
+      ...(
+        teachersList.find((teacher) => teacher.id === row.id)?.assignments || []
+      ).map((item) => item.classId),
+      ...allClasses
+        .filter(
+          (item) =>
+            item.waliKode &&
+            item.waliKode ===
+              teachersList.find((teacher) => teacher.id === row.id)?.kodeGuru,
+        )
+        .map((item) => item.id),
+    ]);
+    if (!(await confirmPresence(affectedClasses)))
+      return rows.map((row) => row.id);
+    if (
+      bulkEditBaseline.current?.teachers !== currentTeachersRef.current ||
+      bulkEditBaseline.current?.scope !== scopeRef.current
+    )
+      return rows.map((row) => row.id);
+    return trackMutation(async () => {
+      assignmentSavePending.current = true;
+      setAssignmentSaving(true);
+      const remaining = [];
+      let completed = 0;
+      let stopped = false;
+      for (const row of rows) {
+        if (
+          stopped ||
+          teachersUnavailableRef.current ||
+          bulkEditBaseline.current.scope !== scopeRef.current
+        ) {
+          remaining.push(row.id);
+          stopped = true;
+          continue;
+        }
+        try {
+          await editTeacherWithAssignments(row.id, {
+            tahun_ajaran: schoolSettings.tahunAjaran,
+            semester: schoolSettings.semester,
+            nama: row.nama.trim(),
+            kode_kurikulum: row.kode.trim(),
+            nama_asal: row.originalName,
+            kode_kurikulum_asal: row.originalCode,
+            penugasan_asal_ids: row.originalIDs,
+            penugasan: row.assignments,
+          });
+          completed++;
+        } catch (error) {
+          remaining.push(row.id);
+          if (markUncertain(error)) stopped = true;
+          else showToast(`${row.originalName}: ${error.message}`, "warning");
+        }
+      }
+      setSelectedTeachers(remaining);
+      if (!remaining.length) setBulkEditOpen(false);
+      if (completed) {
+        refreshTeachers();
+        await rememberNewAccounts([]);
+      }
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+      showToast(
+        `${completed} guru diperbarui; ${remaining.length} belum diperbarui.${completed && remaining.length ? " Periksa pesan, lalu buka kembali formulir dari daftar terbaru." : ""}`,
+        remaining.length ? "warning" : "success",
+      );
+      return remaining;
     });
   }
 
   async function exportTeachers() {
     if (teachersUnavailableRef.current) return;
-    if (exportCredentials && accountStatus !== 'ready') { showToast('Data akun guru belum tersedia.', 'warning'); return; }
-    const chosen = selectedTeachers.length ? teachersList.filter(item => selectedTeachers.includes(item.id)) : visible.map(item => item.teacher);
-    const rows = [['Kode Guru', 'Nama Guru', 'Penugasan', ...(exportCredentials ? ['Username', 'Password'] : [])], ...chosen.map(teacher => {
-      const account = teacherAccountForAssignment(teacher, accounts, teachersList);
-      const assignments = (teacher.assignments || []).map(item => `${item.classId} - ${allMapel.find(subject => subject.key === item.subjectKey)?.name || item.subjectKey}`).join(', ');
-      return [teacher.kodeKurikulum || '', teacher.nama, assignments, ...(exportCredentials ? [account?.username || '', account?.password || passwords.get(account?.kode)?.password || 'Tidak tersedia'] : [])];
-    })];
-    const ok = await downloadExcelWorkbook('data-guru-mapel.xlsx', ExcelJS => createExcelTemplate(ExcelJS, { rows, sheetName: 'Guru Mapel', widths: exportCredentials ? [16, 32, 55, 20, 20] : [16, 32, 55], textColumns: [0] }), showToast);
-    if (ok) { setExportOpen(false); recordBrowserActivity('unduh_guru').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }
+    if (exportCredentials && accountStatus !== "ready") {
+      showToast("Data akun guru belum tersedia.", "warning");
+      return;
+    }
+    const chosen = selectedTeachers.length
+      ? teachersList.filter((item) => selectedTeachers.includes(item.id))
+      : visible.map((item) => item.teacher);
+    const rows = [
+      [
+        "Kode Guru",
+        "Nama Guru",
+        "Penugasan",
+        ...(exportCredentials ? ["Username", "Password"] : []),
+      ],
+      ...chosen.map((teacher) => {
+        const account = teacherAccountForAssignment(
+          teacher,
+          accounts,
+          teachersList,
+        );
+        const assignments = (teacher.assignments || [])
+          .map(
+            (item) =>
+              `${item.classId} - ${allMapel.find((subject) => subject.key === item.subjectKey)?.name || item.subjectKey}`,
+          )
+          .join(", ");
+        return [
+          teacher.kodeKurikulum || "",
+          teacher.nama,
+          assignments,
+          ...(exportCredentials
+            ? [
+                account?.username || "",
+                account?.password ||
+                  passwords.get(account?.kode)?.password ||
+                  "Tidak tersedia",
+              ]
+            : []),
+        ];
+      }),
+    ];
+    const ok = await downloadExcelWorkbook(
+      "data-guru-mapel.xlsx",
+      (ExcelJS) =>
+        createExcelTemplate(ExcelJS, {
+          rows,
+          sheetName: "Guru Mapel",
+          widths: exportCredentials ? [16, 32, 55, 20, 20] : [16, 32, 55],
+          textColumns: [0],
+        }),
+      showToast,
+    );
+    if (ok) {
+      setExportOpen(false);
+      recordBrowserActivity("unduh_guru").catch(() =>
+        showToast(
+          "Unduhan diproses, tetapi aktivitas Admin gagal dicatat.",
+          "warning",
+        ),
+      );
+    }
   }
 
   async function handleAddTeacher(event) {
     event.preventDefault();
-    if (teachersUnavailableRef.current || savingTeacher || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    if (
+      teachersUnavailableRef.current ||
+      savingTeacher ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     setSavingTeacher(true);
-    let teacherCode = '';
+    let teacherCode = "";
     try {
       for (;;) {
-        if (teachersUnavailableRef.current) { showToast('Data guru sedang diperbarui. Periksa kembali sebelum menyimpan.', 'warning'); break; }
+        if (teachersUnavailableRef.current) {
+          showToast(
+            "Data guru sedang diperbarui. Periksa kembali sebelum menyimpan.",
+            "warning",
+          );
+          break;
+        }
         try {
-          await addTeacher(newTeacher.kode.trim(), newTeacher.nama.trim(), teacherCode);
+          await addTeacher(
+            newTeacher.kode.trim(),
+            newTeacher.nama.trim(),
+            teacherCode,
+          );
           refreshTeachers();
           await rememberNewAccounts([]);
           setIsTeacherModalOpen(false);
-          setNewTeacher({ kode: '', nama: '' });
-          showToast('Guru berhasil disimpan. Akun guru tersedia di tabel.', 'success');
+          setNewTeacher({ kode: "", nama: "" });
+          showToast(
+            "Guru berhasil disimpan. Akun guru tersedia di tabel.",
+            "success",
+          );
           break;
         } catch (error) {
           if (markUncertain(error)) break;
           const candidates = error.details?.candidates;
-          if (!Array.isArray(candidates) || !candidates.length || teacherCode) { showToast(error.message, 'warning'); break; }
-          const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode internal: ${item.kode})`).join('\n');
-          const answer = await dialog.open({ title: 'Pilih Guru yang Sesuai', message: `Ada beberapa guru dengan nama yang cocok. Pilih orang yang benar:\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+          if (!Array.isArray(candidates) || !candidates.length || teacherCode) {
+            showToast(error.message, "warning");
+            break;
+          }
+          const choices = candidates
+            .map(
+              (item, index) =>
+                `${index + 1}. ${item.nama} (kode internal: ${item.kode})`,
+            )
+            .join("\n");
+          const answer = await dialog.open({
+            title: "Pilih Guru yang Sesuai",
+            message: `Ada beberapa guru dengan nama yang cocok. Pilih orang yang benar:\n${choices}`,
+            input: "Nomor guru",
+            confirmLabel: "Pilih Guru",
+          });
           if (answer === null) break;
           const index = Number(answer) - 1;
-          if (!Number.isInteger(index) || !candidates[index]) { showToast('Pilihan guru tidak valid.', 'warning'); break; }
+          if (!Number.isInteger(index) || !candidates[index]) {
+            showToast("Pilihan guru tidak valid.", "warning");
+            break;
+          }
           teacherCode = candidates[index].kode;
         }
       }
-    } finally { setSavingTeacher(false); assignmentSavePending.current = false; setAssignmentSaving(false); }
+    } finally {
+      setSavingTeacher(false);
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+    }
   }
 
   async function saveRows(rows) {
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return false;
-    if (!await confirmPresence(rows.map(row => String(row.kelas ?? '').trim().toUpperCase()))) return false;
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return false;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return false;
+    if (
+      !(await confirmPresence(
+        rows.map((row) =>
+          String(row.kelas ?? "")
+            .trim()
+            .toUpperCase(),
+        ),
+      ))
+    )
+      return false;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return false;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
-    try { return await saveRowsOnce(rows); }
-    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
+    try {
+      return await saveRowsOnce(rows);
+    } finally {
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+    }
   }
 
   async function saveRowsOnce(rows) {
-    if (!teachersLoaded || teachersError) { showToast('Data guru belum tersedia. Muat ulang halaman dan coba lagi.', 'warning'); return false; }
-    const assignments = rows.map(row => {
-      const kode = String(row.kode ?? '').trim().toLowerCase();
-      const nama = String(row.nama ?? '').trim();
-      const classId = String(row.kelas ?? '').trim().toUpperCase();
-      const subject = findAssignmentSubject(allMapel, row.mapel, row.subjectCodeOnly);
-      if (!/^[0-9]{1,16}$/.test(kode) || !nama || !allClasses.some(item => item.id === classId) || !subject) return null;
+    if (!teachersLoaded || teachersError) {
+      showToast(
+        "Data guru belum tersedia. Muat ulang halaman dan coba lagi.",
+        "warning",
+      );
+      return false;
+    }
+    const assignments = rows.map((row) => {
+      const kode = String(row.kode ?? "")
+        .trim()
+        .toLowerCase();
+      const nama = String(row.nama ?? "").trim();
+      const classId = String(row.kelas ?? "")
+        .trim()
+        .toUpperCase();
+      const subject = findAssignmentSubject(
+        allMapel,
+        row.mapel,
+        row.subjectCodeOnly,
+      );
+      if (
+        !/^[0-9]{1,16}$/.test(kode) ||
+        !nama ||
+        !allClasses.some((item) => item.id === classId) ||
+        !subject
+      )
+        return null;
       return { kode, nama, classId, subjectKey: subject.key };
     });
-    const invalidIndex = assignments.findIndex(item => !item || teachersList.some(t => t.isAdmin && t.username === item?.kode));
+    const invalidIndex = assignments.findIndex(
+      (item) =>
+        !item ||
+        teachersList.some((t) => t.isAdmin && t.username === item?.kode),
+    );
     if (!assignments.length || invalidIndex >= 0) {
       const row = rows[invalidIndex];
-      const location = row?.rowNumber ? ` pada baris ${row.rowNumber}` : '';
-      showToast(`Periksa kode guru, nama, rombel, dan kode mapel aktif${location}.`, 'warning');
+      const location = row?.rowNumber ? ` pada baris ${row.rowNumber}` : "";
+      showToast(
+        `Periksa kode guru, nama, rombel, dan kode mapel aktif${location}.`,
+        "warning",
+      );
       return false;
     }
     const confirmedNames = new Set();
     for (const row of assignments) {
-      const teacher = teachersList.find(item => item.kodeKurikulum === row.kode);
+      const teacher = teachersList.find(
+        (item) => item.kodeKurikulum === row.kode,
+      );
       if (!teacher) continue;
       if (teacherNameIdentity(teacher.nama) !== teacherNameIdentity(row.nama)) {
         const key = `${row.kode}\0${row.nama}`;
         if (!confirmedNames.has(key)) {
-          const confirmed = await dialog.open({ title: 'Periksa Nama Guru', message: `Kode ${row.kode} terdaftar atas nama ${teacher.nama}. Data yang dimasukkan bernama ${row.nama}. Gunakan guru yang terdaftar untuk penugasan ini?`, confirmLabel: 'Gunakan Guru Terdaftar' });
+          const confirmed = await dialog.open({
+            title: "Periksa Nama Guru",
+            message: `Kode ${row.kode} terdaftar atas nama ${teacher.nama}. Data yang dimasukkan bernama ${row.nama}. Gunakan guru yang terdaftar untuk penugasan ini?`,
+            confirmLabel: "Gunakan Guru Terdaftar",
+          });
           if (!confirmed) return false;
           confirmedNames.add(key);
         }
       }
       row.nama = teacher.nama;
     }
-    if (accountStatus !== 'ready') {
-      showToast('Daftar akun guru belum tersedia. Muat ulang halaman dan coba lagi.', 'warning');
+    if (accountStatus !== "ready") {
+      showToast(
+        "Daftar akun guru belum tersedia. Muat ulang halaman dan coba lagi.",
+        "warning",
+      );
       return false;
     }
     const resolved = new Map();
     for (const row of assignments) {
       if (resolved.has(row.kode)) {
         if (resolved.get(row.kode).name !== normalizeTeacherName(row.nama)) {
-          showToast(`Kode guru ${row.kode} memiliki lebih dari satu nama.`, 'warning');
+          showToast(
+            `Kode guru ${row.kode} memiliki lebih dari satu nama.`,
+            "warning",
+          );
           return false;
         }
         continue;
       }
       const matches = teacherAccountsByIdentity(accounts, row.nama);
-      let match = matches.find(account => account.kode === row.kode);
-      const existing = teachersList.find(teacher => teacher.kodeKurikulum === row.kode) || teachersList.find(teacher => teacher.username === row.kode);
+      let match = matches.find((account) => account.kode === row.kode);
+      const existing =
+        teachersList.find((teacher) => teacher.kodeKurikulum === row.kode) ||
+        teachersList.find((teacher) => teacher.username === row.kode);
       if (existing?.kodeGuru) {
-        match = accounts.find(account => account.kode === existing.kodeGuru);
-        if (!match || teacherNameIdentity(match.nama_guru) !== teacherNameIdentity(row.nama)) {
-          showToast(`Nama atau akun untuk kode ${row.kode} tidak sesuai.`, 'warning');
+        match = accounts.find((account) => account.kode === existing.kodeGuru);
+        if (
+          !match ||
+          teacherNameIdentity(match.nama_guru) !== teacherNameIdentity(row.nama)
+        ) {
+          showToast(
+            `Nama atau akun untuk kode ${row.kode} tidak sesuai.`,
+            "warning",
+          );
           return false;
         }
       } else if (!match && matches.length === 1) match = matches[0];
       else if (!match && matches.length > 1) {
-        const choices = matches.map((account, index) => `${index + 1}. ${account.nama_guru} (kode: ${account.kode})`).join('\n');
-        const answer = await dialog.open({ title: 'Pilih Akun Guru', message: `Nama ${row.nama} cocok dengan beberapa akun.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+        const choices = matches
+          .map(
+            (account, index) =>
+              `${index + 1}. ${account.nama_guru} (kode: ${account.kode})`,
+          )
+          .join("\n");
+        const answer = await dialog.open({
+          title: "Pilih Akun Guru",
+          message: `Nama ${row.nama} cocok dengan beberapa akun.\n${choices}`,
+          input: "Nomor guru",
+          confirmLabel: "Pilih Guru",
+        });
         if (answer === null) return false;
         const index = Number(answer) - 1;
-        if (!Number.isInteger(index) || !matches[index]) { showToast('Pilihan guru tidak valid; penugasan belum disimpan.', 'warning'); return false; }
+        if (!Number.isInteger(index) || !matches[index]) {
+          showToast(
+            "Pilihan guru tidak valid; penugasan belum disimpan.",
+            "warning",
+          );
+          return false;
+        }
         match = matches[index];
       }
-      if (match && [...resolved.values()].some(item => item.code === match.kode)) {
-        showToast('Satu akun guru tidak dapat dikaitkan dengan beberapa kode guru dalam impor yang sama.', 'warning');
+      if (
+        match &&
+        [...resolved.values()].some((item) => item.code === match.kode)
+      ) {
+        showToast(
+          "Satu akun guru tidak dapat dikaitkan dengan beberapa kode guru dalam impor yang sama.",
+          "warning",
+        );
         return false;
       }
-      resolved.set(row.kode, { name: normalizeTeacherName(row.nama), code: match?.kode });
+      resolved.set(row.kode, {
+        name: normalizeTeacherName(row.nama),
+        code: match?.kode,
+      });
     }
-    const pending = assignments.map(row => ({ kode: row.kode, nama: row.nama, rombel: row.classId, mapel_kode: row.subjectKey, kode_guru: resolved.get(row.kode).code || '' }));
+    const pending = assignments.map((row) => ({
+      kode: row.kode,
+      nama: row.nama,
+      rombel: row.classId,
+      mapel_kode: row.subjectKey,
+      kode_guru: resolved.get(row.kode).code || "",
+    }));
     for (;;) {
-      if (teachersUnavailableRef.current) { showToast('Data guru sedang diperbarui. Periksa kembali sebelum menyimpan.', 'warning'); return false; }
+      if (teachersUnavailableRef.current) {
+        showToast(
+          "Data guru sedang diperbarui. Periksa kembali sebelum menyimpan.",
+          "warning",
+        );
+        return false;
+      }
       try {
-        await saveSubjectTeacherAssignments(schoolSettings.tahunAjaran, schoolSettings.semester, pending);
+        await saveSubjectTeacherAssignments(
+          schoolSettings.tahunAjaran,
+          schoolSettings.semester,
+          pending,
+        );
         refreshTeachers();
         await rememberNewAccounts([]);
         break;
       } catch (error) {
         if (markUncertain(error)) return false;
         const { candidates, row } = error.details || {};
-        if (!Array.isArray(candidates) || !candidates.length || !pending[row - 1]) { showToast(error.message || 'Penugasan belum disimpan.', 'warning'); return false; }
-        const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`).join('\n');
-        const answer = await dialog.open({ title: 'Pilih Guru', message: `Nama pada baris ${row} cocok dengan beberapa guru.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+        if (
+          !Array.isArray(candidates) ||
+          !candidates.length ||
+          !pending[row - 1]
+        ) {
+          showToast(error.message || "Penugasan belum disimpan.", "warning");
+          return false;
+        }
+        const choices = candidates
+          .map(
+            (item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`,
+          )
+          .join("\n");
+        const answer = await dialog.open({
+          title: "Pilih Guru",
+          message: `Nama pada baris ${row} cocok dengan beberapa guru.\n${choices}`,
+          input: "Nomor guru",
+          confirmLabel: "Pilih Guru",
+        });
         if (answer === null) return false;
         const index = Number(answer) - 1;
-        if (!Number.isInteger(index) || !candidates[index]) { showToast('Pilihan guru tidak valid.', 'warning'); return false; }
+        if (!Number.isInteger(index) || !candidates[index]) {
+          showToast("Pilihan guru tidak valid.", "warning");
+          return false;
+        }
         const code = pending[row - 1].kode;
-        pending.filter(item => item.kode === code).forEach(item => { item.kode_guru = candidates[index].kode; });
+        pending
+          .filter((item) => item.kode === code)
+          .forEach((item) => {
+            item.kode_guru = candidates[index].kode;
+          });
       }
     }
     setForm(empty);
-    showToast('Penugasan guru berhasil disimpan.', 'success');
+    showToast("Penugasan guru berhasil disimpan.", "success");
     return true;
   }
 
   async function handleRemoveAssignment(teacherUsername, classId, subjectKey) {
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
-    const assignment = teachersList.find(teacher => teacher.username === teacherUsername)?.assignments?.find(item => item.classId === classId && item.subjectKey === subjectKey);
-    if (!assignment?.id) { showToast('Penugasan belum tersedia di server.', 'warning'); return; }
-    if (!await confirmPresence([classId])) return;
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
+    const assignment = teachersList
+      .find((teacher) => teacher.username === teacherUsername)
+      ?.assignments?.find(
+        (item) => item.classId === classId && item.subjectKey === subjectKey,
+      );
+    if (!assignment?.id) {
+      showToast("Penugasan belum tersedia di server.", "warning");
+      return;
+    }
+    if (!(await confirmPresence([classId]))) return;
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try {
       await deleteSubjectTeacherAssignment(assignment.id);
-      refreshTeachers(); setDeletingKey(null); showToast('Penugasan berhasil dihapus.', 'info');
-    } catch (error) { if (!markUncertain(error)) showToast(error.message || 'Penugasan belum dihapus.', 'warning'); }
-    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
+      refreshTeachers();
+      setDeletingKey(null);
+      showToast("Penugasan berhasil dihapus.", "info");
+    } catch (error) {
+      if (!markUncertain(error))
+        showToast(error.message || "Penugasan belum dihapus.", "warning");
+    } finally {
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+    }
   }
 
   async function handleDeleteSelectedAssignments(teacher, keys) {
-    if (teachersUnavailableRef.current || bulkDeletePending.current || assignmentSavePending.current || assignmentUncertainRef.current) return;
-    const chosen = (teacher.assignments || []).filter(item => keys.includes([teacher.username, item.classId, item.subjectKey].join(':')));
+    if (
+      teachersUnavailableRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current ||
+      assignmentUncertainRef.current
+    )
+      return;
+    const chosen = (teacher.assignments || []).filter((item) =>
+      keys.includes(
+        [teacher.username, item.classId, item.subjectKey].join(":"),
+      ),
+    );
     if (!chosen.length) return;
     bulkDeletePending.current = true;
     setBulkDeleting(true);
     try {
-      if (!await dialog.open({ title: 'Hapus Penugasan Terpilih', message: `Hapus ${chosen.length} penugasan yang dipilih? Riwayat nilai yang sudah ada tetap disimpan.`, confirmLabel: 'Hapus Penugasan' })) return;
-      if (!await confirmPresence(chosen.map(item => item.classId))) return;
-      if (teachersUnavailableRef.current) { showToast('Data guru sedang diperbarui. Periksa kembali penugasan sebelum menghapus.', 'warning'); return; }
-      const result = await trackMutation(() => startTeacherDeletion(currentUser.id, chosen, archivePeriodId));
+      if (
+        !(await dialog.open({
+          title: "Hapus Penugasan Terpilih",
+          message: `Hapus ${chosen.length} penugasan yang dipilih? Riwayat nilai yang sudah ada tetap disimpan.`,
+          confirmLabel: "Hapus Penugasan",
+        }))
+      )
+        return;
+      if (!(await confirmPresence(chosen.map((item) => item.classId)))) return;
+      if (teachersUnavailableRef.current) {
+        showToast(
+          "Data guru sedang diperbarui. Periksa kembali penugasan sebelum menghapus.",
+          "warning",
+        );
+        return;
+      }
+      const result = await trackMutation(() =>
+        startTeacherDeletion(currentUser.id, chosen, archivePeriodId),
+      );
       refreshTeachers();
-      const remaining = [...result.failed, ...(result.uncertain ? [result.uncertain] : []), ...result.unprocessed];
-      setSelectedDetailKeys(remaining.map(item => [teacher.username, item.classId, item.subjectKey].join(':')));
+      const remaining = [
+        ...result.failed,
+        ...(result.uncertain ? [result.uncertain] : []),
+        ...result.unprocessed,
+      ];
+      setSelectedDetailKeys(
+        remaining.map((item) =>
+          [teacher.username, item.classId, item.subjectKey].join(":"),
+        ),
+      );
       if (result.uncertain) {
         assignmentUncertainRef.current = true;
         setAssignmentUncertain(true);
-        showToast(`${result.deleted} berhasil, ${result.failed.length} ditolak, 1 belum pasti, dan ${result.unprocessed.length} belum diproses. Muat ulang dan periksa penugasan.`, 'warning');
-      } else if (result.failed.length) showToast(`${result.deleted} berhasil, ${result.failed.length} gagal. ${result.failed[0].message || 'Periksa kembali.'}`, 'warning');
-      else showToast(`${result.deleted} penugasan berhasil dihapus.`, 'success');
-    } catch(error) { markUncertain(error);refreshTeachers(); } finally { bulkDeletePending.current = false; setBulkDeleting(false); }
+        showToast(
+          `${result.deleted} berhasil, ${result.failed.length} ditolak, 1 belum pasti, dan ${result.unprocessed.length} belum diproses. Muat ulang dan periksa penugasan.`,
+          "warning",
+        );
+      } else if (result.failed.length)
+        showToast(
+          `${result.deleted} berhasil, ${result.failed.length} gagal. ${result.failed[0].message || "Periksa kembali."}`,
+          "warning",
+        );
+      else
+        showToast(`${result.deleted} penugasan berhasil dihapus.`, "success");
+    } catch (error) {
+      markUncertain(error);
+      refreshTeachers();
+    } finally {
+      bulkDeletePending.current = false;
+      setBulkDeleting(false);
+    }
   }
 
   async function handleUpdateAssignment(event) {
     event.preventDefault();
-    if (teachersUnavailableRef.current || !editing || assignmentUncertainRef.current || bulkDeletePending.current || assignmentSavePending.current) return;
-    if (editingConflict || editingTeachersRef.current !== currentTeachersRef.current) { showToast('Bandingkan data terbaru sebelum menyimpan.', 'warning'); return; }
-    const oldClasses = (editingBaselineRef.current?.assignments || []).filter(item => item.subjectKey === editing.oldSubjectKey).map(item => item.classId);
-    if (!await confirmPresence([...oldClasses,...editing.classIds])) return;
-    if (teachersUnavailableRef.current || editingTeachersRef.current !== currentTeachersRef.current || editingConflict) return;
+    if (
+      teachersUnavailableRef.current ||
+      !editing ||
+      assignmentUncertainRef.current ||
+      bulkDeletePending.current ||
+      assignmentSavePending.current
+    )
+      return;
+    if (
+      editingConflict ||
+      editingTeachersRef.current !== currentTeachersRef.current
+    ) {
+      showToast("Bandingkan data terbaru sebelum menyimpan.", "warning");
+      return;
+    }
+    const oldClasses = (editingBaselineRef.current?.assignments || [])
+      .filter((item) => item.subjectKey === editing.oldSubjectKey)
+      .map((item) => item.classId);
+    if (!(await confirmPresence([...oldClasses, ...editing.classIds]))) return;
+    if (
+      teachersUnavailableRef.current ||
+      editingTeachersRef.current !== currentTeachersRef.current ||
+      editingConflict
+    )
+      return;
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
-    try { await updateAssignmentOnce(); }
-    finally { assignmentSavePending.current = false; setAssignmentSaving(false); }
+    try {
+      await updateAssignmentOnce();
+    } finally {
+      assignmentSavePending.current = false;
+      setAssignmentSaving(false);
+    }
   }
 
   async function updateAssignmentOnce() {
     const { teacherUsername, oldSubjectKey, nama, mapel, classIds } = editing;
-    if (!nama.trim() || !allMapel.some(subject => subject.key === mapel) ||
-      !classIds.length || classIds.some(id => !allClasses.some(item => item.id === id))) {
-      showToast('Isi nama guru dan mapel, lalu pilih minimal satu rombel yang tersedia.', 'warning');
+    if (
+      !nama.trim() ||
+      !allMapel.some((subject) => subject.key === mapel) ||
+      !classIds.length ||
+      classIds.some((id) => !allClasses.some((item) => item.id === id))
+    ) {
+      showToast(
+        "Isi nama guru dan mapel, lalu pilih minimal satu rombel yang tersedia.",
+        "warning",
+      );
       return;
     }
-    if (accountStatus !== 'ready') {
-      showToast('Daftar akun guru belum tersedia. Muat ulang halaman dan coba lagi.', 'warning');
+    if (accountStatus !== "ready") {
+      showToast(
+        "Daftar akun guru belum tersedia. Muat ulang halaman dan coba lagi.",
+        "warning",
+      );
       return;
     }
     const currentTeacher = editingBaselineRef.current;
     let linkedCode = currentTeacher?.kodeGuru;
     if (!linkedCode) {
       const matches = teacherAccountsByIdentity(accounts, nama);
-      const sameCode = matches.find(account => account.kode === teacherUsername);
+      const sameCode = matches.find(
+        (account) => account.kode === teacherUsername,
+      );
       let match = sameCode || (matches.length === 1 ? matches[0] : undefined);
       if (!match && matches.length > 1) {
-        const choices = matches.map((account, index) => `${index + 1}. ${account.nama_guru} (kode: ${account.kode})`).join('\n');
-        const answer = await dialog.open({ title: 'Pilih Akun Guru', message: `Nama ${nama} cocok dengan beberapa akun.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+        const choices = matches
+          .map(
+            (account, index) =>
+              `${index + 1}. ${account.nama_guru} (kode: ${account.kode})`,
+          )
+          .join("\n");
+        const answer = await dialog.open({
+          title: "Pilih Akun Guru",
+          message: `Nama ${nama} cocok dengan beberapa akun.\n${choices}`,
+          input: "Nomor guru",
+          confirmLabel: "Pilih Guru",
+        });
         if (answer === null) return;
         const index = Number(answer) - 1;
-        if (!Number.isInteger(index) || !matches[index]) { showToast('Pilihan guru tidak valid; penugasan belum disimpan.', 'warning'); return; }
+        if (!Number.isInteger(index) || !matches[index]) {
+          showToast(
+            "Pilihan guru tidak valid; penugasan belum disimpan.",
+            "warning",
+          );
+          return;
+        }
         match = matches[index];
       }
-      if (match && teachersList.some(teacher => teacher.username !== teacherUsername && teacher.kodeGuru === match.kode)) {
-        showToast('Akun tersebut sudah dikaitkan dengan kode guru lain.', 'warning');
+      if (
+        match &&
+        teachersList.some(
+          (teacher) =>
+            teacher.username !== teacherUsername &&
+            teacher.kodeGuru === match.kode,
+        )
+      ) {
+        showToast(
+          "Akun tersebut sudah dikaitkan dengan kode guru lain.",
+          "warning",
+        );
         return;
       }
       linkedCode = match?.kode;
     }
-    const rows = [...new Set(classIds)].map(rombel => ({ kode: teacherUsername, kode_guru: linkedCode || teacherUsername, nama: nama.trim(), rombel, mapel_kode: mapel }));
-    if (teachersUnavailableRef.current || editingTeachersRef.current !== currentTeachersRef.current) { showToast('Bandingkan data terbaru sebelum menyimpan.', 'warning'); return; }
+    const rows = [...new Set(classIds)].map((rombel) => ({
+      kode: teacherUsername,
+      kode_guru: linkedCode || teacherUsername,
+      nama: nama.trim(),
+      rombel,
+      mapel_kode: mapel,
+    }));
+    if (
+      teachersUnavailableRef.current ||
+      editingTeachersRef.current !== currentTeachersRef.current
+    ) {
+      showToast("Bandingkan data terbaru sebelum menyimpan.", "warning");
+      return;
+    }
     try {
-      const expectedIds = (currentTeacher?.assignments || []).filter(item => item.subjectKey === oldSubjectKey).map(item => item.id);
-      await saveSubjectTeacherAssignments(schoolSettings.tahunAjaran, schoolSettings.semester, rows, linkedCode || teacherUsername, oldSubjectKey, expectedIds);
-      refreshTeachers(); await rememberNewAccounts([]);
+      const expectedIds = (currentTeacher?.assignments || [])
+        .filter((item) => item.subjectKey === oldSubjectKey)
+        .map((item) => item.id);
+      await saveSubjectTeacherAssignments(
+        schoolSettings.tahunAjaran,
+        schoolSettings.semester,
+        rows,
+        linkedCode || teacherUsername,
+        oldSubjectKey,
+        expectedIds,
+      );
+      refreshTeachers();
+      await rememberNewAccounts([]);
       setEditing(null);
-      showToast('Penugasan guru berhasil diperbarui.', 'success');
+      showToast("Penugasan guru berhasil diperbarui.", "success");
     } catch (error) {
       if (!markUncertain(error)) {
-        if (error.status === 422 && error.message === 'Penugasan telah berubah; muat ulang sebelum menyimpan.') {
+        if (
+          error.status === 422 &&
+          error.message ===
+            "Penugasan telah berubah; muat ulang sebelum menyimpan."
+        ) {
           setEditingConflict(true);
           refreshTeachers();
         }
-        showToast(error.message || 'Penugasan belum disimpan.', 'warning');
+        showToast(error.message || "Penugasan belum disimpan.", "warning");
       }
     }
   }
@@ -460,27 +1231,32 @@ export default function GuruMapelPage() {
   async function importFile(event) {
     if (teachersUnavailableRef.current) return;
     const file = event.target.files[0];
-    event.target.value = '';
+    event.target.value = "";
     if (!file) return;
-    setImportFileName('');
+    setImportFileName("");
     setImportRows([]);
     try {
       const rows = readTeacherAssignmentRows(XLSX, await file.arrayBuffer());
       setImportFileName(file.name);
       setImportRows(rows);
-      showToast(rows.length ? `Berhasil membaca ${rows.length} baris dari file Excel.` : 'Lembar penugasan belum diisi.', 'info');
+      showToast(
+        rows.length
+          ? `Berhasil membaca ${rows.length} baris dari file Excel.`
+          : "Lembar penugasan belum diisi.",
+        "info",
+      );
     } catch (error) {
-      showToast(error.message || 'File Excel tidak dapat dibaca.', 'warning');
+      showToast(error.message || "File Excel tidak dapat dibaca.", "warning");
     }
   }
 
   async function handleApplyImport() {
     if (!importRows.length) {
-      showToast('Pilih file Excel terlebih dahulu.', 'warning');
+      showToast("Pilih file Excel terlebih dahulu.", "warning");
       return;
     }
     if (await saveRows(importRows)) {
-      setImportFileName('');
+      setImportFileName("");
       setImportRows([]);
       setIsImportModalOpen(false);
     }
@@ -488,27 +1264,57 @@ export default function GuruMapelPage() {
 
   async function downloadTemplate() {
     if (teachersUnavailableRef.current) return;
-    const result = await downloadTeacherAssignmentTemplate({ classes: allClasses, subjects: allMapel, schoolSettings }, showToast);
-    if (result) recordBrowserActivity('unduh_template_guru').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
+    const result = await downloadTeacherAssignmentTemplate(
+      { classes: allClasses, subjects: allMapel, schoolSettings },
+      showToast,
+    );
+    if (result)
+      recordBrowserActivity("unduh_template_guru").catch(() =>
+        showToast(
+          "Unduhan diproses, tetapi aktivitas Admin gagal dicatat.",
+          "warning",
+        ),
+      );
     return result;
   }
 
-  const availableSections = [...new Set(
-    allClasses.filter(c => !levelFilter || c.tingkat === levelFilter).map(c => c.id.slice(1))
-  )];
+  const availableSections = [
+    ...new Set(
+      allClasses
+        .filter((c) => !levelFilter || c.tingkat === levelFilter)
+        .map((c) => c.id.slice(1)),
+    ),
+  ];
   const subjectCatalog = readSubjectCatalog(serverSubjectCatalog);
-  const catalogByKey = new Map(subjectCatalog.map(subject => [subject.id, subject]));
-  const activeSubjectKeys = new Set(allMapel.map(subject => subject.key));
-  const effectiveSubjectFilter = catalogByKey.has(subjectFilter) ? subjectFilter : '';
+  const catalogByKey = new Map(
+    subjectCatalog.map((subject) => [subject.id, subject]),
+  );
+  const activeSubjectKeys = new Set(allMapel.map((subject) => subject.key));
+  const effectiveSubjectFilter = catalogByKey.has(subjectFilter)
+    ? subjectFilter
+    : "";
 
-  const visible = filterTeacherRows(teachersList, { search, level: levelFilter, section: classFilter, subject: effectiveSubjectFilter });
+  const visible = filterTeacherRows(teachersList, {
+    search,
+    level: levelFilter,
+    section: classFilter,
+    subject: effectiveSubjectFilter,
+  });
 
-  const totalGuru = new Set(visible.map(r => r.teacher.username)).size;
-  const totalPenugasan = visible.reduce((total, row) => total + row.matching.length, 0);
-  const safePage = Math.min(currentPage, Math.max(1, Math.ceil(visible.length / pageSize)));
+  const totalGuru = new Set(visible.map((r) => r.teacher.username)).size;
+  const totalPenugasan = visible.reduce(
+    (total, row) => total + row.matching.length,
+    0,
+  );
+  const safePage = Math.min(
+    currentPage,
+    Math.max(1, Math.ceil(visible.length / pageSize)),
+  );
   const startIndex = (safePage - 1) * pageSize;
   const pageRows = visible.slice(startIndex, startIndex + pageSize);
-  const detailTeacher = teachersList.find(teacher => !teacher.isAdmin && teacher.username === detailTeacherCode);
+  const detailTeacher = teachersList.find(
+    (teacher) => !teacher.isAdmin && teacher.username === detailTeacherCode,
+  );
 
   async function inspectLatestAssignment() {
     const form = editingRef.current;
@@ -518,44 +1324,109 @@ export default function GuruMapelPage() {
     const list = currentTeachersRef.current;
     setComparisonLoading(true);
     try {
-      const [teachers, periods] = await Promise.all([readTeachers(), readWaliPeriods()]);
-      const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
-      const result = period ? await readSubjectTeacherAssignments(period.id) : { penugasan: [] };
-      if (!mountedRef.current || scopeRef.current !== scope || JSON.stringify(editingRef.current) !== formSnapshot || currentTeachersRef.current !== list) {
-        if (mountedRef.current) showToast('Konteks atau isian berubah. Muat kembali data terbaru.', 'warning');
+      const [teachers, periods] = await Promise.all([
+        readTeachers(),
+        readWaliPeriods(),
+      ]);
+      const period = periods.periode.find(
+        (item) =>
+          item.tahun_ajaran === schoolSettings.tahunAjaran &&
+          item.semester ===
+            String(schoolSettings.semester || "").toUpperCase() &&
+          item.jenis === "STS",
+      );
+      const result = period
+        ? await readSubjectTeacherAssignments(period.id)
+        : { penugasan: [] };
+      if (
+        !mountedRef.current ||
+        scopeRef.current !== scope ||
+        JSON.stringify(editingRef.current) !== formSnapshot ||
+        currentTeachersRef.current !== list
+      ) {
+        if (mountedRef.current)
+          showToast(
+            "Konteks atau isian berubah. Muat kembali data terbaru.",
+            "warning",
+          );
         return;
       }
       const original = editingBaselineRef.current;
-      const latest = teachers.guru.find(item => item.id === original?.id && item.kode === original?.kodeGuru);
-      const teacher = latest ? {
-        id: latest.id, username: latest.kode, kodeGuru: latest.kode, kodeKurikulum: latest.kode_kurikulum, nama: latest.nama,
-        assignments: result.penugasan.filter(item => item.guru_id === latest.id).map(item => ({ id: item.id, classId: item.rombel, subjectKey: item.mapel_kode })),
-      } : null;
-      setComparison({ scope, form: formSnapshot, list, ...teacherAssignmentComparison(teacher, form.oldSubjectKey, form.classIds) });
+      const latest = teachers.guru.find(
+        (item) => item.id === original?.id && item.kode === original?.kodeGuru,
+      );
+      const teacher = latest
+        ? {
+            id: latest.id,
+            username: latest.kode,
+            kodeGuru: latest.kode,
+            kodeKurikulum: latest.kode_kurikulum,
+            nama: latest.nama,
+            assignments: result.penugasan
+              .filter((item) => item.guru_id === latest.id)
+              .map((item) => ({
+                id: item.id,
+                classId: item.rombel,
+                subjectKey: item.mapel_kode,
+              })),
+          }
+        : null;
+      setComparison({
+        scope,
+        form: formSnapshot,
+        list,
+        ...teacherAssignmentComparison(
+          teacher,
+          form.oldSubjectKey,
+          form.classIds,
+        ),
+      });
     } catch (error) {
-      if (mountedRef.current && scopeRef.current === scope) showToast(error.message || 'Data terbaru belum dapat dimuat.', 'warning');
+      if (mountedRef.current && scopeRef.current === scope)
+        showToast(
+          error.message || "Data terbaru belum dapat dimuat.",
+          "warning",
+        );
     } finally {
       if (mountedRef.current) setComparisonLoading(false);
     }
   }
 
   function acceptLatestAssignment() {
-    if (teachersUnavailableRef.current || !teacherComparisonCurrent(comparison, scopeRef.current, editingRef.current, currentTeachersRef.current)) {
+    if (
+      teachersUnavailableRef.current ||
+      !teacherComparisonCurrent(
+        comparison,
+        scopeRef.current,
+        editingRef.current,
+        currentTeachersRef.current,
+      )
+    ) {
       setComparison(null);
-      showToast('Konteks, isian, atau daftar berubah. Bandingkan kembali data terbaru.', 'warning');
+      showToast(
+        "Konteks, isian, atau daftar berubah. Bandingkan kembali data terbaru.",
+        "warning",
+      );
       return;
     }
     editingBaselineRef.current = comparison.teacher;
     editingTeachersRef.current = currentTeachersRef.current;
-    setEditing(previous => previous ? { ...previous, nama: comparison.teacher.nama } : previous);
+    setEditing((previous) =>
+      previous ? { ...previous, nama: comparison.teacher.nama } : previous,
+    );
     setEditingConflict(false);
     setComparison(null);
   }
 
-  function openEdit(teacher, subjectKey = '', keepDetailOpen = false) {
+  function openEdit(teacher, subjectKey = "", keepDetailOpen = false) {
     setDeletingKey(null);
     if (!keepDetailOpen) setDetailTeacherCode(null);
-    const selectedSubject = subjectKey || (teacher.assignments || []).find(item => activeSubjectKeys.has(item.subjectKey))?.subjectKey || '';
+    const selectedSubject =
+      subjectKey ||
+      (teacher.assignments || []).find((item) =>
+        activeSubjectKeys.has(item.subjectKey),
+      )?.subjectKey ||
+      "";
     editingTeachersRef.current = teachersList;
     editingBaselineRef.current = teacher;
     setEditingConflict(false);
@@ -564,10 +1435,18 @@ export default function GuruMapelPage() {
       teacherUsername: teacher.username,
       oldSubjectKey: selectedSubject,
       nama: teacher.nama,
-      mapel: activeSubjectKeys.has(selectedSubject) ? selectedSubject : '',
-      classIds: [...new Set((teacher.assignments || [])
-        .filter(assignment => assignment.subjectKey === selectedSubject && allClasses.some(c => c.id === assignment.classId))
-        .map(assignment => assignment.classId))],
+      mapel: activeSubjectKeys.has(selectedSubject) ? selectedSubject : "",
+      classIds: [
+        ...new Set(
+          (teacher.assignments || [])
+            .filter(
+              (assignment) =>
+                assignment.subjectKey === selectedSubject &&
+                allClasses.some((c) => c.id === assignment.classId),
+            )
+            .map((assignment) => assignment.classId),
+        ),
+      ],
     });
   }
 
@@ -578,14 +1457,125 @@ export default function GuruMapelPage() {
 
   return (
     <div className="space-y-4">
-      {teacherRecoveryError&&<p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">{teacherRecoveryError}</p>}
-      {pendingTeacher && <div role="alert" className="module-panel space-y-2 border-amber-300 bg-amber-50 text-xs text-amber-900"><p>Masih ada perubahan guru yang perlu diperiksa sebelum membuat perubahan baru.</p><p>ID proses: <code>{pendingTeacher.key}</code></p>
-        {pendingTeacher.kind==='hapus-terpilih'&&<div className="max-h-48 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Mapel</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>{pendingTeacher.items.map(item=><tr key={item.key}><td>{item.classId}</td><td>{item.subjectKey}</td><td>{item.status==='dihapus'?'Dihapus':item.status==='gagal'?'Tidak dihapus':'Belum pasti/diproses'}</td><td>{item.error||'—'}</td></tr>)}</tbody></table></div>}
-        <div className="flex gap-2">{pendingTeacher.kind==='hapus-terpilih'&&pendingTeacher.next===pendingTeacher.items.length?<button type="button" disabled={recoveryBusy} onClick={()=>recoverTeacher('finish')} className="module-control">Selesai Penghapusan</button>:<><button type="button" disabled={recoveryBusy} onClick={()=>recoverTeacher(true)} className="module-control">Periksa Hasil Guru</button><button type="button" disabled={recoveryBusy} onClick={()=>recoverTeacher(false)} className="module-control">Ulangi Perubahan Guru</button><button type="button" disabled={recoveryBusy} onClick={()=>recoverTeacher('close')} className="module-control">Tutup Proses Guru</button></>}</div></div>}      {dialog.modal}
-      {isSuperAdmin && waliPresenceError && <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum perubahan.</p>}
-      {assignmentUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil perubahan belum dapat dipastikan. Muat ulang halaman dan periksa data guru serta penugasan sebelum mengubah data lagi.</p>}
-      {!teachersLoaded && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Memuat data guru dan penugasan. Tunggu sebelum mengubah data.</p>}
-
+      {teacherRecoveryError && (
+        <p
+          role="alert"
+          className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800"
+        >
+          {teacherRecoveryError}
+        </p>
+      )}
+      {pendingTeacher && (
+        <div
+          role="alert"
+          className="module-panel space-y-2 border-amber-300 bg-amber-50 text-xs text-amber-900"
+        >
+          <p>
+            Masih ada perubahan guru yang perlu diperiksa sebelum membuat
+            perubahan baru.
+          </p>
+          <p>
+            ID proses: <code>{pendingTeacher.key}</code>
+          </p>
+          {pendingTeacher.kind === "hapus-terpilih" && (
+            <div className="max-h-48 overflow-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr>
+                    <th>Kelas</th>
+                    <th>Mapel</th>
+                    <th>Status</th>
+                    <th>Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingTeacher.items.map((item) => (
+                    <tr key={item.key}>
+                      <td>{item.classId}</td>
+                      <td>{item.subjectKey}</td>
+                      <td>
+                        {item.status === "dihapus"
+                          ? "Dihapus"
+                          : item.status === "gagal"
+                            ? "Tidak dihapus"
+                            : "Belum pasti/diproses"}
+                      </td>
+                      <td>{item.error || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="flex gap-2">
+            {pendingTeacher.kind === "hapus-terpilih" &&
+            pendingTeacher.next === pendingTeacher.items.length ? (
+              <button
+                type="button"
+                disabled={recoveryBusy}
+                onClick={() => recoverTeacher("finish")}
+                className="module-control"
+              >
+                Selesai Penghapusan
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={recoveryBusy}
+                  onClick={() => recoverTeacher(true)}
+                  className="module-control"
+                >
+                  Periksa Hasil Guru
+                </button>
+                <button
+                  type="button"
+                  disabled={recoveryBusy}
+                  onClick={() => recoverTeacher(false)}
+                  className="module-control"
+                >
+                  Ulangi Perubahan Guru
+                </button>
+                <button
+                  type="button"
+                  disabled={recoveryBusy}
+                  onClick={() => recoverTeacher("close")}
+                  className="module-control"
+                >
+                  Tutup Proses Guru
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}{" "}
+      {dialog.modal}
+      {isSuperAdmin && waliPresenceError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800"
+        >
+          Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum
+          perubahan.
+        </p>
+      )}
+      {assignmentUncertain && (
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+        >
+          Hasil perubahan belum dapat dipastikan. Muat ulang halaman dan periksa
+          data guru serta penugasan sebelum mengubah data lagi.
+        </p>
+      )}
+      {!teachersLoaded && (
+        <p
+          role="status"
+          className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
+        >
+          Memuat data guru dan penugasan. Tunggu sebelum mengubah data.
+        </p>
+      )}
       {/* Header */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -597,26 +1587,40 @@ export default function GuruMapelPage() {
         {/* Statistik Ringkas */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200/80 p-3 rounded-xl text-xs">
           <div>
-            <span className="text-slate-400 block text-[10px]">Total Guru Mapel:</span>
-            <span className="font-bold text-slate-800">{teachersList.filter(t => !t.isAdmin).length} Guru</span>
-          </div>
-          <div>
-            <span className="text-slate-400 block text-[10px]">Total Penugasan:</span>
-            <span className="font-bold text-brand-700">
-              {teachersList.filter(t => !t.isAdmin).reduce((s, t) => s + (t.assignments?.length ?? 0), 0)} Penugasan
+            <span className="text-slate-400 block text-[10px]">
+              Total Guru Mapel:
+            </span>
+            <span className="font-bold text-slate-800">
+              {teachersList.filter((t) => !t.isAdmin).length} Guru
             </span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[10px]">Ditampilkan (Guru):</span>
+            <span className="text-slate-400 block text-[10px]">
+              Total Penugasan:
+            </span>
+            <span className="font-bold text-brand-700">
+              {teachersList
+                .filter((t) => !t.isAdmin)
+                .reduce((s, t) => s + (t.assignments?.length ?? 0), 0)}{" "}
+              Penugasan
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-400 block text-[10px]">
+              Ditampilkan (Guru):
+            </span>
             <span className="font-bold text-slate-800">{totalGuru} Guru</span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[10px]">Ditampilkan (Tugas):</span>
-            <span className="font-bold text-slate-800">{totalPenugasan} Penugasan</span>
+            <span className="text-slate-400 block text-[10px]">
+              Ditampilkan (Tugas):
+            </span>
+            <span className="font-bold text-slate-800">
+              {totalPenugasan} Penugasan
+            </span>
           </div>
         </div>
       </div>
-
       {/* Toolbar Filter & Action */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -624,27 +1628,31 @@ export default function GuruMapelPage() {
             aria-label="Kelas"
             className="module-control"
             value={levelFilter}
-            onChange={event => {
+            onChange={(event) => {
               setLevelFilter(event.target.value);
-              setClassFilter('');
+              setClassFilter("");
               changePage(1);
             }}
           >
             <option value="">Kelas</option>
-            {['7', '8', '9'].map(l => <option key={l} value={l}>{l}</option>)}
+            {["7", "8", "9"].map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
           </select>
-          
+
           <select
             aria-label="Bagian"
             className="module-control"
             value={classFilter}
-            onChange={event => {
+            onChange={(event) => {
               setClassFilter(event.target.value);
               changePage(1);
             }}
           >
             <option value="">Bagian</option>
-            {availableSections.map(sec => (
+            {availableSections.map((sec) => (
               <option key={sec} value={sec}>
                 {sec}
               </option>
@@ -654,70 +1662,155 @@ export default function GuruMapelPage() {
             aria-label="Filter mata pelajaran"
             className="module-control min-w-0 max-w-full"
             value={effectiveSubjectFilter}
-            onChange={event => {
+            onChange={(event) => {
               setSubjectFilter(event.target.value);
               changePage(1);
             }}
           >
             <option value="">Semua Mapel</option>
-            {subjectCatalog.map(subject => (
+            {subjectCatalog.map((subject) => (
               <option key={subject.id} value={subject.id}>
-                {`${subject.code} · ${subject.name}${activeSubjectKeys.has(subject.id) ? '' : ' (Nonaktif)'}`}
+                {`${subject.code} · ${subject.name}${activeSubjectKeys.has(subject.id) ? "" : " (Nonaktif)"}`}
               </option>
             ))}
           </select>
-          
+
           <ModuleSearch
             aria-label="Cari guru"
             placeholder="Cari nama atau kode guru..."
             value={search}
-            onChange={event => {
+            onChange={(event) => {
               setSearch(event.target.value);
               changePage(1);
             }}
           />
         </div>
 
-        <div aria-label="Aksi penugasan guru" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          <button data-module-action data-action-variant="soft" data-action-tone="info" type="button"
-            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain || !selectedTeachers.length}
-            onClick={() => { bulkEditBaseline.current = { teachers: teachersList, scope: scopeRef.current }; setBulkEditOpen(true); }}
-            data-tooltip={selectedTeachers.length ? `Edit Terpilih (${selectedTeachers.length})` : 'Edit Terpilih'}
-            aria-label={`Edit Terpilih (${selectedTeachers.length})`}>
+        <div
+          aria-label="Aksi penugasan guru"
+          className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0"
+        >
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="info"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain ||
+              !selectedTeachers.length
+            }
+            onClick={() => {
+              bulkEditBaseline.current = {
+                teachers: teachersList,
+                scope: scopeRef.current,
+              };
+              setBulkEditOpen(true);
+            }}
+            data-tooltip={
+              selectedTeachers.length
+                ? `Edit Terpilih (${selectedTeachers.length})`
+                : "Edit Terpilih"
+            }
+            aria-label={`Edit Terpilih (${selectedTeachers.length})`}
+          >
             <i aria-hidden="true" className="fa-solid fa-pen-to-square" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button"
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="success"
+            type="button"
             disabled={teachersUnavailable || !visible.length}
-            onClick={() => { setExportCredentials(false); setExportOpen(true); }}
-            data-tooltip="Unduh Excel" aria-label="Unduh Excel">
+            onClick={() => {
+              setExportCredentials(false);
+              setExportOpen(true);
+            }}
+            data-tooltip="Unduh Excel"
+            aria-label="Unduh Excel"
+          >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="danger" type="button"
-            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain || !selectedTeachers.length}
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="danger"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain ||
+              !selectedTeachers.length
+            }
             onClick={deleteSelectedTeachers}
-            data-tooltip={selectedTeachers.length ? `Hapus Terpilih (${selectedTeachers.length})` : 'Hapus Terpilih'}
-            aria-label={`Hapus Terpilih (${selectedTeachers.length})`}>
+            data-tooltip={
+              selectedTeachers.length
+                ? `Hapus Terpilih (${selectedTeachers.length})`
+                : "Hapus Terpilih"
+            }
+            aria-label={`Hapus Terpilih (${selectedTeachers.length})`}
+          >
             <i aria-hidden="true" className="fa-solid fa-trash" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
-            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-            onClick={() => { setNewTeacher({ kode: '', nama: '' }); setIsTeacherModalOpen(true); }}
-            data-tooltip="Tambah Guru Mapel" aria-label="Tambah Guru Mapel">
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="primary"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            }
+            onClick={() => {
+              setNewTeacher({ kode: "", nama: "" });
+              setIsTeacherModalOpen(true);
+            }}
+            data-tooltip="Tambah Guru Mapel"
+            aria-label="Tambah Guru Mapel"
+          >
             <i aria-hidden="true" className="fa-solid fa-user-plus" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary"
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="primary"
             type="button"
-            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-            onClick={() => { setForm(empty); setIsAddModalOpen(true); }}
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            }
+            onClick={() => {
+              setForm(empty);
+              setIsAddModalOpen(true);
+            }}
             data-tooltip="Tambah Penugasan Guru"
             aria-label="Tambah Penugasan Guru"
           >
             <i aria-hidden="true" className="fa-solid fa-plus" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="info"
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="info"
             type="button"
-            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-            onClick={() => { setImportFileName(''); setImportRows([]); setIsImportModalOpen(true); }}
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            }
+            onClick={() => {
+              setImportFileName("");
+              setImportRows([]);
+              setIsImportModalOpen(true);
+            }}
             data-tooltip="Impor Penugasan Excel"
             aria-label="Impor Penugasan Excel"
           >
@@ -725,23 +1818,67 @@ export default function GuruMapelPage() {
           </button>
         </div>
       </div>
-
       {/* Tabel Penugasan */}
-      {teachersError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">Data guru gagal dimuat: {teachersError}</p>}
+      {teachersError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+        >
+          Data guru gagal dimuat: {teachersError}
+        </p>
+      )}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
         <div className="p-3 bg-slate-900 text-white flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-chalkboard-user text-brand-400"></i>
-            <span>Daftar Penugasan Guru Mapel ({totalPenugasan} penugasan dari {totalGuru} guru)</span>
+            <span>
+              Daftar Penugasan Guru Mapel ({totalPenugasan} penugasan dari{" "}
+              {totalGuru} guru)
+            </span>
           </div>
-          <span className="text-slate-400 text-[11px] font-mono">*Gunakan tombol + atau impor pada toolbar di atas</span>
+          <span className="text-slate-400 text-[11px] font-mono">
+            *Gunakan tombol + atau impor pada toolbar di atas
+          </span>
         </div>
 
-        <div ref={tableViewportRef} className="overflow-x-auto custom-scrollbar max-h-[560px]">
+        <div
+          ref={tableViewportRef}
+          className="overflow-x-auto custom-scrollbar max-h-[560px]"
+        >
           <table className="module-table-compact w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 text-slate-700 text-[11px] font-bold sticky top-0 z-10 border-b border-slate-300">
               <tr>
-                <th className="w-10 text-center"><input type="checkbox" aria-label="Pilih semua guru di halaman" checked={pageRows.length > 0 && pageRows.every(({ teacher }) => selectedTeachers.includes(teacher.id))} onChange={() => setSelectedTeachers(previous => pageRows.every(({ teacher }) => previous.includes(teacher.id)) ? previous.filter(id => !pageRows.some(({ teacher }) => teacher.id === id)) : [...new Set([...previous, ...pageRows.map(({ teacher }) => teacher.id)])])} /></th>
+                <th className="w-10 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua guru di halaman"
+                    checked={
+                      pageRows.length > 0 &&
+                      pageRows.every(({ teacher }) =>
+                        selectedTeachers.includes(teacher.id),
+                      )
+                    }
+                    onChange={() =>
+                      setSelectedTeachers((previous) =>
+                        pageRows.every(({ teacher }) =>
+                          previous.includes(teacher.id),
+                        )
+                          ? previous.filter(
+                              (id) =>
+                                !pageRows.some(
+                                  ({ teacher }) => teacher.id === id,
+                                ),
+                            )
+                          : [
+                              ...new Set([
+                                ...previous,
+                                ...pageRows.map(({ teacher }) => teacher.id),
+                              ]),
+                            ],
+                      )
+                    }
+                  />
+                </th>
                 <th className="text-center w-10">No</th>
                 <th className="w-24">KODE</th>
                 <th>NAMA GURU</th>
@@ -753,25 +1890,135 @@ export default function GuruMapelPage() {
             </thead>
             <tbody className="divide-y divide-slate-200">
               {visible.length === 0 ? (
-                <tr><td colSpan="8" className="py-8 text-center text-slate-400"><i className="fa-solid fa-inbox text-2xl mb-1 block" />{!teachersLoaded ? 'Memuat data guru...' : teachersError ? 'Data guru belum tersedia.' : 'Tidak ada guru yang sesuai dengan filter.'}</td></tr>
-              ) : pageRows.map(({ teacher, matching }, idx) => (
-                <tr key={teacher.username} className="hover:bg-brand-50/40 transition text-slate-700">
-                  <td className="text-center"><input type="checkbox" aria-label={`Pilih ${teacher.nama}`} checked={selectedTeachers.includes(teacher.id)} onChange={() => setSelectedTeachers(previous => previous.includes(teacher.id) ? previous.filter(id => id !== teacher.id) : [...previous, teacher.id])} /></td>
-                  <td className="text-center font-mono font-semibold text-slate-500">{startIndex + idx + 1}</td>
-                  <td className="font-mono text-[11px] text-slate-500">{teacher.kodeKurikulum || '—'}</td>
-                  <td className="font-bold text-slate-800"><div className="flex items-center gap-1.5"><i className="fa-solid fa-chalkboard-user text-slate-400 text-xs" /><span>{teacher.nama}</span></div></td>
-                  <TeacherAccountCells account={teacherAccountForAssignment(teacher, accounts, teachersList)} status={accountStatus} />
-                  <td className="text-center text-slate-600">{matching.length} penugasan{(levelFilter || classFilter || effectiveSubjectFilter) ? ' sesuai filter' : ''}</td>
-                  <td className="text-center"><div className="flex justify-center gap-1"><button data-module-action data-action-tone="info" type="button" onClick={() => { setDeletingKey(null); setSelectedDetailKeys([]); setDetailTeacherCode(teacher.username); }} data-tooltip="Detail Penugasan" aria-label={`Detail penugasan ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-list" /></button><button data-module-action data-action-tone="info" type="button" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain || !(teacher.assignments || []).some(item => activeSubjectKeys.has(item.subjectKey))} onClick={() => openEdit(teacher)} data-tooltip="Edit Penugasan" aria-label={`Edit penugasan ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-pen" /></button><button data-module-action data-action-tone="danger" type="button" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain} onClick={() => handleDeleteTeacher(teacher)} data-tooltip="Hapus Guru dan Akun" aria-label={`Hapus guru dan akun ${teacher.nama}`}><i aria-hidden="true" className="fa-solid fa-trash" /></button></div></td>
+                <tr>
+                  <td
+                    colSpan="8"
+                    className="py-8 px-4 align-middle text-slate-400"
+                  >
+                    <div className="flex items-center justify-center gap-2.5 text-center">
+                      <i
+                        aria-hidden="true"
+                        className="fa-solid fa-inbox text-xl leading-none"
+                      />
+                      <span>
+                        {!teachersLoaded
+                          ? "Memuat data guru..."
+                          : teachersError
+                            ? "Data guru belum tersedia."
+                            : "Tidak ada guru yang sesuai dengan filter."}
+                      </span>
+                    </div>
+                  </td>
                 </tr>
-              ))}
+              ) : (
+                pageRows.map(({ teacher, matching }, idx) => (
+                  <tr
+                    key={teacher.username}
+                    className="hover:bg-brand-50/40 transition text-slate-700"
+                  >
+                    <td className="text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih ${teacher.nama}`}
+                        checked={selectedTeachers.includes(teacher.id)}
+                        onChange={() =>
+                          setSelectedTeachers((previous) =>
+                            previous.includes(teacher.id)
+                              ? previous.filter((id) => id !== teacher.id)
+                              : [...previous, teacher.id],
+                          )
+                        }
+                      />
+                    </td>
+                    <td className="text-center font-mono font-semibold text-slate-500">
+                      {startIndex + idx + 1}
+                    </td>
+                    <td className="font-mono text-[11px] text-slate-500">
+                      {teacher.kodeKurikulum || "—"}
+                    </td>
+                    <td className="font-bold text-slate-800">
+                      <div className="flex items-center gap-1.5">
+                        <i className="fa-solid fa-chalkboard-user text-slate-400 text-xs" />
+                        <span>{teacher.nama}</span>
+                      </div>
+                    </td>
+                    <TeacherAccountCells
+                      account={teacherAccountForAssignment(
+                        teacher,
+                        accounts,
+                        teachersList,
+                      )}
+                      status={accountStatus}
+                    />
+                    <td className="text-center text-slate-600">
+                      {matching.length} penugasan
+                      {levelFilter || classFilter || effectiveSubjectFilter
+                        ? " sesuai filter"
+                        : ""}
+                    </td>
+                    <td className="text-center">
+                      <div className="flex justify-center gap-1">
+                        <button
+                          data-module-action
+                          data-action-tone="info"
+                          type="button"
+                          onClick={() => {
+                            setDeletingKey(null);
+                            setSelectedDetailKeys([]);
+                            setDetailTeacherCode(teacher.username);
+                          }}
+                          data-tooltip="Detail Penugasan"
+                          aria-label={`Detail penugasan ${teacher.nama}`}
+                        >
+                          <i aria-hidden="true" className="fa-solid fa-list" />
+                        </button>
+                        <button
+                          data-module-action
+                          data-action-tone="info"
+                          type="button"
+                          disabled={
+                            teachersUnavailable ||
+                            bulkDeleting ||
+                            assignmentSaving ||
+                            assignmentUncertain ||
+                            !(teacher.assignments || []).some((item) =>
+                              activeSubjectKeys.has(item.subjectKey),
+                            )
+                          }
+                          onClick={() => openEdit(teacher)}
+                          data-tooltip="Edit Penugasan"
+                          aria-label={`Edit penugasan ${teacher.nama}`}
+                        >
+                          <i aria-hidden="true" className="fa-solid fa-pen" />
+                        </button>
+                        <button
+                          data-module-action
+                          data-action-tone="danger"
+                          type="button"
+                          disabled={
+                            teachersUnavailable ||
+                            bulkDeleting ||
+                            assignmentSaving ||
+                            assignmentUncertain
+                          }
+                          onClick={() => handleDeleteTeacher(teacher)}
+                          data-tooltip="Hapus Guru dan Akun"
+                          aria-label={`Hapus guru dan akun ${teacher.nama}`}
+                        >
+                          <i aria-hidden="true" className="fa-solid fa-trash" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
         <ModulePagination
           totalItems={visible.length}
           pageSize={pageSize}
-          onPageSizeChange={size => {
+          onPageSizeChange={(size) => {
             setPageSize(size);
             changePage(1);
           }}
@@ -780,243 +2027,633 @@ export default function GuruMapelPage() {
           itemLabel="guru"
         />
       </div>
-
       {/* Detail menampilkan semua penugasan, termasuk yang tersembunyi filter tabel. */}
-      {bulkEditOpen && <BulkTeacherEditModal teachers={teachersList.filter(teacher => selectedTeachers.includes(teacher.id))} classes={allClasses} subjects={allMapel} catalog={subjectCatalog} busy={assignmentSaving} uncertain={assignmentUncertain} catalogBlocked={catalogBlocked} onSave={saveBulkTeacherEdits} onClose={() => setBulkEditOpen(false)} />}
-      {exportOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-labelledby="export-guru-title" className="module-panel w-full max-w-md space-y-4 text-xs"><h2 id="export-guru-title" className="text-base font-black">Unduh Data Guru</h2><p>{selectedTeachers.length ? `${selectedTeachers.length} guru terpilih akan diunduh.` : 'Semua guru sesuai filter akan diunduh.'}</p><label className="flex items-center gap-2"><input type="checkbox" checked={exportCredentials} disabled={accountStatus !== 'ready'} onChange={event => setExportCredentials(event.target.checked)} /> Sertakan username dan password</label><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={() => setExportOpen(false)}>Batal</button><button type="button" disabled={teachersUnavailable} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50" onClick={exportTeachers}>Unduh Excel</button></div></section></div>}
-      {detailTeacher && (() => {
-        const detailAssignments = detailTeacher.assignments || [];
-        const allDetailKeys = detailAssignments.map(({ classId, subjectKey }) => [detailTeacher.username, classId, subjectKey].join(':'));
-        const isAllDetailSelected = allDetailKeys.length > 0 && allDetailKeys.every(key => selectedDetailKeys.includes(key));
-        const selectedCount = allDetailKeys.filter(key => selectedDetailKeys.includes(key)).length;
-
-        const toggleAllDetail = () => {
-          setSelectedDetailKeys(isAllDetailSelected ? [] : allDetailKeys);
-        };
-
-        const toggleDetailRow = (rowKey) => {
-          setSelectedDetailKeys(prev =>
-            prev.includes(rowKey) ? prev.filter(key => key !== rowKey) : [...prev, rowKey]
-          );
-        };
-
-        const toggleSubjectGroup = (groupKeys) => {
-          const allGroupSelected = groupKeys.length > 0 && groupKeys.every(key => selectedDetailKeys.includes(key));
-          setSelectedDetailKeys(prev =>
-            allGroupSelected
-              ? prev.filter(key => !groupKeys.includes(key))
-              : [...new Set([...prev, ...groupKeys])]
-          );
-        };
-
-        const subjectGroups = [];
-        const groupMap = new Map();
-        detailAssignments.forEach(({ classId, subjectKey }) => {
-          if (!groupMap.has(subjectKey)) {
-            const group = {
-              subjectKey,
-              subjectName: catalogByKey.get(subjectKey)?.name || subjectKey,
-              isActive: activeSubjectKeys.has(subjectKey),
-              items: [],
-            };
-            groupMap.set(subjectKey, group);
-            subjectGroups.push(group);
-          }
-          groupMap.get(subjectKey).items.push({
-            classId,
-            subjectKey,
-            rowKey: [detailTeacher.username, classId, subjectKey].join(':'),
-          });
-        });
-
-        return (
-        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
-          <div role="dialog" aria-modal="true" aria-labelledby="detail-guru-heading" className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 pb-3 sm:px-5 sm:pt-5">
-              <div><p className="text-[10px] font-bold uppercase text-brand-600">Detail Penugasan</p><h2 id="detail-guru-heading" className="mt-0.5 text-base font-black text-slate-800">{detailTeacher.nama}</h2><p className="mt-0.5 text-xs text-slate-500">Kode: {detailTeacher.kodeKurikulum || '—'} · Semua kelas dan mata pelajaran</p></div>
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral" type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); setSelectedDetailKeys([]); }} data-tooltip="Tutup Detail" aria-label="Tutup Detail"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
+      {bulkEditOpen && (
+        <BulkTeacherEditModal
+          teachers={teachersList.filter((teacher) =>
+            selectedTeachers.includes(teacher.id),
+          )}
+          classes={allClasses}
+          subjects={allMapel}
+          catalog={subjectCatalog}
+          busy={assignmentSaving}
+          uncertain={assignmentUncertain}
+          catalogBlocked={catalogBlocked}
+          onSave={saveBulkTeacherEdits}
+          onClose={() => setBulkEditOpen(false)}
+        />
+      )}
+      {exportOpen && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-guru-title"
+            className="module-panel w-full max-w-md space-y-4 text-xs"
+          >
+            <h2 id="export-guru-title" className="text-base font-black">
+              Unduh Data Guru
+            </h2>
+            <p>
+              {selectedTeachers.length
+                ? `${selectedTeachers.length} guru terpilih akan diunduh.`
+                : "Semua guru sesuai filter akan diunduh."}
+            </p>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={exportCredentials}
+                disabled={accountStatus !== "ready"}
+                onChange={(event) => setExportCredentials(event.target.checked)}
+              />{" "}
+              Sertakan username dan password
+            </label>
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button
+                type="button"
+                className="module-control"
+                onClick={() => setExportOpen(false)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={teachersUnavailable}
+                className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50"
+                onClick={exportTeachers}
+              >
+                Unduh Excel
+              </button>
             </div>
-            {assignmentUncertain && <p role="alert" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penghapusan belum pasti. Tutup detail, muat ulang halaman dan periksa penugasan sebelum mencoba lagi.</p>}
-            {catalogBlocked && <p role="alert" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Katalog mata pelajaran belum pasti. Detail tetap dapat dilihat; perubahan penugasan ditahan.</p>}
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80">
-
-            {!subjectGroups.length ? (
-              <div className="rounded-xl border border-slate-200 py-8 text-center text-xs text-slate-400">
-                Belum ada penugasan.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {subjectGroups.map(group => {
-                  const groupKeys = group.items.map(item => item.rowKey);
-                  const groupSelectedKeys = groupKeys.filter(key => selectedDetailKeys.includes(key));
-                  const groupSelectedCount = groupSelectedKeys.length;
-                  const isGroupSelected = groupKeys.length > 0 && groupSelectedCount === groupKeys.length;
-                  const colCount = group.items.length > 10 ? 3 : group.items.length > 5 ? 2 : 1;
-                  const chunkSize = Math.ceil(group.items.length / colCount);
-                  const chunks = Array.from({ length: colCount }, (_, colIdx) =>
-                    group.items.slice(colIdx * chunkSize, (colIdx + 1) * chunkSize)
-                  ).filter(chunk => chunk.length > 0);
-
-                  return (
-                    <div key={group.subjectKey} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                        <label className="flex cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={isGroupSelected}
-                            onChange={() => toggleSubjectGroup(groupKeys)}
-                            aria-label={`Pilih semua kelas mapel ${group.subjectName}`}
-                            className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                          />
-                          <span className="text-[11px] font-semibold text-slate-500">Mapel:</span>
-                          <span className="font-bold text-slate-800">{group.subjectName}</span>
-                          {!group.isActive && (
-                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Nonaktif</span>
-                          )}
-                          <span className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                            {group.items.length} kelas
-                          </span>
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            data-module-action
-                            data-action-variant="soft"
-                            data-action-tone="info"
-                            type="button"
-                            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-                            onClick={() => openEdit(detailTeacher, group.subjectKey, true)}
-                            data-tooltip={`Edit Penugasan ${group.subjectName}`}
-                            aria-label={`Edit penugasan ${group.subjectName}`}
-                          >
-                            <i aria-hidden="true" className="fa-solid fa-pen" />
-                          </button>
-                          <button
-                            data-module-action
-                            data-action-variant="soft"
-                            data-action-tone="primary"
-                            type="button"
-                            disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-                            onClick={() => {
-                              setForm({
-                                ...empty,
-                                guruId: detailTeacher.guruId || detailTeacher.id || '',
-                                kode: detailTeacher.kodeKurikulum || detailTeacher.username || '',
-                                nama: detailTeacher.nama || '',
-                              });
-                              setIsAddModalOpen(true);
-                            }}
-                            data-tooltip="Tambah Penugasan"
-                            aria-label="Tambah Penugasan"
-                          >
-                            <i aria-hidden="true" className="fa-solid fa-plus" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={teachersUnavailable || groupSelectedCount === 0 || bulkDeleting || assignmentSaving || assignmentUncertain}
-                            onClick={() => handleDeleteSelectedAssignments(detailTeacher, groupSelectedKeys)}
-                            data-tooltip={groupSelectedCount > 0 ? `${groupSelectedCount} penugasan terpilih` : 'Centang data untuk menghapus'}
-                            aria-label={groupSelectedCount > 0 ? `Hapus ${groupSelectedCount} penugasan terpilih` : 'Hapus penugasan terpilih'}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
-                          >
-                            <i aria-hidden="true" className="fa-solid fa-trash" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className={`grid grid-cols-1 gap-2 p-2.5 ${colCount === 3 ? 'md:grid-cols-2 lg:grid-cols-3' : colCount === 2 ? 'md:grid-cols-2' : ''}`}>
-                        {chunks.map((chunk, chunkIdx) => {
-                          const chunkKeys = chunk.map(item => item.rowKey);
-                          const isChunkSelected = chunkKeys.length > 0 && chunkKeys.every(key => selectedDetailKeys.includes(key));
-                          return (
-                          <div key={chunkIdx} className="overflow-x-auto rounded-lg border border-slate-200">
-                            <table className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">
-                              <thead className="bg-slate-100 text-[11px] font-bold">
-                                <tr>
-                                  <th scope="col" className="w-8 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={isChunkSelected}
-                                      onChange={() => toggleSubjectGroup(chunkKeys)}
-                                      aria-label={`Pilih semua kelas pada tabel ${chunkIdx + 1}`}
-                                      className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                                    />
-                                  </th>
-                                  <th scope="col" className="w-10 text-center">No</th>
-                                  <th scope="col">Kelas</th>
-                                  <th scope="col" className="w-16 text-center">Aksi</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-200">
-                                {chunk.map(({ classId, subjectKey, rowKey }, itemIdx) => {
-                                  const rowNumber = chunkIdx * chunkSize + itemIdx + 1;
-                                  const isChecked = selectedDetailKeys.includes(rowKey);
-                                  return (
-                                    <tr key={rowKey} className={isChecked ? 'bg-brand-50/40' : 'hover:bg-slate-50'}>
-                                      <td className="text-center">
-                                        <input
-                                          type="checkbox"
-                                          checked={isChecked}
-                                          onChange={() => toggleDetailRow(rowKey)}
-                                          aria-label={`Pilih ${classId}`}
-                                          className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                                        />
-                                      </td>
-                                      <td className="text-center font-mono text-slate-500">{rowNumber}</td>
-                                      <td className="font-bold text-brand-700">{classId}{isSuperAdmin && waliPresence.includes(classId) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">Wali aktif</span>}</td>
-                                      <td>
-                                        <div className="flex items-center justify-center gap-1">
-                                          {deletingKey === rowKey ? (
-                                            <>
-                                              <button type="button" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain} onClick={() => handleRemoveAssignment(detailTeacher.username, classId, subjectKey)} data-tooltip="Konfirmasi Hapus" aria-label={`Konfirmasi hapus ${classId}`} className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"><i aria-hidden="true" className="fa-solid fa-check" /></button>
-                                              <button type="button" onClick={() => setDeletingKey(null)} data-tooltip="Batal" aria-label="Batal hapus" className="module-action border-slate-200 bg-white text-slate-600 hover:bg-slate-100"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
-                                            </>
-                                          ) : (
-                                            <button type="button" disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain} onClick={() => setDeletingKey(rowKey)} data-tooltip="Hapus Penugasan" aria-label={`Hapus ${classId}`} className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"><i aria-hidden="true" className="fa-solid fa-trash" /></button>
-                                          )}
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
-              <button type="button" onClick={() => { setDetailTeacherCode(null); setDeletingKey(null); setSelectedDetailKeys([]); }} className="module-control">Tutup</button>
-            </div>
-          </div>
+          </section>
         </div>
-        );
-      })()}
+      )}
+      {detailTeacher &&
+        (() => {
+          const detailAssignments = detailTeacher.assignments || [];
+          const allDetailKeys = detailAssignments.map(
+            ({ classId, subjectKey }) =>
+              [detailTeacher.username, classId, subjectKey].join(":"),
+          );
+          const isAllDetailSelected =
+            allDetailKeys.length > 0 &&
+            allDetailKeys.every((key) => selectedDetailKeys.includes(key));
+          const selectedCount = allDetailKeys.filter((key) =>
+            selectedDetailKeys.includes(key),
+          ).length;
 
+          const toggleAllDetail = () => {
+            setSelectedDetailKeys(isAllDetailSelected ? [] : allDetailKeys);
+          };
+
+          const toggleDetailRow = (rowKey) => {
+            setSelectedDetailKeys((prev) =>
+              prev.includes(rowKey)
+                ? prev.filter((key) => key !== rowKey)
+                : [...prev, rowKey],
+            );
+          };
+
+          const toggleSubjectGroup = (groupKeys) => {
+            const allGroupSelected =
+              groupKeys.length > 0 &&
+              groupKeys.every((key) => selectedDetailKeys.includes(key));
+            setSelectedDetailKeys((prev) =>
+              allGroupSelected
+                ? prev.filter((key) => !groupKeys.includes(key))
+                : [...new Set([...prev, ...groupKeys])],
+            );
+          };
+
+          const subjectGroups = [];
+          const groupMap = new Map();
+          detailAssignments.forEach(({ classId, subjectKey }) => {
+            if (!groupMap.has(subjectKey)) {
+              const group = {
+                subjectKey,
+                subjectName: catalogByKey.get(subjectKey)?.name || subjectKey,
+                isActive: activeSubjectKeys.has(subjectKey),
+                items: [],
+              };
+              groupMap.set(subjectKey, group);
+              subjectGroups.push(group);
+            }
+            groupMap.get(subjectKey).items.push({
+              classId,
+              subjectKey,
+              rowKey: [detailTeacher.username, classId, subjectKey].join(":"),
+            });
+          });
+
+          return (
+            <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="detail-guru-heading"
+                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+              >
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 pb-3 sm:px-5 sm:pt-5">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-brand-600">
+                      Detail Penugasan
+                    </p>
+                    <h2
+                      id="detail-guru-heading"
+                      className="mt-0.5 text-base font-black text-slate-800"
+                    >
+                      {detailTeacher.nama}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Kode: {detailTeacher.kodeKurikulum || "—"} · Semua kelas
+                      dan mata pelajaran
+                    </p>
+                  </div>
+                  <button
+                    data-module-action
+                    data-action-variant="soft"
+                    data-action-tone="neutral"
+                    type="button"
+                    onClick={() => {
+                      setDetailTeacherCode(null);
+                      setDeletingKey(null);
+                      setSelectedDetailKeys([]);
+                    }}
+                    data-tooltip="Tutup Detail"
+                    aria-label="Tutup Detail"
+                  >
+                    <i aria-hidden="true" className="fa-solid fa-xmark" />
+                  </button>
+                </div>
+                {assignmentUncertain && (
+                  <p
+                    role="alert"
+                    className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                  >
+                    Hasil penghapusan belum pasti. Tutup detail, muat ulang
+                    halaman dan periksa penugasan sebelum mencoba lagi.
+                  </p>
+                )}
+                {catalogBlocked && (
+                  <p
+                    role="alert"
+                    className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                  >
+                    Katalog mata pelajaran belum pasti. Detail tetap dapat
+                    dilihat; perubahan penugasan ditahan.
+                  </p>
+                )}
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80">
+                  {!subjectGroups.length ? (
+                    <div className="rounded-xl border border-slate-200 py-8 text-center text-xs text-slate-400">
+                      Belum ada penugasan.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {subjectGroups.map((group) => {
+                        const groupKeys = group.items.map(
+                          (item) => item.rowKey,
+                        );
+                        const groupSelectedKeys = groupKeys.filter((key) =>
+                          selectedDetailKeys.includes(key),
+                        );
+                        const groupSelectedCount = groupSelectedKeys.length;
+                        const isGroupSelected =
+                          groupKeys.length > 0 &&
+                          groupSelectedCount === groupKeys.length;
+                        const colCount =
+                          group.items.length > 10
+                            ? 3
+                            : group.items.length > 5
+                              ? 2
+                              : 1;
+                        const chunkSize = Math.ceil(
+                          group.items.length / colCount,
+                        );
+                        const chunks = Array.from(
+                          { length: colCount },
+                          (_, colIdx) =>
+                            group.items.slice(
+                              colIdx * chunkSize,
+                              (colIdx + 1) * chunkSize,
+                            ),
+                        ).filter((chunk) => chunk.length > 0);
+
+                        return (
+                          <div
+                            key={group.subjectKey}
+                            className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <label className="flex cursor-pointer items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={isGroupSelected}
+                                  onChange={() => toggleSubjectGroup(groupKeys)}
+                                  aria-label={`Pilih semua kelas mapel ${group.subjectName}`}
+                                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                />
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  Mapel:
+                                </span>
+                                <span className="font-bold text-slate-800">
+                                  {group.subjectName}
+                                </span>
+                                {!group.isActive && (
+                                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    Nonaktif
+                                  </span>
+                                )}
+                                <span className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                                  {group.items.length} kelas
+                                </span>
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  data-module-action
+                                  data-action-variant="soft"
+                                  data-action-tone="info"
+                                  type="button"
+                                  disabled={
+                                    teachersUnavailable ||
+                                    bulkDeleting ||
+                                    assignmentSaving ||
+                                    assignmentUncertain
+                                  }
+                                  onClick={() =>
+                                    openEdit(
+                                      detailTeacher,
+                                      group.subjectKey,
+                                      true,
+                                    )
+                                  }
+                                  data-tooltip={`Edit Penugasan ${group.subjectName}`}
+                                  aria-label={`Edit penugasan ${group.subjectName}`}
+                                >
+                                  <i
+                                    aria-hidden="true"
+                                    className="fa-solid fa-pen"
+                                  />
+                                </button>
+                                <button
+                                  data-module-action
+                                  data-action-variant="soft"
+                                  data-action-tone="primary"
+                                  type="button"
+                                  disabled={
+                                    teachersUnavailable ||
+                                    bulkDeleting ||
+                                    assignmentSaving ||
+                                    assignmentUncertain
+                                  }
+                                  onClick={() => {
+                                    setForm({
+                                      ...empty,
+                                      guruId:
+                                        detailTeacher.guruId ||
+                                        detailTeacher.id ||
+                                        "",
+                                      kode:
+                                        detailTeacher.kodeKurikulum ||
+                                        detailTeacher.username ||
+                                        "",
+                                      nama: detailTeacher.nama || "",
+                                    });
+                                    setIsAddModalOpen(true);
+                                  }}
+                                  data-tooltip="Tambah Penugasan"
+                                  aria-label="Tambah Penugasan"
+                                >
+                                  <i
+                                    aria-hidden="true"
+                                    className="fa-solid fa-plus"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    teachersUnavailable ||
+                                    groupSelectedCount === 0 ||
+                                    bulkDeleting ||
+                                    assignmentSaving ||
+                                    assignmentUncertain
+                                  }
+                                  onClick={() =>
+                                    handleDeleteSelectedAssignments(
+                                      detailTeacher,
+                                      groupSelectedKeys,
+                                    )
+                                  }
+                                  data-tooltip={
+                                    groupSelectedCount > 0
+                                      ? `${groupSelectedCount} penugasan terpilih`
+                                      : "Centang data untuk menghapus"
+                                  }
+                                  aria-label={
+                                    groupSelectedCount > 0
+                                      ? `Hapus ${groupSelectedCount} penugasan terpilih`
+                                      : "Hapus penugasan terpilih"
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+                                >
+                                  <i
+                                    aria-hidden="true"
+                                    className="fa-solid fa-trash"
+                                  />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div
+                              className={`grid grid-cols-1 gap-2 p-2.5 ${colCount === 3 ? "md:grid-cols-2 lg:grid-cols-3" : colCount === 2 ? "md:grid-cols-2" : ""}`}
+                            >
+                              {chunks.map((chunk, chunkIdx) => {
+                                const chunkKeys = chunk.map(
+                                  (item) => item.rowKey,
+                                );
+                                const isChunkSelected =
+                                  chunkKeys.length > 0 &&
+                                  chunkKeys.every((key) =>
+                                    selectedDetailKeys.includes(key),
+                                  );
+                                return (
+                                  <div
+                                    key={chunkIdx}
+                                    className="overflow-x-auto rounded-lg border border-slate-200"
+                                  >
+                                    <table className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">
+                                      <thead className="bg-slate-100 text-[11px] font-bold">
+                                        <tr>
+                                          <th
+                                            scope="col"
+                                            className="w-8 text-center"
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={isChunkSelected}
+                                              onChange={() =>
+                                                toggleSubjectGroup(chunkKeys)
+                                              }
+                                              aria-label={`Pilih semua kelas pada tabel ${chunkIdx + 1}`}
+                                              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                            />
+                                          </th>
+                                          <th
+                                            scope="col"
+                                            className="w-10 text-center"
+                                          >
+                                            No
+                                          </th>
+                                          <th scope="col">Kelas</th>
+                                          <th
+                                            scope="col"
+                                            className="w-16 text-center"
+                                          >
+                                            Aksi
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-200">
+                                        {chunk.map(
+                                          (
+                                            { classId, subjectKey, rowKey },
+                                            itemIdx,
+                                          ) => {
+                                            const rowNumber =
+                                              chunkIdx * chunkSize +
+                                              itemIdx +
+                                              1;
+                                            const isChecked =
+                                              selectedDetailKeys.includes(
+                                                rowKey,
+                                              );
+                                            return (
+                                              <tr
+                                                key={rowKey}
+                                                className={
+                                                  isChecked
+                                                    ? "bg-brand-50/40"
+                                                    : "hover:bg-slate-50"
+                                                }
+                                              >
+                                                <td className="text-center">
+                                                  <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() =>
+                                                      toggleDetailRow(rowKey)
+                                                    }
+                                                    aria-label={`Pilih ${classId}`}
+                                                    className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                                                  />
+                                                </td>
+                                                <td className="text-center font-mono text-slate-500">
+                                                  {rowNumber}
+                                                </td>
+                                                <td className="font-bold text-brand-700">
+                                                  {classId}
+                                                  {isSuperAdmin &&
+                                                    waliPresence.includes(
+                                                      classId,
+                                                    ) && (
+                                                      <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
+                                                        Wali aktif
+                                                      </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                  <div className="flex items-center justify-center gap-1">
+                                                    {deletingKey === rowKey ? (
+                                                      <>
+                                                        <button
+                                                          type="button"
+                                                          disabled={
+                                                            teachersUnavailable ||
+                                                            bulkDeleting ||
+                                                            assignmentSaving ||
+                                                            assignmentUncertain
+                                                          }
+                                                          onClick={() =>
+                                                            handleRemoveAssignment(
+                                                              detailTeacher.username,
+                                                              classId,
+                                                              subjectKey,
+                                                            )
+                                                          }
+                                                          data-tooltip="Konfirmasi Hapus"
+                                                          aria-label={`Konfirmasi hapus ${classId}`}
+                                                          className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"
+                                                        >
+                                                          <i
+                                                            aria-hidden="true"
+                                                            className="fa-solid fa-check"
+                                                          />
+                                                        </button>
+                                                        <button
+                                                          type="button"
+                                                          onClick={() =>
+                                                            setDeletingKey(null)
+                                                          }
+                                                          data-tooltip="Batal"
+                                                          aria-label="Batal hapus"
+                                                          className="module-action border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                                        >
+                                                          <i
+                                                            aria-hidden="true"
+                                                            className="fa-solid fa-xmark"
+                                                          />
+                                                        </button>
+                                                      </>
+                                                    ) : (
+                                                      <button
+                                                        type="button"
+                                                        disabled={
+                                                          teachersUnavailable ||
+                                                          bulkDeleting ||
+                                                          assignmentSaving ||
+                                                          assignmentUncertain
+                                                        }
+                                                        onClick={() =>
+                                                          setDeletingKey(rowKey)
+                                                        }
+                                                        data-tooltip="Hapus Penugasan"
+                                                        aria-label={`Hapus ${classId}`}
+                                                        className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                                      >
+                                                        <i
+                                                          aria-hidden="true"
+                                                          className="fa-solid fa-trash"
+                                                        />
+                                                      </button>
+                                                    )}
+                                                  </div>
+                                                </td>
+                                              </tr>
+                                            );
+                                          },
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailTeacherCode(null);
+                      setDeletingKey(null);
+                      setSelectedDetailKeys([]);
+                    }}
+                    className="module-control"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       {isTeacherModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
-          <div role="dialog" aria-modal="true" aria-labelledby="add-teacher-title" className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-teacher-title"
+            className="w-full max-w-lg space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div><p className="text-[10px] font-bold uppercase text-brand-600">Data Guru</p><h2 id="add-teacher-title" className="text-base font-black text-slate-800">Tambah Guru Mapel</h2><p className="mt-1 text-xs text-slate-500">Tambahkan guru terlebih dahulu; penugasan kelas dan mata pelajaran diatur terpisah.</p></div>
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral" type="button" onClick={() => setIsTeacherModalOpen(false)} disabled={savingTeacher} aria-label="Tutup"><i aria-hidden="true" className="fa-solid fa-xmark" /></button>
+              <div>
+                <p className="text-[10px] font-bold uppercase text-brand-600">
+                  Data Guru
+                </p>
+                <h2
+                  id="add-teacher-title"
+                  className="text-base font-black text-slate-800"
+                >
+                  Tambah Guru Mapel
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tambahkan guru terlebih dahulu; penugasan kelas dan mata
+                  pelajaran diatur terpisah.
+                </p>
+              </div>
+              <button
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="neutral"
+                type="button"
+                onClick={() => setIsTeacherModalOpen(false)}
+                disabled={savingTeacher}
+                aria-label="Tutup"
+              >
+                <i aria-hidden="true" className="fa-solid fa-xmark" />
+              </button>
             </div>
             <form className="space-y-3" onSubmit={handleAddTeacher}>
               {uncertainNotice}
-              <label className="block space-y-1 text-xs font-bold text-slate-600"><span>Kode Guru</span><input required inputMode="numeric" pattern="[0-9]{1,16}" maxLength={16} className="module-control w-full" placeholder="Contoh: 35" value={newTeacher.kode} onChange={event => setNewTeacher({ ...newTeacher, kode: event.target.value })} /></label>
-              <label className="block space-y-1 text-xs font-bold text-slate-600"><span>Nama Lengkap Guru</span><input required maxLength={160} className="module-control w-full" placeholder="Nama lengkap beserta gelar" value={newTeacher.nama} onChange={event => setNewTeacher({ ...newTeacher, nama: event.target.value })} /></label>
-              <p className="text-xs text-slate-500">Jika guru sudah tercatat sebagai wali kelas, akun yang sama akan digunakan.</p>
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3"><button type="button" className="module-control" disabled={savingTeacher} onClick={() => setIsTeacherModalOpen(false)}>Batal</button><button type="submit" disabled={teachersUnavailable || savingTeacher || assignmentUncertain} className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{savingTeacher ? 'Menyimpan...' : 'Simpan Guru'}</button></div>
+              <label className="block space-y-1 text-xs font-bold text-slate-600">
+                <span>Kode Guru</span>
+                <input
+                  required
+                  inputMode="numeric"
+                  pattern="[0-9]{1,16}"
+                  maxLength={16}
+                  className="module-control w-full"
+                  placeholder="Contoh: 35"
+                  value={newTeacher.kode}
+                  onChange={(event) =>
+                    setNewTeacher({ ...newTeacher, kode: event.target.value })
+                  }
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-slate-600">
+                <span>Nama Lengkap Guru</span>
+                <input
+                  required
+                  maxLength={160}
+                  className="module-control w-full"
+                  placeholder="Nama lengkap beserta gelar"
+                  value={newTeacher.nama}
+                  onChange={(event) =>
+                    setNewTeacher({ ...newTeacher, nama: event.target.value })
+                  }
+                />
+              </label>
+              <p className="text-xs text-slate-500">
+                Jika guru sudah tercatat sebagai wali kelas, akun yang sama akan
+                digunakan.
+              </p>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  className="module-control"
+                  disabled={savingTeacher}
+                  onClick={() => setIsTeacherModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    teachersUnavailable || savingTeacher || assignmentUncertain
+                  }
+                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {savingTeacher ? "Menyimpan..." : "Simpan Guru"}
+                </button>
+              </div>
             </form>
           </div>
         </div>
       )}
-
       {/* Modal Edit Penugasan Guru */}
       {editing && (
         <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
@@ -1028,7 +2665,10 @@ export default function GuruMapelPage() {
                 title={`Edit Penugasan (${editing.nama})`}
                 description="Perbarui semua rombel untuk penugasan mapel yang dibuka."
               />
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral"
+              <button
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="neutral"
                 type="button"
                 onClick={() => setEditing(null)}
                 data-tooltip="Tutup Modal"
@@ -1040,9 +2680,33 @@ export default function GuruMapelPage() {
 
             <form className="space-y-3" onSubmit={handleUpdateAssignment}>
               {uncertainNotice}
-              {editingStale && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Daftar guru atau penugasan berubah. Bandingkan data terbaru dengan pilihan Anda sebelum menyimpan. <button type="button" className="font-bold underline" disabled={comparisonLoading || assignmentSaving || teachersUnavailable} onClick={inspectLatestAssignment}>{comparisonLoading || !teachersLoaded ? 'Memuat...' : 'Lihat Data Terbaru'}</button></div>}
+              {editingStale && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                >
+                  Daftar guru atau penugasan berubah. Bandingkan data terbaru
+                  dengan pilihan Anda sebelum menyimpan.{" "}
+                  <button
+                    type="button"
+                    className="font-bold underline"
+                    disabled={
+                      comparisonLoading ||
+                      assignmentSaving ||
+                      teachersUnavailable
+                    }
+                    onClick={inspectLatestAssignment}
+                  >
+                    {comparisonLoading || !teachersLoaded
+                      ? "Memuat..."
+                      : "Lihat Data Terbaru"}
+                  </button>
+                </div>
+              )}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-600 block">Nama Lengkap Guru</label>
+                <label className="text-[11px] font-bold text-slate-600 block">
+                  Nama Lengkap Guru
+                </label>
                 <input
                   required
                   aria-label="Nama guru"
@@ -1053,15 +2717,46 @@ export default function GuruMapelPage() {
                 />
               </div>
 
-              <TeacherAssignmentFields classes={allClasses} subjects={allMapel.filter(subject => subject.key === editing.mapel || (editingBaselineRef.current?.assignments || []).some(item => item.subjectKey === subject.key))} value={editing} onChange={next => {
-                if (next.mapel !== editing.mapel) {
-                  const teacher = editingBaselineRef.current;
-                  setEditing({ ...next, oldSubjectKey: next.mapel, classIds: [...new Set((teacher?.assignments || []).filter(item => item.subjectKey === next.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId))] });
-                } else setEditing(next);
-              }} />
-              {editing.oldSubjectKey && !activeSubjectKeys.has(editing.oldSubjectKey) && (
-                <p className="text-xs text-slate-600">Mapel penugasan ini nonaktif. Pilih mapel aktif untuk menyimpan perubahan.</p>
-              )}
+              <TeacherAssignmentFields
+                classes={allClasses}
+                subjects={allMapel.filter(
+                  (subject) =>
+                    subject.key === editing.mapel ||
+                    (editingBaselineRef.current?.assignments || []).some(
+                      (item) => item.subjectKey === subject.key,
+                    ),
+                )}
+                value={editing}
+                onChange={(next) => {
+                  if (next.mapel !== editing.mapel) {
+                    const teacher = editingBaselineRef.current;
+                    setEditing({
+                      ...next,
+                      oldSubjectKey: next.mapel,
+                      classIds: [
+                        ...new Set(
+                          (teacher?.assignments || [])
+                            .filter(
+                              (item) =>
+                                item.subjectKey === next.mapel &&
+                                allClasses.some(
+                                  (cls) => cls.id === item.classId,
+                                ),
+                            )
+                            .map((item) => item.classId),
+                        ),
+                      ],
+                    });
+                  } else setEditing(next);
+                }}
+              />
+              {editing.oldSubjectKey &&
+                !activeSubjectKeys.has(editing.oldSubjectKey) && (
+                  <p className="text-xs text-slate-600">
+                    Mapel penugasan ini nonaktif. Pilih mapel aktif untuk
+                    menyimpan perubahan.
+                  </p>
+                )}
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
@@ -1073,7 +2768,13 @@ export default function GuruMapelPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={teachersUnavailable || editingStale || assignmentSaving || assignmentUncertain || !activeSubjectKeys.has(editing.mapel)}
+                  disabled={
+                    teachersUnavailable ||
+                    editingStale ||
+                    assignmentSaving ||
+                    assignmentUncertain ||
+                    !activeSubjectKeys.has(editing.mapel)
+                  }
                   className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
@@ -1084,20 +2785,70 @@ export default function GuruMapelPage() {
           </div>
         </div>
       )}
-
-      {comparison && <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/80 p-4">
-        <section role="dialog" aria-modal="true" aria-labelledby="teacher-comparison-title" className="module-panel w-full max-w-2xl space-y-3 text-xs">
-          <h2 id="teacher-comparison-title" className="text-base font-black">Bandingkan Penugasan Guru</h2>
-          {comparison.teacher ? <>
-            <p>Guru terbaru: <strong>{comparison.teacher.nama}</strong></p>
-            <p>Penugasan terbaru untuk mapel yang diedit: <strong>{comparison.latestClasses.join(', ') || 'Belum ada'}</strong></p>
-            <p>Pilihan Anda: <strong>{comparison.chosenClasses.join(', ') || 'Belum ada'}</strong></p>
-            <p className="text-slate-600">{comparison.latestClasses.length ? 'Periksa pilihan Anda. Perubahan baru setelah pemeriksaan tetap akan diperiksa server saat disimpan.' : 'Penugasan mapel asal sudah dihapus. Tutup formulir dan gunakan Tambah Penugasan jika perlu membuat penugasan baru.'}</p>
-          </> : <p role="alert">Guru tidak lagi tersedia. Tutup formulir dan periksa daftar guru.</p>}
-          <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={() => setComparison(null)}>Kembali</button><button type="button" className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50" disabled={!comparison.teacher || !comparison.latestClasses.length || teachersUnavailable} onClick={acceptLatestAssignment}>Gunakan Data Terbaru</button></div>
-        </section>
-      </div>}
-
+      {comparison && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/80 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="teacher-comparison-title"
+            className="module-panel w-full max-w-2xl space-y-3 text-xs"
+          >
+            <h2 id="teacher-comparison-title" className="text-base font-black">
+              Bandingkan Penugasan Guru
+            </h2>
+            {comparison.teacher ? (
+              <>
+                <p>
+                  Guru terbaru: <strong>{comparison.teacher.nama}</strong>
+                </p>
+                <p>
+                  Penugasan terbaru untuk mapel yang diedit:{" "}
+                  <strong>
+                    {comparison.latestClasses.join(", ") || "Belum ada"}
+                  </strong>
+                </p>
+                <p>
+                  Pilihan Anda:{" "}
+                  <strong>
+                    {comparison.chosenClasses.join(", ") || "Belum ada"}
+                  </strong>
+                </p>
+                <p className="text-slate-600">
+                  {comparison.latestClasses.length
+                    ? "Periksa pilihan Anda. Perubahan baru setelah pemeriksaan tetap akan diperiksa server saat disimpan."
+                    : "Penugasan mapel asal sudah dihapus. Tutup formulir dan gunakan Tambah Penugasan jika perlu membuat penugasan baru."}
+                </p>
+              </>
+            ) : (
+              <p role="alert">
+                Guru tidak lagi tersedia. Tutup formulir dan periksa daftar
+                guru.
+              </p>
+            )}
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button
+                type="button"
+                className="module-control"
+                onClick={() => setComparison(null)}
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50"
+                disabled={
+                  !comparison.teacher ||
+                  !comparison.latestClasses.length ||
+                  teachersUnavailable
+                }
+                onClick={acceptLatestAssignment}
+              >
+                Gunakan Data Terbaru
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {/* Modal Tambah Penugasan Guru */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
@@ -1109,7 +2860,10 @@ export default function GuruMapelPage() {
                 title="Tambah Penugasan Guru Mapel"
                 description="Masukkan data guru, pilih mata pelajaran, lalu centang semua rombel yang diampu."
               />
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral"
+              <button
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="neutral"
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
                 data-tooltip="Tutup Modal"
@@ -1122,55 +2876,142 @@ export default function GuruMapelPage() {
             {uncertainNotice}
             <form
               className="space-y-3"
-              onSubmit={async event => {
+              onSubmit={async (event) => {
                 event.preventDefault();
-                const rows = form.classIds.map(kelas => ({ kode: form.kode, nama: form.nama, kelas, mapel: form.mapel }));
+                const rows = form.classIds.map((kelas) => ({
+                  kode: form.kode,
+                  nama: form.nama,
+                  kelas,
+                  mapel: form.mapel,
+                }));
                 if (await saveRows(rows)) setIsAddModalOpen(false);
               }}
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 block">Kode Guru</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Kode Guru
+                  </label>
                   <select
                     required
                     aria-label="Kode guru"
                     className="module-control w-full"
                     value={form.kode}
-                    onChange={event => {
-                      const teacher = teachersList.find(item => item.kodeKurikulum === event.target.value);
-                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '', classIds: (teacher?.assignments || []).filter(item => item.subjectKey === form.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
+                    onChange={(event) => {
+                      const teacher = teachersList.find(
+                        (item) => item.kodeKurikulum === event.target.value,
+                      );
+                      setForm({
+                        ...form,
+                        kode: teacher?.kodeKurikulum || "",
+                        nama: teacher?.nama || "",
+                        guruId: teacher ? String(teacher.id) : "",
+                        classIds: (teacher?.assignments || [])
+                          .filter(
+                            (item) =>
+                              item.subjectKey === form.mapel &&
+                              allClasses.some((cls) => cls.id === item.classId),
+                          )
+                          .map((item) => item.classId),
+                      });
                     }}
                   >
                     <option value="">Pilih kode guru</option>
-                    {teachersList.filter(item => item.kodeKurikulum).sort((a, b) => Number(a.kodeKurikulum) - Number(b.kodeKurikulum)).map(item => <option key={item.id} value={item.kodeKurikulum}>{item.kodeKurikulum}</option>)}
+                    {teachersList
+                      .filter((item) => item.kodeKurikulum)
+                      .sort(
+                        (a, b) =>
+                          Number(a.kodeKurikulum) - Number(b.kodeKurikulum),
+                      )
+                      .map((item) => (
+                        <option key={item.id} value={item.kodeKurikulum}>
+                          {item.kodeKurikulum}
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 block">Nama Lengkap Guru</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Nama Lengkap Guru
+                  </label>
                   <select
                     required
                     aria-label="Nama guru"
                     className="module-control w-full"
                     value={form.guruId}
-                    onChange={event => {
-                      const teacher = teachersList.find(item => String(item.id) === event.target.value);
-                      setForm({ ...form, kode: teacher?.kodeKurikulum || '', nama: teacher?.nama || '', guruId: teacher ? String(teacher.id) : '', classIds: (teacher?.assignments || []).filter(item => item.subjectKey === form.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
+                    onChange={(event) => {
+                      const teacher = teachersList.find(
+                        (item) => String(item.id) === event.target.value,
+                      );
+                      setForm({
+                        ...form,
+                        kode: teacher?.kodeKurikulum || "",
+                        nama: teacher?.nama || "",
+                        guruId: teacher ? String(teacher.id) : "",
+                        classIds: (teacher?.assignments || [])
+                          .filter(
+                            (item) =>
+                              item.subjectKey === form.mapel &&
+                              allClasses.some((cls) => cls.id === item.classId),
+                          )
+                          .map((item) => item.classId),
+                      });
                     }}
                   >
                     <option value="">Pilih guru</option>
-                    {teachersList.map(item => <option key={item.id} value={String(item.id)} disabled={!item.kodeKurikulum}>{item.nama}{item.kodeKurikulum ? ` (${item.kodeKurikulum})` : ' — belum memiliki kode'}</option>)}
+                    {teachersList.map((item) => (
+                      <option
+                        key={item.id}
+                        value={String(item.id)}
+                        disabled={!item.kodeKurikulum}
+                      >
+                        {item.nama}
+                        {item.kodeKurikulum
+                          ? ` (${item.kodeKurikulum})`
+                          : " — belum memiliki kode"}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
-              {teachersList.some(item => !item.kodeKurikulum) && <p className="text-xs text-slate-500">Guru yang belum memiliki kode kurikulum belum dapat dipilih.</p>}
+              {teachersList.some((item) => !item.kodeKurikulum) && (
+                <p className="text-xs text-slate-500">
+                  Guru yang belum memiliki kode kurikulum belum dapat dipilih.
+                </p>
+              )}
 
-              <TeacherAssignmentFields classes={allClasses} subjects={allMapel} value={form} lockedClassIds={(teachersList.find(item => String(item.id) === form.guruId)?.assignments || []).filter(item => item.subjectKey === form.mapel).map(item => item.classId)} onChange={next => {
-                if (next.mapel !== form.mapel) {
-                  const teacher = teachersList.find(item => String(item.id) === form.guruId);
-                  setForm({ ...next, classIds: (teacher?.assignments || []).filter(item => item.subjectKey === next.mapel && allClasses.some(cls => cls.id === item.classId)).map(item => item.classId) });
-                } else setForm(next);
-              }} />
-              <p className="text-[11px] text-slate-500">Rombel yang sudah ditugaskan tercentang dan hanya dapat diubah melalui tombol edit.</p>
+              <TeacherAssignmentFields
+                classes={allClasses}
+                subjects={allMapel}
+                value={form}
+                lockedClassIds={(
+                  teachersList.find((item) => String(item.id) === form.guruId)
+                    ?.assignments || []
+                )
+                  .filter((item) => item.subjectKey === form.mapel)
+                  .map((item) => item.classId)}
+                onChange={(next) => {
+                  if (next.mapel !== form.mapel) {
+                    const teacher = teachersList.find(
+                      (item) => String(item.id) === form.guruId,
+                    );
+                    setForm({
+                      ...next,
+                      classIds: (teacher?.assignments || [])
+                        .filter(
+                          (item) =>
+                            item.subjectKey === next.mapel &&
+                            allClasses.some((cls) => cls.id === item.classId),
+                        )
+                        .map((item) => item.classId),
+                    });
+                  } else setForm(next);
+                }}
+              />
+              <p className="text-[11px] text-slate-500">
+                Rombel yang sudah ditugaskan tercentang dan hanya dapat diubah
+                melalui tombol edit.
+              </p>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
@@ -1182,7 +3023,11 @@ export default function GuruMapelPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={teachersUnavailable || assignmentSaving || assignmentUncertain}
+                  disabled={
+                    teachersUnavailable ||
+                    assignmentSaving ||
+                    assignmentUncertain
+                  }
                   className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
@@ -1193,7 +3038,6 @@ export default function GuruMapelPage() {
           </div>
         </div>
       )}
-
       {/* Modal Import Excel Penugasan Guru */}
       {isImportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
@@ -1205,7 +3049,10 @@ export default function GuruMapelPage() {
                 title="Impor Penugasan Guru Mapel"
                 description="Unggah file Excel (.xlsx) berisi daftar penugasan guru mata pelajaran."
               />
-              <button data-module-action data-action-variant="soft" data-action-tone="neutral"
+              <button
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="neutral"
                 type="button"
                 onClick={() => setIsImportModalOpen(false)}
                 data-tooltip="Tutup Modal"
@@ -1226,13 +3073,18 @@ export default function GuruMapelPage() {
                 onChange={importFile}
                 className="sr-only"
               />
-              <label htmlFor="guru-mapel-excel-input" className="cursor-pointer space-y-2 block">
+              <label
+                htmlFor="guru-mapel-excel-input"
+                className="cursor-pointer space-y-2 block"
+              >
                 <div className="module-upload-icon">
                   <i className="fa-solid fa-file-arrow-up"></i>
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-800">
-                    {importFileName ? `${importFileName} (${importRows.length} baris)` : 'Pilih file Excel penugasan guru (.xlsx)'}
+                    {importFileName
+                      ? `${importFileName} (${importRows.length} baris)`
+                      : "Pilih file Excel penugasan guru (.xlsx)"}
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     Kode Guru, Nama Guru, Kelas, Bagian, dan Kode Mapel
@@ -1242,8 +3094,14 @@ export default function GuruMapelPage() {
             </div>
 
             <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-slate-500">Pilih kelas dan bagian secara terpisah, lalu pilih kode mapel aktif.</span>
-              <button data-module-action data-action-variant="soft" data-action-tone="success"
+              <span className="text-slate-500">
+                Pilih kelas dan bagian secara terpisah, lalu pilih kode mapel
+                aktif.
+              </span>
+              <button
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="success"
                 type="button"
                 disabled={teachersUnavailable}
                 onClick={downloadTemplate}
@@ -1264,7 +3122,12 @@ export default function GuruMapelPage() {
               </button>
               <button
                 type="button"
-                disabled={teachersUnavailable || assignmentSaving || assignmentUncertain || !importRows.length}
+                disabled={
+                  teachersUnavailable ||
+                  assignmentSaving ||
+                  assignmentUncertain ||
+                  !importRows.length
+                }
                 onClick={handleApplyImport}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
               >
@@ -1275,7 +3138,6 @@ export default function GuruMapelPage() {
           </div>
         </div>
       )}
-
     </div>
   );
 }

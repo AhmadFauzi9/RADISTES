@@ -6,7 +6,7 @@ import { useApp } from '@/context/AppContext';
 import SummaryCard from '@/components/common/SummaryCard';
 import RankingCard, { RankingList } from '@/components/grades/RankingCard';
 import SubjectRankingCard from '@/components/grades/SubjectRankingCard';
-import { activeTeacherAssignments, gradeSummary, teachingAssignments } from '@/lib/teaching';
+import { activeTeacherAssignments, gradeSummary, teachingAssignments, topClassStudents } from '@/lib/teaching';
 import { hitungStatistikSiswa } from '@/lib/masterData';
 import { dashboardClassStatistics, dashboardTaughtTotals } from '@/lib/dashboardStatistics';
 import DataLoadAlert from '@/components/common/DataLoadAlert';
@@ -55,9 +55,7 @@ export default function DashboardPage() {
   // Rata-rata keseluruhan kelas
   const { average: classAvg, highest: maxScore, lowest: minScore } = dashboardClassStatistics(currentLeger, allMapel);
 
-  const topStudents = currentLeger.filter(student => student.countFilled > 0)
-    .sort((a, b) => (b.totalNilai || 0) - (a.totalNilai || 0) || (b.rataRata || 0) - (a.rataRata || 0))
-    .slice(0, 3);
+  const topStudents = topClassStudents(currentLeger);
 
   const isClassLocked = classStatus[selectedClassId]?.isLocked;
   const deadline = new Date(schoolSettings.deadlineSetor);

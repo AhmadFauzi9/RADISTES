@@ -85,7 +85,7 @@ func validateReportArchiveSource(source reportArchiveSource) error {
 		seen[student.ID] = true
 		for _, subject := range activeIDs {
 			score := archiveSubjectGrade(grades[student.ID], subject)
-			if score == nil || math.IsNaN(*score) || math.IsInf(*score, 0) || *score < 0 || *score > 100 {
+			if score == nil || math.IsNaN(*score) || math.IsInf(*score, 0) || *score <= 0 || *score > 100 {
 				return studentInputError(fmt.Sprintf("Nilai %s untuk NIS %s belum lengkap atau tidak valid.", subject, student.NIS))
 			}
 		}

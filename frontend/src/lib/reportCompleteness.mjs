@@ -1,3 +1,5 @@
+import { subjectGrade } from './masterData.js';
+
 export const reportSupportGroups = [
   { key: 'wajibPengembanganDiri', label: 'Pengembangan diri' },
   { key: 'wajibAkhlak', label: 'Akhlak dan kepribadian' },
@@ -8,9 +10,15 @@ export const reportSupportGroups = [
 const filled = value => value !== null && value !== undefined && String(value).trim() !== '';
 const predikat = value => /^[A-Z][+-]?(?=$|\s|\()/u.test(String(value ?? '').trim().toUpperCase());
 
-export function reportSupportMissing(students, settings) {
+export function reportSupportMissing(students, settings, subjects = []) {
   return students.flatMap(student => {
     const missing = [];
+    for (const subject of subjects) {
+      const score = subjectGrade(student.grades, subject.key);
+      if (score === '' || !Number.isFinite(score) || score <= 0 || score > 100) {
+        missing.push({ key: 'nilaiMapel', field: `Nilai ${subject.name || subject.key}`, required: true });
+      }
+    }
     const add = (key, field, absent) => { if (absent) missing.push({ key, field, required: settings?.[key] === 'true' }); };
     add('wajibPengembanganDiri', 'Jenis pengembangan diri', !filled(student.pengembanganDiri?.jenis));
     add('wajibPengembanganDiri', 'Predikat pengembangan diri', !predikat(student.pengembanganDiri?.nilai));
@@ -36,7 +44,7 @@ function supportFingerprint(student) {
 
 // Fail closed if another session changed the policy or report support while
 // the current page was open. Read only classes the current account can access.
-export async function verifyReportSupportCurrent({ students, settings, periodId, classIds, readSettings, readLedger }) {
+export async function verifyReportSupportCurrent({ students, settings, subjects = [], periodId, classIds, readSettings, readLedger }) {
   if (!periodId || !students.length) throw new Error('Konteks raport belum tersedia. Muat ulang data.');
   const classes = [...new Set(students.map(item => item.studentClassId || item.kelas))];
   if (classes.some(key => !key || !classIds?.[key])) throw new Error('Kelas raport belum tersedia. Muat ulang data.');
@@ -50,5 +58,14 @@ export async function verifyReportSupportCurrent({ students, settings, periodId,
     if (!Array.isArray(ledger?.pendukung)) throw new Error('Data pendukung belum dapat diperiksa. Coba lagi.');
     const server = ledger.pendukung.find(item => item.siswa_id === student.id)?.data || {};
     if (supportFingerprint(student) !== supportFingerprint(server)) throw new Error(`Data pendukung NIS ${student.nis} berubah. Muat ulang data raport sebelum melanjutkan.`);
+    if (subjects.length) {
+      if (!Array.isArray(ledger.nilai)) throw new Error('Nilai raport belum dapat diperiksa. Coba lagi.');
+      const grades = Object.fromEntries(ledger.nilai.filter(item => item.siswa_id === student.id).map(item => [item.mapel_kode, item.nilai]));
+      for (const subject of subjects) {
+        if (subjectGrade(student.grades, subject.key) !== subjectGrade(grades, subject.key)) {
+          throw new Error(`Nilai ${subject.name || subject.key} untuk NIS ${student.nis} berubah. Muat ulang data raport sebelum melanjutkan.`);
+        }
+      }
+    }
   }
 }

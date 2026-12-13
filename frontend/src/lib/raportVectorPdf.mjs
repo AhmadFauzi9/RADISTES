@@ -3,6 +3,29 @@ import { RAPORT_PAPER } from './raportPrint.js';
 const fontCache = new Map();
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
 
+// Raster assets need only enough pixels for their actual physical footprint.
+// Text and table lines are independent PDF primitives and are not resampled.
+export function raportImageRasterSize(sourceWidth, sourceHeight, widthMM, heightMM) {
+  if (![sourceWidth, sourceHeight, widthMM, heightMM].every(value => Number.isFinite(value) && value > 0)) throw new Error('Ukuran gambar Raport tidak valid.');
+  const pixelsPerMM = 300 / 25.4;
+  const ratio = Math.min(1, 1600 / Math.max(sourceWidth, sourceHeight), widthMM * pixelsPerMM / sourceWidth, heightMM * pixelsPerMM / sourceHeight);
+  return {width:Math.max(1, Math.round(sourceWidth * ratio)), height:Math.max(1, Math.round(sourceHeight * ratio))};
+}
+
+// Collapsed row borders stop at cells spanning across that row boundary.
+export function raportRowBorderSegments(rect, side, spans = []) {
+  const position = side === 'Top' ? rect.top : rect.bottom;
+  let intervals = [[rect.left, rect.right]];
+  for (const cell of spans) {
+    if (cell.top >= position - 0.25 || cell.bottom <= position + 0.25) continue;
+    intervals = intervals.flatMap(([left, right]) => {
+      if (cell.right <= left || cell.left >= right) return [[left, right]];
+      return [[left, Math.min(right, cell.left)], [Math.max(left, cell.right), right]].filter(([a, b]) => b - a > 0.25);
+    });
+  }
+  return intervals.map(([left, right]) => [left, position, right, position]);
+}
+
 function cssColor(value) {
   const match = String(value).match(/rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/);
   if (!match) return null;
@@ -74,39 +97,55 @@ export function createRaportVectorRenderer(pdf) {
     const left = (paperWidth - root.width * scale) / 2;
     const x = value => left + (value - root.left) * scale;
     const y = value => marginY + (value - root.top) * scale;
-    const elements = [sheet, ...sheet.querySelectorAll('*')];
-    for (const element of elements) {
-      const style = getComputedStyle(element), rect = element.getBoundingClientRect();
-      if (!rect.width || !rect.height || style.visibility === 'hidden') continue;
+    const boxes = [sheet, ...sheet.querySelectorAll('*')].map(element => ({element,style:getComputedStyle(element),rect:element.getBoundingClientRect()}))
+      .filter(({style,rect}) => rect.width && rect.height && style.visibility !== 'hidden');
+    // Paint all backgrounds first: a later TR background must not erase the
+    // lower half of a border belonging to an earlier rowspan cell.
+    for (const {style,rect} of boxes) {
       const background = cssColor(style.backgroundColor);
       if (background) { pdf.setFillColor(...background); pdf.rect(x(rect.left), y(rect.top), rect.width * scale, rect.height * scale, 'F'); }
+    }
+    const rowSpans = new WeakMap();
+    for (const {element,style,rect} of boxes) {
       for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
         const width = parseFloat(style[`border${side}Width`]), shade = cssColor(style[`border${side}Color`]);
         if (!width || !shade || style[`border${side}Style`] === 'none') continue;
         pdf.setDrawColor(...shade);
         pdf.setLineWidth(Math.max(0.06, width * scale));
         const points = side === 'Top' ? [rect.left, rect.top, rect.right, rect.top] : side === 'Bottom' ? [rect.left, rect.bottom, rect.right, rect.bottom] : side === 'Left' ? [rect.left, rect.top, rect.left, rect.bottom] : [rect.right, rect.top, rect.right, rect.bottom];
-        pdf.line(x(points[0]), y(points[1]), x(points[2]), y(points[3]));
+        let segments = [points];
+        if (element.tagName === 'TR' && (side === 'Top' || side === 'Bottom')) {
+          const table = element.closest('table');
+          if (table && getComputedStyle(table).borderCollapse === 'collapse') {
+            if (!rowSpans.has(table)) rowSpans.set(table, [...table.querySelectorAll('th[rowspan], td[rowspan]')]
+              .filter(cell => cell.closest('table') === table && cell.rowSpan !== 1).map(cell => cell.getBoundingClientRect()));
+            segments = raportRowBorderSegments(rect, side, rowSpans.get(table));
+          }
+        }
+        for (const line of segments) pdf.line(x(line[0]), y(line[1]), x(line[2]), y(line[3]));
       }
     }
     // Draw images before text so signatures cannot conceal the printed name.
     for (const image of sheet.querySelectorAll('img')) {
       const style = getComputedStyle(image), rect = image.getBoundingClientRect();
       if (!rect.width || !rect.height || !image.naturalWidth || !image.naturalHeight) throw new Error('Gambar Raport tidak dapat digambar.');
-      const crop = imageCrop(image, style), resolution = Math.min(1, 1600 / Math.max(crop.width, crop.height));
+      const crop = imageCrop(image, style);
+      const contain = style.objectFit === 'contain' || style.objectFit === 'scale-down';
+      const ratio = contain ? Math.min(rect.width / crop.width, rect.height / crop.height) : null;
+      const width = ratio ? crop.width * ratio : rect.width, height = ratio ? crop.height * ratio : rect.height;
+      const pixels = raportImageRasterSize(crop.width, crop.height, width * scale, height * scale);
       const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(crop.width * resolution));
-      canvas.height = Math.max(1, Math.round(crop.height * resolution));
+      canvas.width = pixels.width;
+      canvas.height = pixels.height;
       try {
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Gambar Raport tidak dapat diproses.');
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
         context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
-        const contain = style.objectFit === 'contain' || style.objectFit === 'scale-down';
-        const ratio = contain ? Math.min(rect.width / crop.width, rect.height / crop.height) : null;
-        const width = ratio ? crop.width * ratio : rect.width, height = ratio ? crop.height * ratio : rect.height;
         const position = style.objectPosition.split(/\s+/), fraction = (value, fallback) => value?.endsWith('%') ? parseFloat(value) / 100 : fallback;
         const imageX = rect.left + (rect.width - width) * fraction(position[0], 0.5), imageY = rect.top + (rect.height - height) * fraction(position[1], 0.5);
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x(imageX), y(imageY), width * scale, height * scale, undefined, 'FAST');
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x(imageX), y(imageY), width * scale, height * scale, undefined, 'SLOW');
       } finally { canvas.width = 0; canvas.height = 0; }
     }
     const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);

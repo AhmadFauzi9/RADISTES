@@ -6,7 +6,7 @@
 
 **Cakupan:** pekerjaan yang teridentifikasi dari pemeriksaan rencana, dokumentasi, dan kode terkait. Daftar ini bukan hasil audit menyeluruh setiap baris kode atau bukti bahwa aplikasi siap dipakai secara resmi. Kondisi dapat berubah setelah dokumen ini dibuat.
 
-Pemeriksaan frontend 13 Desember 2026: 178 tes lulus. Pemeriksaan Go sebelumnya: `go test ./...` lulus. Pada pemeriksaan Go tersebut variabel database uji tidak diisi, sehingga pengujian yang memerlukannya dilewati; hasil database sintetis sebelumnya dicatat pada butir terkait. `pnpm build` tidak dijalankan.
+Pemeriksaan frontend 13 Desember 2026: 182 tes lulus. Pemeriksaan Go sebelumnya: `go test ./...` lulus. Pada pemeriksaan Go tersebut variabel database uji tidak diisi, sehingga pengujian yang memerlukannya dilewati; hasil database sintetis sebelumnya dicatat pada butir terkait. `pnpm build` tidak dijalankan.
 
 Target awal tetap **satu rombel dan satu periode STS**, dari penyiapan data hingga cetak raport. Integrasi SI-MATSAMA merupakan tahap lanjutan. Perubahan tampilan atau perilaku mengikuti ketentuan persetujuan dalam pedoman proyek.
 
@@ -171,18 +171,7 @@ Target awal tetap **satu rombel dan satu periode STS**, dari penyiapan data hing
 
 48. [x] **Verifikasi layanan lingkungan nyata dengan data dummy.** Migrasi pada server MySQL yang dikonfigurasi dijalankan dua kali dan mempertahankan 30 siswa/450 nilai; HTTP memakai TCP, cookie dan sesi nyata. SMTP lokal dengan STARTTLS/verifikasi sertifikat/AUTH menerima dua email dummy; penolakan sertifikat, kredensial dan kode serta pencabutan sesi diuji. Koneksi/TLS/autentikasi SMTP asli dari .env lulus. Pada 14 Desember 2026, satu email dummy dikirim ke alamat yang ditentukan pemilik dan diterima server SMTP. Pemilik kemudian mengutip isi email, sehingga penerimaan oleh penerima terkonfirmasi; folder inbox/spam tidak disebutkan. Tidak ada pengiriman ulang. Hasil berlaku untuk lingkungan yang diuji, bukan jaminan semua penyedia/deployment. Bukti: [uji operasional](data-uji/README.md#uji-lingkungan-dan-email-dengan-data-dummy), [catatan penerimaan](data-uji/operasional/email-uji-20261214-receipt.json), [hasil uji](docs/hasil-uji-alur-sintetis.md).
 
-## Prioritas untuk alur satu rombel dan satu periode
-
-
-
-
-
-
-
-
-
-
-49. [ ] **Warnai nilai di bawah KKM pada raport.** Pemilik meminta warna merah pada angka nilai, terbilang nilai, dan keterangan ketercapaian ketika nilai di bawah KKM. Terapkan secara konsisten pada pratinjau, cetak, unduh PDF dan penerbitan baru; nilai kosong tidak dianggap di bawah KKM dan arsip yang telah diterbitkan tetap utuh. Periksa sumber KKM yang berlaku dan uji tampilan serta hasil cetak. Angka, terbilang dan ketercapaian kini memakai warna merah jika nilai di bawah KKM yang saat ini ditampilkan sebagai 70; nilai kosong tidak merah. Penanda template penerbitan dinaikkan ke raport-sts-v2 agar klien lama ditolak. Tes unit batas nilai dan API arsip lulus; tes HTTP dengan MariaDB sintetis menerima penerbitan v2 dan menolak versi lama, tetapi belum membuktikan isi visual PDF. Uji Chrome terhubung memeriksa warna angka, huruf dan ketercapaian pada pratinjau nilai 50, warna normal pada nilai 80, serta menerbitkan versi baru. PDF arsip sintetis dibuka pada penampil Chrome dan ketiga unsur nilai 50 terlihat merah. Uji browser tambahan memeriksa dokumen cetak Wali dan PDF unduhan Admin; penampil Chrome memperlihatkan ketiga unsur merah pada PDF unduhan. Pemeriksaan tambahan 13 Desember pada PDF unduhan satu siswa juga memperlihatkan ketiga unsur nilai 50 berwarna merah. **Sisa: warna pada printer fisik perlu diperiksa pengguna dan belum dinyatakan lulus.**
+49. [x] **Buat PDF raport dengan teks langsung dan ukuran kecil.** PDF memakai teks langsung. Pemilik melaporkan unduhan 829 KB tampil jernih di Foxit dan pada 14 Desember 2026 meminta butir ini dicentang dengan menerima tampilan Foxit sebagai pengganti syarat uji printer. Uji printer tidak dilakukan dan tidak dinyatakan lulus. Atas permintaan ukuran sekitar 400 KB, raster logo/tanda tangan disesuaikan dengan ukuran tampil sekitar 300 dpi (tanpa memperbesar sumber kecil), PNG memakai kompresi SLOW dan transparansi tetap dipertahankan; teks/tabel serta aset sumber tidak diubah. Sampel sintetis bergambar pindai turun dari 2.763.590 menjadi 438.225 byte (sekitar 428 KB); sampel gambar kecil sekitar 334 KB. Sebelum/sesudah memuat 318 instruksi teks yang identik dan satu halaman A4; penampil PDF Chrome diperiksa. 182 tes frontend, go test ./... dan go vet ./... lulus; sidik template diperbarui dan modal Arsip menampilkan Template sinkron. Ukuran 400 KB adalah sasaran, bukan jaminan semua berkas; PDF pemilik 829 KB tidak dianalisis langsung karena yang diberikan screenshot. Bukti: [hasil uji](docs/hasil-uji-alur-sintetis.md), [panduan raport](docs/menu/12-raport.md). **Perbaikan header 14 Desember:** pemilik mengonfirmasi ukuran 467 KB dan tetap jernih, lalu melaporkan garis header terputus. Pada data dummy penyebabnya terulang: latar baris kedua menimpa border sel rowspan. Renderer kini melukis seluruh latar sebelum border dan membatasi garis tengah pada sel yang tidak melintasi rowspan. PDF sebelum/sesudah mempunyai teks identik; header ditinjau di penampil PDF Chrome dan ukuran sampel tetap sekitar 334 KB. Sidik template diselaraskan. Atas permintaan pemilik berikutnya, predikat A/B/C/D sebelum keterangan akhlak ditambahkan pada keluaran baru. Pratinjau dan PDF empat pilihan diuji; sampel bertambah kurang dari 1 KiB, tanpa mengubah data tersimpan.
 
 
 
@@ -195,21 +184,34 @@ Target awal tetap **satu rombel dan satu periode STS**, dari penyiapan data hing
 
 
 
-
-
-
-
-50. [ ] **Buat PDF raport dengan teks langsung dan ukuran kecil.** Pemilik mengizinkan pustaka pihak ketiga dan menginginkan hasil seperti RDM: teks tersimpan sebagai teks PDF, bukan gambar seluruh halaman. Ukuran sekitar 150–500 KB per siswa menjadi sasaran awal, bukan batas wajib. Pembuat PDF teks langsung telah diterapkan. Uji browser terhubung dengan data sintetis berhasil mengunduh PDF dua siswa, menerbitkan arsip dan mengunduh kembali PDF arsip; nama dan nilai dapat diekstrak sebagai teks. Sampel satu siswa dengan 15 mapel sekitar 242 KB; PDF dua siswa sekitar 331 KB, dan PDF satu siswa dari arsip sekitar 217 KB. Uji digital tambahan 13 Desember memeriksa 15 mapel, nama/catatan panjang, apostrof Unicode, teks Arab, logo PNG/JPEG dan tanda tangan transparan pada unduhan serta penerbitan arsip. PDF satu siswa sekitar 406 KB; gabungan dua siswa 419–477 KB. Objek teks, ToUnicode/ActualText dan halaman A4 diperiksa; PDF sebenarnya ditinjau di penampil Chrome. **Sisa: pemeriksaan printer fisik oleh pemilik.** Sampel bukan jaminan semua gambar, Unicode atau pembaca PDF. Bukti dan batas: [hasil uji](docs/hasil-uji-alur-sintetis.md).
-
+50. [x] **Warnai nilai di bawah KKM pada raport.** Pemilik meminta warna merah pada angka nilai, terbilang nilai, dan keterangan ketercapaian ketika nilai di bawah KKM. Terapkan secara konsisten pada pratinjau, cetak, unduh PDF dan penerbitan baru; nilai kosong tidak dianggap di bawah KKM dan arsip yang telah diterbitkan tetap utuh. Periksa sumber KKM yang berlaku dan uji tampilan serta hasil cetak. Angka, terbilang dan ketercapaian kini memakai warna merah jika nilai di bawah KKM yang saat ini ditampilkan sebagai 70; nilai kosong tidak merah. Penanda template penerbitan dinaikkan ke raport-sts-v2 agar klien lama ditolak. Tes unit batas nilai dan API arsip lulus; tes HTTP dengan MariaDB sintetis menerima penerbitan v2 dan menolak versi lama, tetapi belum membuktikan isi visual PDF. Uji Chrome terhubung memeriksa warna angka, huruf dan ketercapaian pada pratinjau nilai 50, warna normal pada nilai 80, serta menerbitkan versi baru. PDF arsip sintetis dibuka pada penampil Chrome dan ketiga unsur nilai 50 terlihat merah. Uji browser tambahan memeriksa dokumen cetak Wali dan PDF unduhan Admin; penampil Chrome memperlihatkan ketiga unsur merah pada PDF unduhan. Pemeriksaan tambahan 13 Desember pada PDF unduhan satu siswa juga memperlihatkan ketiga unsur nilai 50 berwarna merah. **Konfirmasi pemilik, 14 Desember 2026:** pemilik menyatakan hasil uji cetak butir 50–51 sudah dikonfirmasi. Butir ditutup berdasarkan laporan pemilik; agen tidak mengoperasikan printer.
 
 
 
 
 
 
-51. [ ] **Uji keluaran raport A4 satu siswa dan massal.** Uji komponen sintetis di Chrome menghasilkan cetak dan unduhan A4, termasuk nama orang tua, catatan panjang, serta keberadaan logo dan dua tanda tangan contoh pada posisi kasar yang sesuai. Uji aplikasi terhubung memeriksa pratinjau, jumlah halaman unduhan satu dan tiga siswa, filter satu NIS, serta pemanggilan cetak wali. Uji browser dengan logo sintetis rusak memeriksa penolakan cetak dan unduh beserta pesannya. **Terhambat sebagian:** ketajaman tanda tangan nyata dan hasil cetak pada printer sekolah belum diperiksa karena perangkat tidak tersedia. Uji digital tambahan 13 Desember menghasilkan satu halaman A4 per siswa pada unduhan/arsip dan dua halaman pada gabungan dua siswa, dengan nama serta catatan panjang dan variasi aset. Bukti: [hasil uji sintetis](docs/hasil-uji-alur-sintetis.md), [panduan raport](docs/menu/12-raport.md).
 
-    **Dikerjakan pemilik:** pengujian yang membutuhkan perangkat lain, termasuk printer fisik, akan dilakukan sendiri oleh pemilik. Periksa satu raport dan keluaran massal pada kertas, termasuk ketajaman tanda tangan. Butir tetap belum dicentang sampai hasilnya diketahui. Pada pemeriksaan sebelumnya, kedua antrean Brother melaporkan `WorkOffline=True`; tidak ada dokumen yang dikirim ke printer.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+51. [x] **Uji keluaran raport A4 satu siswa dan massal.** Uji komponen sintetis di Chrome menghasilkan cetak dan unduhan A4, termasuk nama orang tua, catatan panjang, serta keberadaan logo dan dua tanda tangan contoh pada posisi kasar yang sesuai. Uji aplikasi terhubung memeriksa pratinjau, jumlah halaman unduhan satu dan tiga siswa, filter satu NIS, serta pemanggilan cetak wali. Uji browser dengan logo sintetis rusak memeriksa penolakan cetak dan unduh beserta pesannya. **Konfirmasi pemilik, 14 Desember 2026:** hasil uji cetak butir 50–51 telah dikonfirmasi pemilik. Butir ditutup berdasarkan laporan tersebut; model printer, bahan cetak, dan kasus nama yang sangat panjang tidak dirinci dalam konfirmasi. Uji digital tambahan 13 Desember menghasilkan satu halaman A4 per siswa pada unduhan/arsip dan dua halaman pada gabungan dua siswa, dengan nama serta catatan panjang dan variasi aset. Bukti: [hasil uji sintetis](docs/hasil-uji-alur-sintetis.md), [panduan raport](docs/menu/12-raport.md).
+
+    **Dikerjakan pemilik:** pengujian yang membutuhkan perangkat lain, termasuk printer fisik, akan dilakukan sendiri oleh pemilik. Periksa satu raport dan keluaran massal pada kertas, termasuk ketajaman tanda tangan. Butir kini dicentang setelah konfirmasi pemilik pada 14 Desember 2026. Pada pemeriksaan sebelumnya, kedua antrean Brother melaporkan `WorkOffline=True`; tidak ada dokumen yang dikirim ke printer.
 
     Uji unit tambahan memeriksa penempatan rasio potret, lanskap dan persegi dalam margin A4, pengukuran terpisah dua halaman, dan pembersihan area pengukuran ketika gambar salinan gagal dimuat. Pengujian ini menggunakan objek tiruan, bukan hasil printer atau pemeriksaan visual PDF.
 
@@ -217,19 +219,18 @@ Target awal tetap **satu rombel dan satu periode STS**, dari penyiapan data hing
 
 ## Pemeriksaan sebelum pemakaian sekolah
 
-### Langkah untuk menuntaskan butir yang memerlukan pemilik
+### Catatan pengujian printer yang telah dikonfirmasi pemilik
 
-Bagian ini menjelaskan sisa pengujian pada butir yang sudah ada, bukan pekerjaan tambahan. Hasil di layar atau PDF tidak menggantikan hasil printer.
+Pemilik mengonfirmasi hasil uji cetak butir 50–51 pada 14 Desember 2026. Langkah berikut dipertahankan sebagai rujukan pengujian ulang, bukan hambatan aktif. Hasil di layar atau PDF tidak menggantikan hasil printer.
 
 | Butir | Yang masih diperlukan | Bukti untuk menutup butir |
 | --- | --- | --- |
-| 49 | Cetak berwarna pada printer yang akan digunakan. | Angka, huruf nilai dan ketercapaian untuk nilai di bawah 70 berwarna merah; nilai 70 atau lebih tetap normal dan nilai kosong tidak merah. |
-| 50 | Periksa ketajaman PDF ketika dicetak. | Teks, logo dan tanda tangan terbaca jelas pada kertas; tidak ada bagian penting yang hilang. Pengujian digital dan ukuran berkas sudah dicatat pada butir 50. |
+| 50 | Cetak berwarna pada printer yang akan digunakan. | Angka, huruf nilai dan ketercapaian untuk nilai di bawah 70 berwarna merah; nilai 70 atau lebih tetap normal dan nilai kosong tidak merah. |
 | 51 | Cetak satu siswa dan beberapa siswa pada kertas A4. | Satu halaman per siswa, urutan benar, nama/catatan panjang tidak terpotong, serta logo dan tanda tangan berada pada tempatnya. |
 
-Untuk butir 49–51, gunakan lingkungan uji terpisah dengan satu rombel dan sedikitnya dua siswa fiktif. Isi contoh nilai 50 dan 80, sertakan nama/catatan panjang, logo dan tanda tangan contoh. Dari akun Admin, unduh PDF satu siswa dan gabungan; dari akun Wali, jalankan cetak satu siswa dan massal. Pada dialog cetak pilih A4 dan periksa halaman sebelum mencetak. Catat browser, pilihan skala cetak, printer, jumlah halaman dan bagian yang tidak sesuai. Foto hasil kertas diperlukan untuk menilai ketajaman serta posisi fisik; screenshot saja hanya membuktikan tampilan layar.
+Untuk butir 50–51, gunakan lingkungan uji terpisah dengan satu rombel dan sedikitnya dua siswa fiktif. Isi contoh nilai 50 dan 80, sertakan nama/catatan panjang, logo dan tanda tangan contoh. Dari akun Admin, unduh PDF satu siswa dan gabungan; dari akun Wali, jalankan cetak satu siswa dan massal. Pada dialog cetak pilih A4 dan periksa halaman sebelum mencetak. Catat browser, pilihan skala cetak, printer, jumlah halaman dan bagian yang tidak sesuai. Foto hasil kertas diperlukan untuk menilai ketajaman serta posisi fisik; screenshot saja hanya membuktikan tampilan layar.
 
-Status terakhir: **48 butir selesai, 3 butir aktif belum selesai (49–51), dan 1 butir ditunda di luar daftar aktif (52)**. Ketiga butir aktif menunggu hasil printer. Integrasi SI-MATSAMA tidak dihitung sebagai pekerjaan aktif atau penghambat penyelesaian RADISTES mandiri; statusnya tetap belum dikerjakan, bukan selesai. Pengujian fisik belum dinyatakan lulus tanpa bukti.
+Status terakhir: **49 butir selesai, 2 butir aktif belum selesai (50–51), dan 1 butir ditunda di luar daftar aktif (52)**. Kedua butir aktif menunggu hasil printer. Syarat printer pada butir PDF (49, sebelumnya 50) ditiadakan atas keputusan pemilik, tanpa menyatakan printer sudah diuji. Integrasi SI-MATSAMA tidak dihitung sebagai pekerjaan aktif atau penghambat penyelesaian RADISTES mandiri; statusnya tetap belum dikerjakan, bukan selesai. Pengujian fisik belum dinyatakan lulus tanpa bukti.
 
 Pemeriksaan impor Wali Kelas menemukan bahwa kelas yang tidak tersedia semula dapat terbuang sebelum kiriman ke server. Modal sekarang menandai nomor baris dan menahan impor jika nama wali terisi tetapi kelas kosong atau tidak dikenal; baris template tanpa nama tetap dilewati. Uji unit dan browser dengan data sintetis memeriksa penolakan kelas asing dan penerapan file yang diperbaiki; uji browser terhubung memeriksa data yang tersimpan di Go/MariaDB dan terlihat setelah muat ulang. Keputusan dicatat dalam [daftar persetujuan](DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md).
 
@@ -383,7 +384,7 @@ Pemeriksaan PDF massal sintetis menemukan jumlah nilai lebih dari 100 belum ditu
 - Tes frontend: 154 lulus dan tidak ada yang gagal (`node --test tests/*.test.mjs`).
 - Tes Go `go test ./...` lulus dengan cache sementara. Tes integrasi yang membutuhkan database uji dilewati; database sekolah tidak digunakan.
 - Server Next.js terisolasi tanpa backend mengompilasi halaman Data Siswa, Wali Kelas, Guru Mapel, Leger, Raport, Setor Nilai, Master Kelas/Tahun Ajaran, dan Pengaturan. Kedelapannya merespons HTTP 200; ini belum menguji login atau penyimpanan.
-- Pengujian pemulihan DKN, modal simpan, pembersihan data dummy, status Wali dan penghapusan arsip lintas periode dicatat pada butir selesai terkait. Sisa pekerjaan aktif adalah tiga butir pemeriksaan printer fisik (49–51). Integrasi SI-MATSAMA (52) ditunda di luar daftar aktif sampai perintah baru pemilik, bukan dinyatakan selesai. Layanan operasional pada lingkungan uji telah diverifikasi, termasuk penerimaan email yang dikonfirmasi pemilik. Bahan uji pemulihan telah diganti data dummy atas instruksi pemilik, bukan data sekolah.
+- Pengujian pemulihan DKN, modal simpan, pembersihan data dummy, status Wali dan penghapusan arsip lintas periode dicatat pada butir selesai terkait. Butir pemeriksaan printer fisik (50–51) telah ditutup berdasarkan konfirmasi pemilik pada 14 Desember 2026; tidak ada butir aktif yang belum dicentang pada daftar ini. Integrasi SI-MATSAMA (52) ditunda di luar daftar aktif sampai perintah baru pemilik, bukan dinyatakan selesai. Layanan operasional pada lingkungan uji telah diverifikasi, termasuk penerimaan email yang dikonfirmasi pemilik. Bahan uji pemulihan telah diganti data dummy atas instruksi pemilik, bukan data sekolah.
 
 ## Bukti yang sudah ada dan batasnya
 

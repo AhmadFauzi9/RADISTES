@@ -25,7 +25,7 @@ export default function SubjectRankingCard({ assignments, subjects, legerByClass
   const students = assignment ? topSubjectStudents(legerByClass[assignment.classId] || [], assignment.subjectKey) : [];
 
   return (
-    <RankingCard title="3 Nilai Terbaik" actions={
+    <RankingCard title="3 Nilai Mapel Terbaik" actions={
       <Link href="/nilai-terbaik" className="text-[11px] font-bold text-brand-700 hover:underline">Lihat semua</Link>
     }>
       <div aria-live={rotating ? 'off' : 'polite'} className="space-y-2">
@@ -34,7 +34,8 @@ export default function SubjectRankingCard({ assignments, subjects, legerByClass
             <p className="text-[11px] font-semibold text-slate-600">
               {assignment.classId} · {subject?.name || assignment.subjectKey}
             </p>
-            <RankingList students={students} emptyMessage="Belum ada nilai untuk mapel ini." />
+            <p className="text-[11px] text-slate-500">Nilai akhir mapel di Leger; draft Setor Nilai belum termasuk.</p>
+            <RankingList students={students} emptyMessage="Belum ada nilai akhir mapel di Leger. Kirim draft melalui Setor Nilai terlebih dahulu." />
           </>
         ) : <p className="text-xs text-slate-500">Belum ada penugasan mengajar.</p>}
       </div>

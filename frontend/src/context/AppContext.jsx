@@ -113,6 +113,7 @@ export function AppProvider({ children }) {
   const [rosterAccess, setRosterAccess] = useState(null);
   const [waliPresence, setWaliPresence] = useState([]);
   const [waliPresenceError, setWaliPresenceError] = useState('');
+  const [waliPresenceLoaded, setWaliPresenceLoaded] = useState(false);
   const [rosterError, setRosterError] = useState('');
   const [rosterClassErrors, setRosterClassErrors] = useState({});
   const [submissionRecordsByPeriod, setSubmissionRecordsByPeriod] = useState({});
@@ -165,10 +166,10 @@ export function AppProvider({ children }) {
   }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
-    setWaliPresence([]); setWaliPresenceError('');
+    setWaliPresence([]); setWaliPresenceError(''); setWaliPresenceLoaded(false);
     if (currentUser?.role !== 'admin' || !rosterAccess?.periodId || rosterAccess.scope !== rosterScope) return;
     const controller = new AbortController();
-    const refresh = () => readWaliPresence(rosterAccess.periodId, controller.signal).then(data => { if (!controller.signal.aborted) { if (!Array.isArray(data.rombel)) throw new Error('Status Wali tidak lengkap.'); setWaliPresence(data.rombel); setWaliPresenceError(''); } }).catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setWaliPresence([]); setWaliPresenceError('Status Wali tidak tersedia.'); } });
+    const refresh = () => readWaliPresence(rosterAccess.periodId, controller.signal).then(data => { if (!controller.signal.aborted) { if (!Array.isArray(data.rombel)) throw new Error('Status Wali tidak lengkap.'); setWaliPresence(data.rombel); setWaliPresenceError(''); setWaliPresenceLoaded(true); } }).catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setWaliPresence([]); setWaliPresenceError('Status Wali tidak tersedia.'); setWaliPresenceLoaded(true); } });
     const timer = setInterval(refresh,30000); refresh();
     return () => { controller.abort(); clearInterval(timer); };
   }, [currentUser?.id, currentUser?.role, rosterAccess?.periodId, rosterAccess?.scope, rosterScope]);
@@ -476,6 +477,15 @@ export function AppProvider({ children }) {
       })),
     ])
   ), [storedLegerByClass, allMapel, rosterAccess?.scope, rosterScope]);
+
+  const refreshRankingData = useCallback(() => {
+    setTeachersLoaded(false);
+    setRosterAccess(null);
+    setAcademicYearsVersion(value => value + 1);
+    setMasterClassVersion(value => value + 1);
+    setTeachersVersion(value => value + 1);
+    setRosterVersion(value => value + 1);
+  }, []);
 
   // Status Kunci Nilai Fix per Kelas
   const [classStatusByPeriod, setClassStatusByPeriod] = useState({});
@@ -1013,11 +1023,13 @@ export function AppProvider({ children }) {
         rosterError,
         rosterClassErrors,
         refreshStudentRoster: () => setRosterVersion(value => value + 1),
+        refreshRankingData,
         updateStudentGrade,
         updateStudentMeta,
         flushGradeChanges,
         classStatus,
         waliPresence,
+        waliPresenceLoaded,
         waliPresenceError,
         toggleLockClass,
         importDknScores,

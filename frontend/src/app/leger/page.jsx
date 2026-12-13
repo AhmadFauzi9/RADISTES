@@ -64,7 +64,7 @@ export default function LegerPage() {
     classStatus, 
     waliPresence,
     waliPresenceError,
-    archivePeriodId,
+    waliPresenceLoaded,
     toggleLockClass,
     openRaportModal, 
     showToast 
@@ -76,7 +76,6 @@ export default function LegerPage() {
   const [sectionFilter, setSectionFilter] = useState('');
   const [activeTab, setActiveTab] = useState('nilai');
   const [isDknModalOpen, setIsDknModalOpen] = useState(false);
-  const [presenceAcknowledged, setPresenceAcknowledged] = useState({});
 
   // PROTEKSI ROLE: Jika Guru Mapel murni, tolak akses dan tampilkan peringatan
   if (isGuruMapelOnly) {
@@ -117,10 +116,9 @@ export default function LegerPage() {
   const rosterError = generalRosterError || rosterClassErrors[effectiveClassId];
   const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
   const actuallyLocked = Boolean(rosterError || classStatus[effectiveClassId]?.isLocked);
-  const presenceKey = `${archivePeriodId}:${effectiveClassId}`;
   const waliIsActive = isSuperAdmin && waliPresence.includes(effectiveClassId);
-  const presenceNeedsReview = waliIsActive && !presenceAcknowledged[presenceKey];
-  const isLocked = actuallyLocked || catalogBlocked || presenceNeedsReview;
+  const presenceBlocked = isSuperAdmin && (!waliPresenceLoaded || waliIsActive || Boolean(waliPresenceError));
+  const isLocked = actuallyLocked || catalogBlocked || presenceBlocked;
 
   // Filter siswa
   const filteredStudents = currentLeger.filter(student => {
@@ -145,12 +143,8 @@ export default function LegerPage() {
 
   const completeCount = currentLeger.filter(student => hitungStatistikSiswa(student.grades, allMapel).isComplete).length;
 
-  const top10Students = currentLeger.filter(student => student.ranking != null)
-    .sort((a, b) => a.ranking - b.ranking)
-    .slice(0, 10);
-
   const handleSaveLeger = async () => {
-    if (catalogBlocked) return;
+    if (catalogBlocked || presenceBlocked) return;
     if (await flushGradeChanges(effectiveClassId)) showToast(`Data Leger Kelas ${effectiveClassId} berhasil disimpan ke sistem!`, 'success');
   };
 
@@ -162,8 +156,9 @@ export default function LegerPage() {
 
   return (
     <div className="space-y-4">
-      {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat. Periksa kembali sebelum mengubah data kelas.</p>}
-      {waliIsActive && <div role="status" className="module-panel flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50 text-xs text-amber-900"><p><strong>Wali Kelas {effectiveClassId} sedang aktif.</strong> Wali mungkin juga sedang mengerjakan kelas ini. Status aktif tidak membuktikan bahwa Wali sedang mengubah Leger.</p>{presenceNeedsReview && <button type="button" className="module-control" onClick={() => setPresenceAcknowledged(previous => ({...previous,[presenceKey]:true}))}>Saya mengerti, lanjutkan</button>}</div>}
+      {isSuperAdmin && !waliPresenceLoaded && <p role="status" className="module-panel text-xs text-slate-600">Memeriksa status aktif Wali. Leger sementara hanya dapat dibaca.</p>}
+      {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat diperiksa. Untuk mencegah perubahan bersamaan, Leger sementara hanya dapat dibaca. Perubahan tersedia kembali setelah status berhasil diperiksa dan Wali tidak aktif.</p>}
+      {waliIsActive && <div role="status" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900"><p><strong>Wali Kelas {effectiveClassId} sedang aktif.</strong> Untuk mencegah perubahan bersamaan, Admin sementara hanya dapat membaca Leger kelas ini. Edit, impor, simpan, serta buka/tutup kunci tersedia kembali setelah Wali keluar dan status aktif diperbarui.</p></div>}
       
       {/* Header Info Sheet Leger */}
       <div className="module-panel space-y-3">
@@ -243,11 +238,11 @@ export default function LegerPage() {
 
         <div aria-label="Aksi leger" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
           {!isWaliKelas && (
-            <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceNeedsReview} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
+            <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceBlocked} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
               <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
             </button>
           )}
-          <button data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceNeedsReview} onClick={() => toggleLockClass(effectiveClassId)}
+          <button data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceBlocked} onClick={() => toggleLockClass(effectiveClassId)}
             data-tooltip={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'} aria-label={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'}>
             <i aria-hidden="true" className={`fa-solid ${actuallyLocked ? 'fa-lock' : 'fa-lock-open'}`} />
           </button>
@@ -257,7 +252,7 @@ export default function LegerPage() {
           <Link data-module-action data-action-variant="soft" data-action-tone="print" href="/cetak-raport" data-tooltip={`Cetak raport PDF (${completeCount}/${currentLeger.length} lengkap)`} aria-label="Cetak raport PDF">
             <i aria-hidden="true" className="fa-solid fa-print" />
           </Link>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
+          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked || presenceBlocked} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </button>
         </div>
@@ -271,7 +266,7 @@ export default function LegerPage() {
             <span>Tabel Leger Interaktif ({filteredStudents.length} siswa ditampilkan)</span>
             {isLocked && (
               <span className="bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] px-2 py-0.5 rounded-full font-bold">
-                {actuallyLocked ? 'Terkunci (Hanya Baca)' : catalogBlocked ? 'Katalog belum pasti (Hanya Baca)' : 'Menunggu konfirmasi status Wali'}
+                {actuallyLocked ? 'Terkunci (Hanya Baca)' : catalogBlocked ? 'Katalog belum pasti (Hanya Baca)' : waliIsActive ? 'Wali aktif (Hanya Baca)' : 'Status Wali belum tersedia (Hanya Baca)'}
               </span>
             )}
           </div>
@@ -588,71 +583,8 @@ export default function LegerPage() {
         </div>
       </div>
 
-      {/* Grid Bawah: Peringkat 10 Besar & Petunjuk */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="min-w-0 bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
-              <i className="fa-solid fa-ranking-star text-amber-500 text-sm"></i>
-              PERINGKAT 10 BESAR KELAS {effectiveClassId}
-            </h3>
-            <span className="text-[10px] text-slate-400 font-mono">Berdasarkan Total Nilai STS</span>
-          </div>
-
-          <ScrollableTableCard label="tabel Peringkat 10 Besar">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold text-slate-600">
-                  <th className="py-1.5 px-2 text-center w-8">NO</th>
-                  <th className="py-1.5 px-3">NAMA SISWA</th>
-                  <th className="py-1.5 px-2 text-center w-14">KELAS</th>
-                  <th className="py-1.5 px-2 text-center w-16">TOTAL</th>
-                  <th className="py-1.5 px-2 text-center w-16">RERATA</th>
-                  <th className="py-1.5 px-2 text-center w-16">AKSI</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {top10Students.map((s, idx) => (
-                  <tr key={s.nis} className="bg-white even:bg-slate-100 hover:bg-brand-50 transition-colors">
-                    <td className="py-1.5 px-2 text-center font-bold">
-                      <span className={`inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] ${
-                        idx === 0 ? 'bg-amber-500 text-white' :
-                        idx === 1 ? 'bg-slate-400 text-white' :
-                        idx === 2 ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {idx + 1}
-                      </span>
-                    </td>
-                    <td className="py-1.5 px-3 font-semibold text-slate-800 truncate max-w-[200px]">
-                      {s.nama}
-                    </td>
-                    <td className="py-1.5 px-2 text-center font-bold text-brand-700 text-[11px]">
-                      {s.kelas || effectiveClassId}
-                    </td>
-                    <td className="py-1.5 px-2 text-center font-mono font-bold text-slate-900">
-                      {s.totalNilai}
-                    </td>
-                    <td className="py-1.5 px-2 text-center font-mono font-bold text-brand-600">
-                      {s.rataRata}
-                    </td>
-                    <td className="py-1.5 px-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => openRaportModal(s)}
-                        className="text-brand-600 hover:text-brand-800 text-[11px] font-bold cursor-pointer"
-                        data-tooltip="Cetak Raport"
-                      aria-label="Cetak Raport"
-                      >
-                        <i aria-hidden="true" className="fa-solid fa-print"></i>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </ScrollableTableCard>
-        </div>
-
+      {/* Petunjuk Wali Kelas */}
+      <div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
             <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
@@ -698,7 +630,7 @@ export default function LegerPage() {
       {/* Modal Import DKN Excel */}
       <ImportDknModal
         key={`${effectiveClassId || ''}:${isDknModalOpen}`}
-        isOpen={isDknModalOpen}
+        isOpen={isDknModalOpen && !presenceBlocked}
         onClose={() => setIsDknModalOpen(false)}
         targetClass={effectiveClassId}
         targetMapel="tik"

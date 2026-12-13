@@ -9,6 +9,7 @@ import { useApp } from '@/context/AppContext';
 import PrintableRaport from '@/components/raport/PrintableRaport';
 import ReportArchiveModal from '@/components/raport/ReportArchiveModal';
 import ReportCompletenessModal from '@/components/raport/ReportCompletenessModal';
+import RaportDownloadLoading from '@/components/raport/RaportDownloadLoading';
 import { reportSupportMissing, verifyReportSupportCurrent } from '@/lib/reportCompleteness.mjs';
 import { readClassLedger, readReportSettings, recordBrowserActivity } from '@/lib/authApi';
 import RaportMetadata from '@/components/raport/RaportMetadata';
@@ -61,6 +62,7 @@ export default function CetakRaportPage() {
   const [pageSize, setPageSize] = useState(10);
   const [printJob, setPrintJob] = useState(null);
   const [outputChecking, setOutputChecking] = useState(false);
+  const [downloadLoading, setDownloadLoading] = useState(false);
   const outputCheckingRef = useRef(false);
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [completeness, setCompleteness] = useState(null);
@@ -167,11 +169,15 @@ export default function CetakRaportPage() {
   ]);
 
   async function outputReport(kind, student, confirmedRows = null) {
+    if (kind === 'download' && !student && !activeClassInfo) {
+      await dialog.open({ title: 'Pilih Kelas Terlebih Dahulu', message: 'Pilih tingkat kelas dan bagian pada filter, misalnya Kelas 7 dan Bagian A, sebelum mengunduh semua raport. Unduhan hanya mencakup siswa yang tampil sesuai filter pada kelas tersebut.', confirmLabel: 'Mengerti' });
+      return;
+    }
     const selection = student ? [student] : filtered;
     const accountId = currentUser?.id, periodId = archivePeriodId;
     const classes = [...new Set(selection.map(item => item.studentClassId))];
     const keys = selection.map(item => `${item.studentClassId}:${item.id}`).join('|');
-    const expectedMissing = kind === 'leger' ? '' : JSON.stringify(reportSupportMissing(selection, schoolSettings));
+    const expectedMissing = kind === 'leger' ? '' : JSON.stringify(reportSupportMissing(selection, schoolSettings, allMapel));
     const allowed = () => {
       if (catalogBlockedRef.current) return false;
       if (kind === 'leger') return true;
@@ -179,21 +185,22 @@ export default function CetakRaportPage() {
       const latest = outputSourceRef.current;
       if (latest.accountId !== accountId || latest.periodId !== periodId) return false;
       const selected = student ? latest.students.filter(item => item.id === student.id && item.studentClassId === student.studentClassId) : latest.students;
-      return selected.map(item => `${item.studentClassId}:${item.id}`).join('|') === keys && JSON.stringify(reportSupportMissing(selected, latest.settings)) === expectedMissing;
+      return selected.map(item => `${item.studentClassId}:${item.id}`).join('|') === keys && JSON.stringify(reportSupportMissing(selected, latest.settings, allMapel)) === expectedMissing;
     };
     if (!allowed() || printJob || outputCheckingRef.current || (kind === 'download' && !isSuperAdmin)) return;
     const verify = async () => {
-      if (kind !== 'leger') await verifyReportSupportCurrent({ students: selection, settings: schoolSettings, periodId, classIds: archiveClassIds, readSettings: readReportSettings, readLedger: readClassLedger });
+      if (kind !== 'leger') await verifyReportSupportCurrent({ students: selection, settings: schoolSettings, subjects: allMapel, periodId, classIds: archiveClassIds, readSettings: readReportSettings, readLedger: readClassLedger });
       if (!allowed()) throw new Error('Data atau pilihan raport berubah. Periksa kembali sebelum melanjutkan.');
       return true;
     };
+    if (kind === 'download') setDownloadLoading(true);
     outputCheckingRef.current = true; setOutputChecking(true);
     try { await verify(); }
-    catch (error) { showToast(error.message || 'Data pendukung belum dapat diperiksa.', 'warning'); return; }
+    catch (error) { setDownloadLoading(false); showToast(error.message || 'Data pendukung belum dapat diperiksa.', 'warning'); return; }
     finally { outputCheckingRef.current = false; setOutputChecking(false); }
     if (kind !== 'leger') {
-      const missing = reportSupportMissing(student ? [student] : filtered, schoolSettings);
-      if (missing.length && (JSON.stringify(missing) !== JSON.stringify(confirmedRows) || missing.some(row => row.missing.some(item => item.required)))) { setCompleteness({ rows: missing, kind, studentId: student?.id, studentClassId: student?.studentClassId }); return; }
+      const missing = reportSupportMissing(student ? [student] : filtered, schoolSettings, allMapel);
+      if (missing.length && (JSON.stringify(missing) !== JSON.stringify(confirmedRows) || missing.some(row => row.missing.some(item => item.required)))) { setDownloadLoading(false); setCompleteness({ rows: missing, kind, studentId: student?.id, studentClassId: student?.studentClassId }); return; }
       setCompleteness(null);
     }
     flushSync(() => setPrintJob({ kind, students: student ? [student] : filtered }));
@@ -219,6 +226,7 @@ export default function CetakRaportPage() {
       console.error(error);
       showToast(error.message || 'Raport gagal diproses. Coba lagi.', 'warning');
     } finally {
+      setDownloadLoading(false);
       setPrintJob(null);
     }
   }
@@ -238,7 +246,8 @@ export default function CetakRaportPage() {
     <div className="raport-print-page space-y-4">
       {dialog.modal}
       {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum perubahan.</p>}
-      {outputChecking && <p role="status" className="module-panel text-xs">Memeriksa data pendukung raport...</p>}
+      {downloadLoading && <RaportDownloadLoading checking={outputChecking} />}
+      {outputChecking && !downloadLoading && <p role="status" className="module-panel text-xs">Memeriksa data pendukung raport...</p>}
       {completeness && <ReportCompletenessModal rows={completeness.rows} onClose={() => setCompleteness(null)} onContinue={() => { const selected = completeness.studentId ? filtered.find(item => item.id === completeness.studentId && item.studentClassId === completeness.studentClassId) : undefined; if (completeness.studentId && !selected) { setCompleteness(null); showToast('Data siswa berubah. Periksa dan coba kembali.', 'warning'); return; } outputReport(completeness.kind, selected, completeness.rows); }} />}
 
       {/* Header */}
@@ -414,7 +423,7 @@ export default function CetakRaportPage() {
                       </div>
                     </td>
                     <td className="text-center font-mono text-slate-500 text-[11px]">{student.lp}</td>
-                    <td className="text-center font-black text-brand-700 bg-brand-50/50 text-[11px]">{student.studentClassId}{isSuperAdmin && waliPresence.includes(student.studentClassId) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">Wali aktif</span>}</td>
+                    <td className="whitespace-nowrap text-center font-black text-brand-700 bg-brand-50/50 text-[11px]">{student.studentClassId}{isSuperAdmin && waliPresence.includes(student.studentClassId) && <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-emerald-800"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />online</span>}</td>
                     <td className="text-center font-mono font-bold text-slate-900 bg-indigo-50/30">
                       {hasGrades ? student.totalNilai : '–'}
                     </td>
@@ -514,7 +523,7 @@ export default function CetakRaportPage() {
       </div>
 
       {/* Modal Edit Siswa */}
-      {archiveTarget && <ReportArchiveModal target={archiveTarget} accountId={currentUser?.id} canPublish={isSuperAdmin || isWaliKelas} canDelete={isSuperAdmin} catalogBlocked={catalogBlocked} waliConflict={Boolean(waliReportSettings?.[archiveTarget.className]?.needsReview)} waliUnavailable={!waliAvailable} supportStudents={legerByClass[archiveTarget.className] || []} supportSettings={schoolSettings} confirmWaliPresence={isSuperAdmin ? () => confirmWaliPresence(archiveTarget.className) : undefined} confirmArchiveDeletionPresence={isSuperAdmin ? confirmArchiveDeletionPresence : undefined} onClose={() => setArchiveTarget(null)} />}
+      {archiveTarget && <ReportArchiveModal target={archiveTarget} accountId={currentUser?.id} canPublish={isSuperAdmin || isWaliKelas} canDelete={isSuperAdmin} catalogBlocked={catalogBlocked} waliConflict={Boolean(waliReportSettings?.[archiveTarget.className]?.needsReview)} waliUnavailable={!waliAvailable} supportStudents={legerByClass[archiveTarget.className] || []} supportSettings={schoolSettings} supportSubjects={allMapel} confirmWaliPresence={isSuperAdmin ? () => confirmWaliPresence(archiveTarget.className) : undefined} confirmArchiveDeletionPresence={isSuperAdmin ? confirmArchiveDeletionPresence : undefined} onClose={() => setArchiveTarget(null)} />}
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150 no-print">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">

@@ -51,13 +51,13 @@ export default function RaportPreviewModal() {
   const handlePrint = async (confirmedRows = null) => {
     if (printBlockedRef.current || checkingRef.current) return;
     const student = { ...previewStudent, studentClassId: previewClassId }, accountId = currentUser?.id, periodId = archivePeriodId;
-    const verify = () => verifyReportSupportCurrent({ students: [student], settings: schoolSettings, periodId, classIds: archiveClassIds, readSettings: readReportSettings, readLedger: readClassLedger });
+    const verify = () => verifyReportSupportCurrent({ students: [student], settings: schoolSettings, subjects: allMapel, periodId, classIds: archiveClassIds, readSettings: readReportSettings, readLedger: readClassLedger });
     checkingRef.current = true; setChecking(true); setPrintError('');
     try { await verify(); }
     catch (error) { setPrintError(error.message || 'Data pendukung belum dapat diperiksa.'); return; }
     finally { checkingRef.current = false; setChecking(false); }
     if (sourceRef.current.student?.id !== student.id || sourceRef.current.classId !== previewClassId || !sourceRef.current.open || sourceRef.current.accountId !== accountId || sourceRef.current.periodId !== periodId) return;
-    const missing = reportSupportMissing([previewStudent], schoolSettings);
+    const missing = reportSupportMissing([previewStudent], schoolSettings, allMapel);
     if (missing.length && (JSON.stringify(missing) !== JSON.stringify(confirmedRows) || missing.some(row => row.missing.some(item => item.required)))) { setCompleteness(missing); return; }
     setCompleteness(null);
     const content = contentRef.current;
@@ -68,7 +68,7 @@ export default function RaportPreviewModal() {
       await prepareRaportPrint(content);
       await verify();
       const latest = sourceRef.current;
-      if (contentRef.current !== content || printBlockedRef.current || !latest.open || latest.accountId !== accountId || latest.periodId !== periodId || latest.classId !== originalClass || latest.student?.nis !== originalNis || JSON.stringify(reportSupportMissing([latest.student], latest.settings)) !== originalMissing) { setPrintError('Data raport berubah. Periksa kembali sebelum mencetak.'); return; }
+      if (contentRef.current !== content || printBlockedRef.current || !latest.open || latest.accountId !== accountId || latest.periodId !== periodId || latest.classId !== originalClass || latest.student?.nis !== originalNis || JSON.stringify(reportSupportMissing([latest.student], latest.settings, allMapel)) !== originalMissing) { setPrintError('Data raport berubah. Periksa kembali sebelum mencetak.'); return; }
       if (currentUser?.role === 'admin') recordBrowserActivity('cetak_raport').catch(() => showToast('Perintah cetak diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
       window.print();
     } catch (error) {

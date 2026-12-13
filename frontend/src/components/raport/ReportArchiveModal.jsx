@@ -15,7 +15,7 @@ import { reportTemplateStatus } from '@/lib/reportTemplateStatus.mjs';
 import { newOperationKey } from '@/lib/retryOperation.mjs';
 import { clearPendingArchive, readPendingArchive, writePendingArchive } from '@/lib/reportArchivePending.mjs';
 
-export default function ReportArchiveModal({ target, accountId, canPublish, canDelete, catalogBlocked = false, waliConflict = false, waliUnavailable = false, supportStudents = [], supportSettings = {}, confirmWaliPresence, confirmArchiveDeletionPresence, onClose }) {
+export default function ReportArchiveModal({ target, accountId, canPublish, canDelete, catalogBlocked = false, waliConflict = false, waliUnavailable = false, supportStudents = [], supportSettings = {}, supportSubjects = [], confirmWaliPresence, confirmArchiveDeletionPresence, onClose }) {
   const publicationBlocked = catalogBlocked || waliConflict || waliUnavailable;
   const catalogBlockedRef = useRef(publicationBlocked);
   catalogBlockedRef.current = publicationBlocked;
@@ -176,7 +176,7 @@ export default function ReportArchiveModal({ target, accountId, canPublish, canD
   async function prepare() {
     if (catalogBlockedRef.current) return;
     if (reportTemplateStatus(reportTemplateFingerprint, template) !== 'synchronized') { setMessage('Template belum sinkron. Muat ulang atau hubungi Admin sebelum menerbitkan.'); return; }
-    const missing = reportSupportMissing(supportStudents, supportSettings);
+    const missing = reportSupportMissing(supportStudents, supportSettings, supportSubjects);
     if (missing.some(row => row.missing.some(item => item.required))) { setCompleteness(missing); return; }
     setBusy('Menyiapkan pratinjau'); setMessage(''); setReviewed(false);
     try {
@@ -190,7 +190,7 @@ export default function ReportArchiveModal({ target, accountId, canPublish, canD
 
   async function publish(confirmedRows = null) {
     if (catalogBlockedRef.current || !source || !view || !reviewed || busy || loadingPending || uncertain || !versions || reportTemplateStatus(reportTemplateFingerprint, template) !== 'synchronized' || (versions.length && !reason.trim())) return;
-    const missing = reportSupportMissing(view.students, view.schoolSettings);
+    const missing = reportSupportMissing(view.students, view.schoolSettings, view.subjects);
     if (missing.length && (JSON.stringify(missing) !== JSON.stringify(confirmedRows) || missing.some(row => row.missing.some(item => item.required)))) { setCompleteness(missing); return; }
     if (confirmWaliPresence && !await confirmWaliPresence()) return;
     setCompleteness(null);

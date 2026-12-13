@@ -84,3 +84,27 @@ Logo kop wajib tersedia dan valid sebelum penerbitan. Jika belum ada atau tidak 
 Jika hasil penerbitan belum pasti, pilih **Periksa hasil proses** atau **Ulangi proses yang sama**. Catat ID yang ditampilkan jika perlu memeriksa status dari perangkat lain dengan akun yang sama. PDF yang belum diterima server hanya dapat diulang dari profil browser asal; hasil belum tersedia tidak membuktikan proses berhenti. PDF sementara dapat diakses pengguna profil browser dan dihapus setelah hasil pasti. Jika versi template berubah setelah pratinjau disiapkan, penerbitan ditolak; batalkan pratinjau dan siapkan kembali. Server tidak memverifikasi kesesuaian visual PDF dengan snapshot. Periksa data dan dokumen sebelum dibagikan. [Aturan dan batas arsip](../aturan-penerbitan-dan-arsip-raport.md)
 
 **Cek hasil.** Periksa satu halaman A4 per siswa. Uji satu raport dan keluaran massal, termasuk catatan panjang serta tanda tangan. [Rincian kontrol](../perilaku-frontend-radistes.md#raport-dan-pratinjau)
+
+## Ukuran berkas PDF
+
+Pada modal kelengkapan, tanda `*` berada pada daftar bagian yang wajib diisi **di modal tersebut**, bukan penanda kolom pada halaman Leger. Pesan mengarahkan petugas membuka menu Leger untuk melengkapi nilai dan data wajib yang disebutkan pada daftar siswa.
+
+**Nilai mapel wajib lengkap.** Sebelum cetak, unduh PDF, atau penerbitan baru, setiap siswa harus mempunyai nilai raport lebih dari 0 sampai 100 untuk seluruh mapel aktif yang dicetak. Nilai kosong, `-`, 0, atau tidak valid menahan proses, tanpa bergantung pada pengaturan ON/OFF data pendukung. Modal **Nilai raport belum lengkap** menyebutkan nama siswa, NIS, kelas dan mapel, menandainya sebagai wajib, serta tidak menyediakan tombol **Lanjutkan**. Perbaiki nilai di Leger atau melalui alur setor nilai, lalu ulangi. Nilai di bawah KKM yang lebih dari 0 tetap diterima; angka 0 pada ketidakhadiran tetap dianggap terisi. Yang diperiksa adalah nilai akhir pada raport, bukan kewajiban mengisi seluruh komponen UH. Penerbitan arsip juga memeriksa nilai di server; arsip PDF yang sudah terbit tidak diubah.
+
+**Unduh semua raport per kelas (Admin).** Sebelum menekan **Unduh Semua Raport PDF**, pilih filter **Kelas** dan **Bagian**, misalnya 7 dan A. Tanpa pilihan satu kelas yang valid, aplikasi menampilkan modal **Pilih Kelas Terlebih Dahulu** dan tidak memulai unduhan. Memilih tingkat saja belum cukup. Setelah keduanya dipilih, unduhan mencakup seluruh siswa hasil filter/pencarian pada kelas tersebut, termasuk halaman tabel lainnya.
+
+**Loading unduhan PDF (Admin).** Tombol unduh satu siswa maupun seluruh hasil filter membuka modal **Menyiapkan unduhan PDF** sejak pemeriksaan data pendukung sampai PDF diserahkan ke browser. Saat pembuatan PDF berjalan, indikator loading pada tombol tetap tampil. Modal menahan klik halaman, perpindahan fokus dengan Tab dan penutupan dengan Escape selama proses. Jika ditemukan data belum lengkap, loading ditutup agar modal kelengkapan dapat digunakan. Jika proses gagal, loading ditutup dan alasan kegagalan ditampilkan; pengguna dapat mencoba kembali. Selesainya modal berarti berkas telah diserahkan ke browser, bukan konfirmasi bahwa penyimpanan berkas ke disk sudah selesai.
+
+PDF menyimpan teks dan garis tabel secara langsung. Logo serta tanda tangan disesuaikan dengan ukuran tampil sekitar 300 dpi dan dikompresi sebagai PNG; gambar kecil tidak diperbesar dan transparansi tetap dipertahankan. Gambar asli pada pengaturan serta PDF arsip yang sudah terbit tidak diubah. Pengaturan ini berlaku pada unduhan baru dan pembuatan PDF untuk penerbitan baru.
+
+Ukuran sekitar 400 KB adalah sasaran, bukan ukuran tetap. Sampel sintetis bergambar pindai turun menjadi sekitar 428 KiB; sampel gambar kecil sekitar 334 KiB. Hasil dapat berbeda menurut isi, font dan aset yang digunakan. Setelah perubahan kode renderer, jalankan ulang backend Go agar sidik template terbaru dimuat; muat ulang halaman lalu unduh kembali. Arsip tetap menampilkan Template sinkron jika kode frontend dan backend sudah sesuai.
+
+Pemilik menerima tampilan Foxit yang jernih sebagai pengganti syarat pengujian printer untuk butir ukuran PDF pada 14 Desember 2026. Ini adalah keputusan penerimaan, bukan bukti bahwa printer sudah diuji. Pemeriksaan fisik lainnya mengikuti daftar pekerjaan.
+
+Header tabel nilai pada PDF mengikuti sel gabungan dua baris: kolom No., Mata Pelajaran, KKM dan Ketercapaian mempunyai garis vertikal utuh. Garis tengah hanya memisahkan Nilai dari Angka/Huruf. Perbaikan berlaku pada PDF yang dibuat ulang; arsip yang sudah diterbitkan tetap mempertahankan berkas sebelumnya.
+
+## Predikat Akhlak dan Kepribadian
+
+Raport menampilkan predikat sebelum keterangan pada Kelakuan/Ketaatan, Kerajinan/Disiplin dan Kerapian/Kebersihan: **A — Sangat Baik**, **B — Baik**, **C — Cukup**, atau **D — Kurang**. Predikat mengikuti keterangan yang dipilih pada Leger dan disimpan server; perubahan ini tidak mengubah isian atau angka yang sudah tersimpan. Isian kosong tetap ditampilkan sebagai tanda kosong, sedangkan keterangan khusus yang tidak cocok dengan empat pilihan tetap ditampilkan tanpa menebak predikat.
+
+Format yang sama digunakan pada pratinjau, cetak, unduhan PDF dan PDF penerbitan baru. PDF arsip yang sudah diterbitkan tetap utuh. Setelah pembaruan kode, jalankan ulang backend Go untuk memuat sidik template baru, lalu muat ulang halaman Raport.
