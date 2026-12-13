@@ -1,12 +1,43 @@
 package siswa
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"radistes/backend/helper"
 	"radistes/backend/models"
 	"radistes/backend/services"
 	"strconv"
 )
+
+func (c Controller) CloseSettingsOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	result, err := services.CloseSettingsOperation(r.Context(), c.DB, a.ID, r.PathValue("proses"))
+	if err != nil {
+		gradeFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, 200, result)
+}
+
+func (c Controller) ReadWaliSettingsOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	class, period, err := ledgerIDs(r)
+	if err != nil || class == 0 || period == 0 {
+		helper.Problem(w, 400, "Rombel atau periode tidak valid.")
+		return
+	}
+	result, err := services.ReadWaliSettingsOperation(r.Context(), c.DB, a.ID, period, class, r.PathValue("proses"))
+	if errors.Is(err, sql.ErrNoRows) {
+		helper.Problem(w, 404, "Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima.")
+		return
+	}
+	if err != nil {
+		gradeFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, 200, map[string]any{"status": "selesai", "jenis": "pengaturan_wali.simpan", "hasil": result})
+}
 
 func (c Controller) ReadReportSettings(w http.ResponseWriter, r *http.Request, a models.Account) {
 	result, err := services.ReadReportSettings(r.Context(), c.DB)
@@ -32,7 +63,13 @@ func (c Controller) SaveReportSettings(w http.ResponseWriter, r *http.Request, a
 		helper.Problem(w, http.StatusBadRequest, "Revisi wajib diisi.")
 		return
 	}
-	rev, err := services.SaveReportSettings(r.Context(), c.DB, input.Data, *input.Revision)
+	var rev uint64
+	var err error
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		rev, err = services.SaveReportSettingsOnce(r.Context(), c.DB, a.ID, key, input.Data, *input.Revision)
+	} else {
+		rev, err = services.SaveReportSettings(r.Context(), c.DB, input.Data, *input.Revision)
+	}
 	if err != nil {
 		studentFailure(w, err)
 		return
@@ -59,9 +96,11 @@ func (c Controller) SaveWaliReportSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var input struct {
-		Revision  *uint64 `json:"revision"`
-		NIPY      string  `json:"nipy"`
-		Signature string  `json:"signature"`
+		Revision        *uint64 `json:"revision"`
+		NIPY            string  `json:"nipy"`
+		Signature       string  `json:"signature"`
+		ConfirmConflict bool    `json:"konfirmasi_konflik"`
+		ConflictToken   string  `json:"konflik_sidik"`
 	}
 	if !helper.ReadJSON(w, r, 2<<20, &input) {
 		return
@@ -70,7 +109,16 @@ func (c Controller) SaveWaliReportSettings(w http.ResponseWriter, r *http.Reques
 		helper.Problem(w, http.StatusBadRequest, "Revisi wajib diisi.")
 		return
 	}
-	rev, err := services.SaveWaliReportSettings(r.Context(), c.DB, period, class, a.GuruID, *input.Revision, input.NIPY, input.Signature)
+	var rev uint64
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		rev, err = services.SaveWaliReportSettingsResolvedOnce(r.Context(), c.DB, a.ID, key, period, class, a.GuruID, *input.Revision, input.NIPY, input.Signature, input.ConfirmConflict, input.ConflictToken)
+	} else {
+		if input.ConfirmConflict {
+			helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan untuk mengonfirmasi data lama.")
+			return
+		}
+		rev, err = services.SaveWaliReportSettings(r.Context(), c.DB, period, class, a.GuruID, *input.Revision, input.NIPY, input.Signature)
+	}
 	if err != nil {
 		gradeFailure(w, err)
 		return

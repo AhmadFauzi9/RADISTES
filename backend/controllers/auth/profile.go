@@ -25,6 +25,9 @@ const photoLimit = 1 << 20
 const photoPath = "/api/v1/me/foto"
 
 func (c *Controller) UpdateProfile(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !profileRequestOwner(w, r, account) {
+		return
+	}
 	var input struct {
 		Nama     *string `json:"nama"`
 		Username *string `json:"username"`
@@ -52,7 +55,16 @@ func (c *Controller) UpdateProfile(w http.ResponseWriter, r *http.Request, accou
 		}
 		input.Username = &username
 	}
-	err := models.UpdateAccountProfile(r.Context(), c.DB, account.ID, input.Nama, input.Username)
+	var err error
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		session, _ := middleware.RequestSessionHash(r)
+		err = services.SaveProfileIdentityOnce(r.Context(), c.DB, account.ID, session, key, input.Nama, input.Username)
+		if profileOperationError(w, err) {
+			return
+		}
+	} else {
+		err = models.UpdateAccountProfile(r.Context(), c.DB, account.ID, input.Nama, input.Username)
+	}
 	var dbError *mysql.MySQLError
 	if errors.As(err, &dbError) && dbError.Number == 1062 {
 		helper.Problem(w, http.StatusConflict, "Username sudah tersedia.")
@@ -80,6 +92,9 @@ func (c *Controller) ProfilePhoto(w http.ResponseWriter, r *http.Request, accoun
 }
 
 func (c *Controller) UpdateProfilePhoto(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !profileRequestOwner(w, r, account) {
+		return
+	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || (mediaType != "image/jpeg" && mediaType != "image/png" && mediaType != "image/webp") {
 		helper.Problem(w, http.StatusUnsupportedMediaType, "Gunakan foto PNG, JPEG, atau WebP.")
@@ -95,8 +110,18 @@ func (c *Controller) UpdateProfilePhoto(w http.ResponseWriter, r *http.Request, 
 		helper.Problem(w, http.StatusUnprocessableEntity, "Foto tidak terbaca atau formatnya tidak sesuai.")
 		return
 	}
-	if err := models.SaveAccountPhoto(r.Context(), c.DB, account.ID, mediaType, data); err != nil {
-		helper.InternalError(w, "simpan foto akun", err)
+	var saveErr error
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		session, _ := middleware.RequestSessionHash(r)
+		saveErr = services.SaveProfilePhotoOnce(r.Context(), c.DB, account.ID, session, key, mediaType, data)
+		if profileOperationError(w, saveErr) {
+			return
+		}
+	} else {
+		saveErr = models.SaveAccountPhoto(r.Context(), c.DB, account.ID, mediaType, data)
+	}
+	if saveErr != nil {
+		helper.InternalError(w, "simpan foto akun", saveErr)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -115,7 +140,20 @@ func validPhoto(mediaType string, data []byte) bool {
 }
 
 func (c *Controller) RemoveProfilePhoto(w http.ResponseWriter, r *http.Request, account models.Account) {
-	if err := models.DeleteAccountPhoto(r.Context(), c.DB, account.ID); err != nil {
+	if !profileRequestOwner(w, r, account) {
+		return
+	}
+	var err error
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		session, _ := middleware.RequestSessionHash(r)
+		err = services.DeleteProfilePhotoOnce(r.Context(), c.DB, account.ID, session, key)
+		if profileOperationError(w, err) {
+			return
+		}
+	} else {
+		err = models.DeleteAccountPhoto(r.Context(), c.DB, account.ID)
+	}
+	if err != nil {
 		helper.InternalError(w, "hapus foto akun", err)
 		return
 	}
@@ -123,6 +161,9 @@ func (c *Controller) RemoveProfilePhoto(w http.ResponseWriter, r *http.Request, 
 }
 
 func (c *Controller) UpdatePassword(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !profileRequestOwner(w, r, account) {
+		return
+	}
 	var input struct {
 		Current string `json:"password_saat_ini"`
 		New     string `json:"password_baru"`
@@ -150,7 +191,15 @@ func (c *Controller) UpdatePassword(w http.ResponseWriter, r *http.Request, acco
 		helper.Problem(w, http.StatusTooManyRequests, "Server sedang memproses permintaan lain. Coba lagi.")
 		return
 	}
-	err := services.ChangePassword(r.Context(), c.DB, account.ID, session, input.Current, input.New, account.GuruCode)
+	var err error
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		err = services.ChangeProfilePasswordOnce(r.Context(), c.DB, account.ID, session, key, input.Current, input.New)
+		if profileOperationError(w, err) {
+			return
+		}
+	} else {
+		err = services.ChangePassword(r.Context(), c.DB, account.ID, session, input.Current, input.New, account.GuruCode)
+	}
 	if errors.Is(err, services.ErrInvalidCredentials) {
 		helper.Problem(w, http.StatusForbidden, "Password saat ini salah atau sesi sudah berubah.")
 		return

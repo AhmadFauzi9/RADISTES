@@ -67,13 +67,19 @@ func SaveBiodata(ctx context.Context, db *sql.DB, a models.Account, studentID, r
 		return err
 	}
 	defer tx.Rollback()
-	if err := ensureRosterUnlocked(ctx, tx, periodeID, rombelID); err != nil {
+	if err := lockStudentIdentityScopes(ctx, tx, studentID, rombelID); err != nil {
 		return err
 	}
 	if err := models.LockMembership(ctx, tx, a, studentID, rombelID, periodeID); err != nil {
 		return err
 	}
+	if err := ensureLockedIdentityPresent(ctx, tx, studentID); err != nil {
+		return err
+	}
 	if err := models.UpdateBiodata(ctx, tx, studentID, fields); err != nil {
+		return err
+	}
+	if err := syncLockedStudentIdentity(ctx, tx, studentID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -85,6 +91,17 @@ func ImportBiodata(ctx context.Context, db *sql.DB, a models.Account, periodeID 
 		return 0, err
 	}
 	defer tx.Rollback()
+	count, err := importBiodataTx(ctx, tx, a, periodeID, rows)
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func importBiodataTx(ctx context.Context, tx *sql.Tx, a models.Account, periodeID uint64, rows []BiodataRow) (int, error) {
 
 	type update struct {
 		studentID, rombelID uint64
@@ -126,7 +143,7 @@ func ImportBiodata(ctx context.Context, db *sql.DB, a models.Account, periodeID 
 	// Use a consistent write order when two imports touch the same students.
 	sort.Slice(updates, func(i, j int) bool { return updates[i].studentID < updates[j].studentID })
 	for _, u := range updates {
-		if err := ensureRosterUnlocked(ctx, tx, periodeID, u.rombelID); err != nil {
+		if err := lockStudentIdentityScopes(ctx, tx, u.studentID, u.rombelID); err != nil {
 			var inputErr StudentInputError
 			if errors.As(err, &inputErr) {
 				return 0, &BiodataRowError{u.row.Row, inputErr.Error()}
@@ -140,13 +157,20 @@ func ImportBiodata(ctx context.Context, db *sql.DB, a models.Account, periodeID 
 		if err != nil {
 			return 0, err
 		}
+		if err := ensureLockedIdentityPresent(ctx, tx, u.studentID); err != nil {
+			var inputErr StudentInputError
+			if errors.As(err, &inputErr) {
+				return 0, &BiodataRowError{u.row.Row, inputErr.Error()}
+			}
+			return 0, err
+		}
 		if err := models.UpdateBiodata(ctx, tx, u.studentID, u.row.Biodata); err != nil {
+			return 0, err
+		}
+		if err := syncLockedStudentIdentity(ctx, tx, u.studentID); err != nil {
 			return 0, err
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
 	return len(updates), nil
 }

@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import ModuleHeading from '@/components/common/ModuleHeading';
+import useAppDialog from '@/components/common/useAppDialog';
 import { useApp } from '@/context/AppContext';
 import { isSubjectActive, newSubjectId, readSubjectCatalog, setSubjectActive } from '@/lib/subjectCatalog';
 
 export default function MataPelajaranPage() {
-  const { isSuperAdmin, subjectCatalog, subjectCatalogReady, subjectCatalogError, subjectCatalogSaving, subjectCatalogUncertain, saveSubjectCatalog, showToast } = useApp();
-  const changesBlocked = subjectCatalogSaving || subjectCatalogUncertain;
+  const { isSuperAdmin, subjectCatalog, subjectCatalogReady, subjectCatalogError, subjectCatalogSaving, subjectCatalogUncertain, subjectCatalogPending, refreshSubjectCatalog, recoverSubjectCatalog, saveSubjectCatalog, showToast } = useApp();
+  const changesBlocked = subjectCatalogSaving || subjectCatalogUncertain || Boolean(subjectCatalogError);
+  const dialog = useAppDialog();
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(null);
@@ -70,7 +72,12 @@ export default function MataPelajaranPage() {
     }
   }
 
-  if (!subjectCatalogReady) return <p role={subjectCatalogError ? 'alert' : 'status'} className="module-panel text-sm text-slate-600">{subjectCatalogError ? 'Master mata pelajaran tidak dapat dimuat. Periksa koneksi, lalu muat ulang.' : 'Memuat master mata pelajaran...'}</p>;
+  async function closeRecovery() {
+    if (!await dialog.open({title:'Tutup Proses Mata Pelajaran', message:'Server akan memeriksa proses terlebih dahulu. Jika sudah tersimpan, perubahan tetap berlaku. Jika belum tersimpan, proses dibatalkan dan permintaan lama tidak akan diterapkan.', confirmLabel:'Periksa dan Tutup'})) return;
+    await recoverSubjectCatalog('close');
+  }
+
+  if (!subjectCatalogReady) return <><div role={subjectCatalogError ? 'alert' : 'status'} className="module-panel text-sm text-slate-600 space-y-2"><p>{subjectCatalogError ? 'Master mata pelajaran tidak dapat dimuat. Periksa koneksi, lalu coba lagi.' : 'Memuat master mata pelajaran...'}</p>{subjectCatalogError && <button className="module-control" type="button" onClick={refreshSubjectCatalog}>Coba lagi</button>}{subjectCatalogPending && <div className="flex flex-wrap gap-2"><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={() => recoverSubjectCatalog(true)}>Periksa hasil proses</button><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={() => recoverSubjectCatalog(false)}>Ulangi proses yang sama</button><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={closeRecovery}>Tutup proses</button></div>}</div>{dialog.modal}</>;
 
   return (
     <div className="space-y-4">
@@ -78,7 +85,7 @@ export default function MataPelajaranPage() {
         <ModuleHeading label="Data Master" title="Mata Pelajaran" compact
           description="Centang induk untuk memakai satu kolom di Leger, atau centang submapel untuk memakai kolom terpisah." />
         {subjectCatalogSaving && <p role="status" className="mt-2 text-xs text-slate-600">Menyimpan mata pelajaran...</p>}
-        {subjectCatalogUncertain && <p role="alert" className="mt-2 text-xs text-amber-800">Hasil penyimpanan belum pasti. Tampilan menunjukkan data sebelum permintaan; muat ulang dan periksa katalog sebelum mengubah lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
+        {(subjectCatalogUncertain || subjectCatalogError) && <div role="alert" className="mt-2 space-y-2 text-xs text-amber-800"><p>Katalog yang ditampilkan mungkin belum terbaru. Perubahan ditahan sampai proses diperiksa dan katalog berhasil dimuat ulang.</p><div className="flex flex-wrap gap-2"><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={refreshSubjectCatalog}>Muat ulang katalog</button>{subjectCatalogPending && <><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={() => recoverSubjectCatalog(true)}>Periksa hasil proses</button><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={() => recoverSubjectCatalog(false)}>Ulangi proses yang sama</button><button className="module-control" type="button" disabled={subjectCatalogSaving} onClick={closeRecovery}>Tutup proses</button></>}</div></div>}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
@@ -87,8 +94,12 @@ export default function MataPelajaranPage() {
             <i aria-hidden="true" className="fa-solid fa-book-open text-brand-400" />
             <span>Daftar Mata Pelajaran ({activeCount} aktif dari {subjects.length} mapel)</span>
           </h2>
-          <button type="button" disabled={changesBlocked} onClick={startAdd} className="inline-flex h-8 items-center rounded-xl border border-brand-600 bg-brand-600 px-3 text-xs font-bold text-white transition hover:bg-brand-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
-            <i aria-hidden="true" className="fa-solid fa-plus mr-1" /> Tambah Mata Pelajaran
+          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
+            disabled={changesBlocked}
+            onClick={startAdd}
+            data-tooltip="Tambah Mata Pelajaran"
+            aria-label="Tambah Mata Pelajaran">
+            <i aria-hidden="true" className="fa-solid fa-plus" />
           </button>
         </div>
         <div className="max-h-[560px] overflow-x-auto custom-scrollbar">
@@ -200,6 +211,7 @@ export default function MataPelajaranPage() {
           </div>
         </div>
       )}
+      {dialog.modal}
     </div>
   );
 }

@@ -10,6 +10,10 @@
 
 **Cakupan:** Admin mengatur satu daftar kelas bersama untuk semua tahun ajaran. Penugasan dan data rombel tetap mengikuti tahun ajaran dan periode.
 
+**Keputusan pemilik:** perubahan Master Kelas dan Tahun Ajaran menggunakan identitas proses agar hasil dapat diperiksa atau diulang dengan aman jika respons terputus.
+
+**Keputusan pemilik:** bedakan status sedang memuat, gagal dimuat, belum ada tahun aktif, dan daftar kosong. Data yang gagal dimuat tidak dianggap berjumlah nol; perubahan ditahan ketika data yang diperlukan belum tersedia. Penambahan tahun pertama tetap diizinkan jika daftar tahun berhasil dimuat dan memang kosong.
+
 1. Buka **Pengaturan → Kelas & Tahun Ajaran**, lalu lihat bagian **Master Kelas**.
 2. Pilih tingkat 7, 8, atau 9 dan bagian A sampai Z, lalu klik **Tambah** pada bagian Master Kelas. Kelas yang sudah ada di master ditolak.
 3. Untuk menghapus kelas yang belum digunakan, klik **Hapus** dan konfirmasi. Server menolak penghapusan jika kelas sudah memiliki rombel pada tahun ajaran mana pun.
@@ -21,9 +25,13 @@ Menu pengelolaan hanya tampil untuk Admin. API pembacaan master memerlukan sesi 
 
 Jika daftar kelas gagal dimuat, jumlah ditandai **Tidak tersedia** dan perubahan kelas ditahan. Jika belum ada tahun aktif, aktifkan tahun terlebih dahulu. Keterangan belum ada kelas hanya ditampilkan setelah daftar berhasil dimuat.
 
-Jika respons tambah atau hapus kelas terputus, 408, atau 5xx, hasilnya belum pasti. Perubahan kelas dan tahun pada halaman ditahan: muat ulang dan periksa data sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses, dan penahanan tidak berlaku di tab atau perangkat lain.
+Jika respons tambah atau hapus kelas maupun tambah atau aktivasi tahun terputus, 408, atau 5xx, perubahan master pada halaman ditahan. Gunakan **Periksa Status**, **Ulangi Proses**, atau **Tutup Proses**. Status yang belum tersedia tidak membuktikan permintaan berhenti. Penutupan menunggu proses yang berjalan: perubahan yang telah tersimpan tetap berlaku, sedangkan permintaan lama yang belum tersimpan dicegah agar tidak diterapkan kemudian. Sesudah hasil pasti, data master dimuat ulang.
+
+Catatan proses disimpan per akun pada profil browser dan tab lain di profil yang sama ikut menerima pembaruan status. Catatan lama dari penyimpanan browser versi sebelumnya dipindahkan saat halaman dibuka. Jika penyimpanan tidak tersedia atau penuh, perubahan baru tidak dikirim. Perangkat lain tidak memiliki isi permintaan sementara tersebut.
 
 Saat perubahan kelas atau tahun pada halaman ini sedang diproses, tombol perubahan pada kedua bagian dinonaktifkan sampai respons diterima.
+
+**Keputusan pemilik:** pertahankan penahanan tombol perubahan di kedua bagian selama salah satu permintaan masih berjalan pada halaman yang sama. Tab atau perangkat lain tidak otomatis ikut ditahan.
 
 ## Persiapan integrasi SI-MATSAMA
 

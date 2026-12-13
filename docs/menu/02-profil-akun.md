@@ -12,6 +12,8 @@
 
 **Cakupan:** Admin, Wali Kelas, dan Guru Mapel.
 
+**Keputusan pemilik:** tambahkan pemeriksaan status dan pengulangan aman untuk perubahan nama, username, dan foto. Perubahan password memerlukan penanganan status khusus tanpa menyimpan atau menampilkan password dalam catatan proses serta tetap mempertahankan verifikasi akun. Fitur ini belum tersedia; sampai dibuat dan diuji, pengguna memeriksa hasil secara manual ketika respons terputus.
+
 **Batas verifikasi:** Skenario perubahan profil dan pencabutan sesi perlu dijalankan dengan akun uji dan sesi terpisah. Tautan tes di bawah menunjukkan lokasi tes, bukan hasil tes terbaru.
 
 **Status.** Admin, Wali Kelas, dan Guru Mapel memakai halaman yang sama. Nama, username, foto, dan password disimpan melalui Go.
@@ -27,7 +29,23 @@
 
 Perubahan informasi akun, foto, dan password dikirim sebagai permintaan terpisah. Jika salah satu langkah gagal setelah langkah sebelumnya berhasil, pesan menyebut bagian yang sudah tersimpan dan bagian yang gagal. Periksa hasilnya sebelum mencoba kembali; membatalkan isian tidak membatalkan perubahan yang sudah disimpan server.
 
-Jika respons terputus, 408 atau 5xx, langkah yang sedang diproses ditandai **belum pasti**, karena server mungkin sudah menyimpannya. Penyimpanan ulang ditahan selama halaman terbuka. Muat ulang dan periksa informasi atau foto; jika mengganti password, password baru mungkin sudah berlaku dan perlu diperiksa saat masuk kembali. Permintaan sebelumnya mungkin masih diproses dan tab lain tidak ikut ditahan.
+Selama seluruh rangkaian **Simpan** berlangsung, modal **Menyimpan perubahan** menahan klik navigasi, pergantian akun dari aplikasi, dan perpindahan fokus melalui keyboard. Modal tetap tampil di antara permintaan informasi akun, foto, dan password. Setelah rangkaian berhasil atau gagal, modal ditutup dan hasil ditampilkan. Jika hasil belum pasti, ikuti pesan pemeriksaan di bawah; modal yang ditutup tidak membuktikan perubahan dibatalkan di server. Penutupan tab/browser berada di luar penahanan navigasi ini.
+
+Jika respons terputus, 408 atau 5xx, langkah yang sedang diproses ditandai **belum pasti**, karena server mungkin sudah menyimpannya. Catatan proses disimpan sementara per akun di IndexedDB pada profil browser tersebut. Catatan ini bertahan setelah muat ulang atau masuk kembali; tab lain pada profil yang sama ikut membaca statusnya. Perubahan baru ditahan sampai hasil dipastikan. Jika penyimpanan browser tidak tersedia atau penuh, aplikasi menampilkan pesan dan tidak mengirim perubahan baru. Perangkat lain tidak mempunyai catatan browser ini.
+
+## Periksa perubahan yang hasilnya belum pasti
+
+1. Buka kembali **Profil** menggunakan akun yang memulai perubahan. Panel menyebut bagian yang perlu diperiksa: nama/username, foto, penghapusan foto, atau password.
+2. Klik **Periksa Status**. Hasil sukses membuktikan transaksi proses tersebut sudah tersimpan. Aplikasi mengambil profil terbaru; perubahan sesudah proses itu tetap dapat menyebabkan nilai saat ini berbeda dari permintaan lama. Hasil belum ditemukan tidak membuktikan proses gagal: permintaan mungkin masih berjalan atau belum sampai.
+3. Untuk nama/username dan foto, **Ulangi Proses** memakai isi dan identitas proses yang sama. Server mengembalikan hasil sebelumnya jika sudah tersimpan, tanpa menerapkan perubahan lama kembali.
+4. **Periksa dan Tutup Proses** menunggu pemeriksaan server. Perubahan yang sudah tersimpan tetap berlaku. Jika belum tersimpan, server menandai proses dibatalkan dan menolak kiriman terlambat dengan ID tersebut. Setelah hasil pasti, catatan sementara dihapus.
+5. Periksa bagian lain yang belum dikirim, lalu simpan kembali bila diperlukan. Pemeriksaan proses tidak otomatis melanjutkan bagian berikutnya dari rangkaian simpan yang terputus. Jika data akun terbaru gagal dimuat setelah hasil dipastikan, muat ulang Profil sebelum menyimpan lagi.
+
+Password lama dan baru **tidak disimpan dalam catatan pemulihan**, baik di browser maupun hasil proses server. Panel password menyediakan pemeriksaan dan penutupan, tanpa tombol pengiriman ulang otomatis. Jika proses sudah tersimpan, password baru berlaku dan sesi lain telah dicabut. Jika belum tersimpan, tutup proses terlebih dahulu lalu isi kembali password. Setelah masuk kembali menggunakan password yang berlaku, akun yang sama tetap dapat memeriksa hasilnya. Akun lain, termasuk Admin lain, tidak mendapat akses hasil proses ini.
+
+**Contoh.** Guru menyimpan username baru dan foto. Username berhasil disimpan, tetapi respons unggah foto terputus. Panel pemulihan menyebut **foto profil**. Periksa status atau ulangi foto; username tidak diganti ulang. Jika password juga hendak diganti tetapi belum dikirim, isian tersebut perlu diperiksa dan disimpan kembali.
+
+Server mencatat hasil dan perubahan dalam transaksi yang sama. Untuk password, sidik permintaan memakai HMAC dengan domain khusus dan kunci server pada `RADISTES_TEACHER_KEY_FILE`, lalu hash sidik disimpan; password tidak masuk ke JSON hasil proses. Cadangkan kunci sesuai panduan operasional yang sudah berlaku. Kunci yang hilang tidak menghapus password akun, tetapi dapat menghalangi pengulangan yang memerlukan sidik lama. Profil, password dan operasi pemulihannya tidak termasuk daftar aktivitas aplikasi yang dibagikan ke Admin lain.
 
 **Contoh.** Guru dengan username lama `guru-latihan` mengganti username menjadi `guru-latihan-7a`. Setelah tersimpan, gunakan username baru saat masuk. Penugasan tetap mengikuti kode guru. Jika muncul pesan **Username sudah tersedia.**, pilih username lain.
 

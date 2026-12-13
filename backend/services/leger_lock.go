@@ -41,7 +41,7 @@ func SetLegerLock(ctx context.Context, db *sql.DB, account models.Account, perio
 	}
 	if !account.Admin {
 		var assigned uint64
-		err = tx.QueryRowContext(ctx, "SELECT guru_id FROM penugasan_wali WHERE periode_id=? AND rombel_id=? AND guru_id=? FOR UPDATE", periodID, classID, account.GuruID).Scan(&assigned)
+		err = tx.QueryRowContext(ctx, "SELECT w.guru_id FROM penugasan_wali w WHERE w.periode_id=? AND w.rombel_id=? AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1 FOR UPDATE", periodID, classID, account.GuruID).Scan(&assigned)
 		if errors.Is(err, sql.ErrNoRows) {
 			return studentInputError("Hanya Admin atau Wali Kelas yang bertugas dapat mengubah kunci.")
 		}

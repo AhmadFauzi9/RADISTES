@@ -1,4 +1,4 @@
-import { createExcelTemplate, downloadExcelWorkbook } from './excelTemplate';
+import { createExcelTemplate, downloadExcelWorkbook } from './excelTemplate.js';
 
 const headers = ['NIS', 'NISN', 'Nama Siswa', 'Jenis Kelamin', 'Kelas', 'Keterangan'];
 
@@ -41,12 +41,16 @@ function readAttendanceRows(XLSX, workbook) {
   return result;
 }
 
-export function downloadStudentImportTemplate(showToast) {
-  return downloadExcelWorkbook('template-data-siswa.xlsx', ExcelJS => createExcelTemplate(ExcelJS, {
+export function createStudentImportWorkbook(ExcelJS) {
+  return createExcelTemplate(ExcelJS, {
     sheetName: 'Data Siswa',
     rows: [['TEMPLATE IMPOR DATA SISWA'], ['Isi satu siswa per baris. NIS dan NISN disimpan sebagai teks; jenis kelamin L, P, atau kosong.'], headers, ...Array.from({ length: 100 }, () => [])],
     widths: [20, 20, 36, 17, 12, 32], headerRow: 2, titleRows: [0], fullWidthRows: [0, 1], textColumns: [0, 1], inputColumns: [0, 1, 2, 3, 4, 5],
-  }), showToast);
+  });
+}
+
+export function downloadStudentImportTemplate(showToast) {
+  return downloadExcelWorkbook('template-data-siswa.xlsx', createStudentImportWorkbook, showToast);
 }
 
 export function readStudentImportRows(XLSX, buffer) {

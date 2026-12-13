@@ -1,5 +1,6 @@
 'use client';
 import { formatStudentBirth } from '@/lib/studentBiodata';
+import { recordBrowserActivity } from '@/lib/authApi';
 
 const fields = student => [
   ['Nama Lengkap', student.nama], ['NIS', student.nis], ['NISN', student.nisn],
@@ -8,7 +9,7 @@ const fields = student => [
   ['Nama Orang Tua', student.biodata.namaOrangTua], ['Keterangan', student.keterangan],
 ];
 
-export function printStudentBiodata(student, settings, showToast) {
+export function printStudentBiodata(student, settings, showToast, isAdmin = false) {
   const printWindow = window.open('', '_blank');
   if (!printWindow) { showToast('Jendela cetak diblokir browser. Izinkan pop-up dan coba lagi.', 'warning'); return; }
   const doc = printWindow.document;
@@ -25,13 +26,14 @@ export function printStudentBiodata(student, settings, showToast) {
   }
   doc.body.append(title, subtitle, table);
   printWindow.focus();
+  if (isAdmin) recordBrowserActivity('cetak_biodata').catch(() => showToast('Perintah cetak diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
   printWindow.print();
 }
 
-export default function StudentDetails({ student, settings, onClose, showToast }) {
+export default function StudentDetails({ student, settings, onClose, showToast, isAdmin = false }) {
   return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-labelledby="student-detail-title" className="module-panel w-full max-w-lg space-y-4 text-xs">
     <h2 id="student-detail-title" className="text-base font-black text-slate-800">Detail Biodata Siswa</h2>
     <dl className="divide-y divide-slate-100">{fields(student).map(([label,value])=><div key={label} className="grid grid-cols-[40%_1fr] gap-2 py-2"><dt className="font-semibold text-slate-600">{label}</dt><dd className="break-words text-slate-900">{value || '–'}</dd></div>)}</dl>
-    <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={onClose}>Tutup</button><button type="button" onClick={()=>printStudentBiodata(student,settings,showToast)} className="rounded-xl bg-brand-600 px-3 py-2 font-bold text-white">Cetak Biodata</button></div>
+    <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={onClose}>Tutup</button><button type="button" onClick={()=>printStudentBiodata(student,settings,showToast,isAdmin)} className="rounded-xl bg-brand-600 px-3 py-2 font-bold text-white">Cetak Biodata</button></div>
   </section></div>;
 }

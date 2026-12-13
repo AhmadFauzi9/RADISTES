@@ -35,6 +35,10 @@ Jika setup manual diperlukan, pengelola server dapat mengikuti [langkah membuat 
 2. Periksa nama dan peran di dropdown akun. Go menentukan peran berdasarkan akun dan penugasan yang tercatat. Wali Kelas melihat rombel asuhnya.
 3. Pilih **Logout** saat selesai. Jika sesi berakhir, portal meminta Anda masuk kembali. Sesi biasanya berlaku 8 jam dan bisa berakhir lebih awal, misalnya saat akses dicabut.
 
+Jika masih ada penyimpanan berjalan, aplikasi menampilkan **Menunggu penyimpanan selesai** dan mengirim logout setelah antrean selesai. Jika respons simpan terputus, hasilnya tetap perlu diperiksa melalui pemulihan pada menu terkait setelah masuk kembali; logout tidak menghapus catatan proses tersebut.
+
+Saat tab atau browser ditutup, aplikasi membatalkan permintaan aktif dan menolak pengiriman ulang dari dokumen yang sedang ditutup. Jika pembatalan sampai ke Go sebelum transaksi commit, transaksi digulung balik. Jika transaksi sudah commit, data tetap tersimpan. Menutup browser tidak dapat menjamin semua proses batal, misalnya bila koneksi sudah hilang sebelum sinyal pembatalan terkirim. Pada login berikutnya, periksa hasil proses yang belum pasti; jangan menganggap penutupan browser sama dengan pembatalan yang sudah terbukti di server.
+
 **Contoh.** Jika username latihan adalah `admin-latihan`, isi username tersebut dan password yang Anda buat saat setup. Setelah lima percobaan salah untuk username yang sama dalam 15 menit, server memberi waktu tunggu 15 menit. Gunakan akun uji jika ingin menguji pembatasan itu.
 
 **Batas pembatasan:** Hitungan percobaan disimpan dalam memori proses backend, bukan dalam database. Menghidupkan ulang proses mengosongkan hitungan; beberapa proses backend juga tidak berbagi hitungan. Perilaku ini dibaca dari [pembatasan login](../../backend/controllers/auth/login_limit.go) dan [controller](../../backend/controllers/auth/controller.go), bukan bukti bahwa lingkungan sekolah memiliki perlindungan tambahan di luar aplikasi.

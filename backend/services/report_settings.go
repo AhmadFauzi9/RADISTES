@@ -16,7 +16,7 @@ type ReportSettings struct {
 	Data     map[string]string `json:"data"`
 }
 
-var reportSettingFields = map[string]bool{"yayasan": true, "namaMadrasah": true, "nsm": true, "npsn": true, "alamatKop": true, "alamatLengkap": true, "judulRaport": true, "semester": true, "ujian": true, "tglRaport": true, "titimangsa": true, "kepalaMadrasah": true, "nipKepala": true, "nipyKepala": true, "deadlineSetor": true, "logoKop": true, "ttdKepala": true}
+var reportSettingFields = map[string]bool{"yayasan": true, "namaMadrasah": true, "nsm": true, "npsn": true, "alamatKop": true, "alamatLengkap": true, "judulRaport": true, "semester": true, "ujian": true, "tglRaport": true, "titimangsa": true, "kepalaMadrasah": true, "nipKepala": true, "nipyKepala": true, "deadlineSetor": true, "logoKop": true, "ttdKepala": true, "wajibPengembanganDiri": true, "wajibAkhlak": true, "wajibAbsensi": true, "wajibCatatanWali": true}
 
 func validateReportSettings(data map[string]string) error {
 	if data == nil {
@@ -25,6 +25,9 @@ func validateReportSettings(data map[string]string) error {
 	for key, value := range data {
 		if !reportSettingFields[key] {
 			return studentInputError("Pengaturan tidak dikenal: " + key)
+		}
+		if strings.HasPrefix(key, "wajib") && value != "" && value != "true" && value != "false" {
+			return studentInputError("Pengaturan kewajiban tidak valid: " + key)
 		}
 		if key == "logoKop" || key == "ttdKepala" {
 			if err := ValidateReportImage(value); err != nil {
@@ -84,6 +87,26 @@ func ReadReportSettings(ctx context.Context, db *sql.DB) (ReportSettings, error)
 }
 
 func SaveReportSettings(ctx context.Context, db *sql.DB, data map[string]string, revision uint64) (uint64, error) {
+	return saveReportSettings(ctx, db, data, revision, nil)
+}
+
+// SaveReportSettingsOnce binds a caller-generated key to this account and payload.
+func SaveReportSettingsOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, data map[string]string, revision uint64) (uint64, error) {
+	payload, err := json.Marshal(struct {
+		Data     map[string]string `json:"data"`
+		Revision uint64            `json:"revision"`
+	}{data, revision})
+	if err != nil {
+		return 0, err
+	}
+	operation := &IdempotentOperation{AccountID: accountID, Key: key, Kind: "pengaturan_raport.simpan", Payload: payload}
+	if err := operation.validate(); err != nil {
+		return 0, studentInputError("Identitas proses tidak valid.")
+	}
+	return saveReportSettings(ctx, db, data, revision, operation)
+}
+
+func saveReportSettings(ctx context.Context, db *sql.DB, data map[string]string, revision uint64, operation *IdempotentOperation) (uint64, error) {
 	if err := validateReportSettings(data); err != nil {
 		return 0, err
 	}
@@ -96,6 +119,30 @@ func SaveReportSettings(ctx context.Context, db *sql.DB, data map[string]string,
 		return 0, err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		if err = requireActiveAdminRead(ctx, tx, operation.AccountID); err != nil {
+			return 0, err
+		}
+		previous, replay, beginErr := BeginIdempotentOperation(ctx, tx, *operation)
+		if errors.Is(beginErr, ErrOperationMismatch) {
+			return 0, studentInputError("Identitas proses sudah digunakan untuk permintaan lain.")
+		}
+		if beginErr != nil {
+			return 0, beginErr
+		}
+		if replay {
+			var saved struct {
+				Revision uint64 `json:"revision"`
+			}
+			if err = json.Unmarshal(previous, &saved); err != nil {
+				return 0, err
+			}
+			if err = tx.Commit(); err != nil {
+				return 0, err
+			}
+			return saved.Revision, nil
+		}
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE pengaturan_raport SET data_json='{}',revisi=revisi+1 WHERE id=1 AND revisi=?`, revision)
 	if err != nil {
 		return 0, err
@@ -112,6 +159,17 @@ func SaveReportSettings(ctx context.Context, db *sql.DB, data map[string]string,
 	}
 	for i, part := range splitReportText(string(encoded)) {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO pengaturan_raport_bagian (pengaturan_id,urutan,data_bagian) VALUES (1,?,?)`, i, part); err != nil {
+			return 0, err
+		}
+	}
+	if operation != nil {
+		response, marshalErr := json.Marshal(struct {
+			Revision uint64 `json:"revision"`
+		}{revision + 1})
+		if marshalErr != nil {
+			return 0, marshalErr
+		}
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, response); err != nil {
 			return 0, err
 		}
 	}
@@ -141,14 +199,17 @@ func splitReportText(value string) []string {
 }
 
 type WaliReportSettings struct {
-	ClassID    uint64 `json:"rombel_id"`
-	ClassCode  string `json:"rombel"`
-	Owner      string `json:"owner"`
-	Revision   uint64 `json:"revision"`
-	NIPY       string `json:"nipy"`
-	Signature  string `json:"signature"`
-	LegacySafe bool   `json:"legacy_safe"`
-	teacherID  uint64
+	ClassID       uint64                `json:"rombel_id"`
+	ClassCode     string                `json:"rombel"`
+	Owner         string                `json:"owner"`
+	Revision      uint64                `json:"revision"`
+	NIPY          string                `json:"nipy"`
+	Signature     string                `json:"signature"`
+	LegacySafe    bool                  `json:"legacy_safe"`
+	NeedsReview   bool                  `json:"perlu_pemeriksaan"`
+	Candidates    []WaliLegacyCandidate `json:"data_lama,omitempty"`
+	ConflictToken string                `json:"konflik_sidik,omitempty"`
+	teacherID     uint64
 }
 
 func ReadWaliReportSettings(ctx context.Context, db *sql.DB, period uint64, admin bool, teacher sql.NullInt64) ([]WaliReportSettings, error) {
@@ -157,14 +218,14 @@ func ReadWaliReportSettings(ctx context.Context, db *sql.DB, period uint64, admi
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT w.rombel_id,r.kode,g.nama,COALESCE(s.revisi,0),COALESCE(s.nipy,''),COALESCE(s.tanda_tangan,''),(SELECT COUNT(*) FROM guru other WHERE LOWER(TRIM(other.nama))=LOWER(TRIM(g.nama)))=1,w.guru_id FROM penugasan_wali w JOIN rombel r ON r.id=w.rombel_id JOIN guru g ON g.id=w.guru_id LEFT JOIN pengaturan_raport_wali s ON s.periode_id=w.periode_id AND s.rombel_id=w.rombel_id AND s.guru_id=w.guru_id WHERE w.periode_id=? AND (? OR w.guru_id=?)`, period, admin, teacher)
+	rows, err := tx.QueryContext(ctx, `SELECT w.rombel_id,r.kode,g.nama,(SELECT COUNT(*) FROM guru other WHERE LOWER(TRIM(other.nama))=LOWER(TRIM(g.nama)))=1,w.guru_id FROM penugasan_wali w JOIN rombel r ON r.id=w.rombel_id JOIN guru g ON g.id=w.guru_id WHERE w.periode_id=? AND (? OR (w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1))`, period, admin, teacher)
 	if err != nil {
 		return nil, err
 	}
 	items := []WaliReportSettings{}
 	for rows.Next() {
 		var item WaliReportSettings
-		if err = rows.Scan(&item.ClassID, &item.ClassCode, &item.Owner, &item.Revision, &item.NIPY, &item.Signature, &item.LegacySafe, &item.teacherID); err != nil {
+		if err = rows.Scan(&item.ClassID, &item.ClassCode, &item.Owner, &item.LegacySafe, &item.teacherID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -176,34 +237,48 @@ func ReadWaliReportSettings(ctx context.Context, db *sql.DB, period uint64, admi
 		return nil, err
 	}
 	for i := range items {
-		parts, err := tx.QueryContext(ctx, `SELECT data_bagian FROM pengaturan_raport_wali_bagian WHERE periode_id=? AND rombel_id=? AND guru_id=? ORDER BY urutan`, period, items[i].ClassID, items[i].teacherID)
+		value, err := readWaliPermanent(ctx, tx, items[i].teacherID, false)
 		if err != nil {
 			return nil, err
 		}
-		var value strings.Builder
-		found := false
-		for parts.Next() {
-			var part string
-			if err = parts.Scan(&part); err != nil {
-				parts.Close()
-				return nil, err
-			}
-			found = true
-			value.WriteString(part)
-		}
-		err = parts.Err()
-		parts.Close()
-		if err != nil {
-			return nil, err
-		}
-		if found {
-			items[i].Signature = value.String()
-		}
+		items[i].Revision, items[i].NIPY, items[i].Signature = value.Revision, value.NIPY, value.Signature
+		items[i].NeedsReview, items[i].Candidates = value.Conflict, value.Candidates
+		items[i].ConflictToken = value.ConflictToken
+		items[i].LegacySafe = items[i].LegacySafe && !value.HasHistory
 	}
 	return items, tx.Commit()
 }
 
 func SaveWaliReportSettings(ctx context.Context, db *sql.DB, period, class uint64, teacher sql.NullInt64, revision uint64, nipy, signature string) (uint64, error) {
+	return saveWaliReportSettings(ctx, db, period, class, teacher, revision, nipy, signature, false, "", nil)
+}
+
+func SaveWaliReportSettingsOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, period, class uint64, teacher sql.NullInt64, revision uint64, nipy, signature string) (uint64, error) {
+	return SaveWaliReportSettingsResolvedOnce(ctx, db, accountID, key, period, class, teacher, revision, nipy, signature, false, "")
+}
+
+func SaveWaliReportSettingsResolvedOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, period, class uint64, teacher sql.NullInt64, revision uint64, nipy, signature string, confirmConflict bool, conflictToken string) (uint64, error) {
+	payload, err := json.Marshal(struct {
+		Period          uint64 `json:"period"`
+		Class           uint64 `json:"class"`
+		Teacher         int64  `json:"teacher"`
+		Revision        uint64 `json:"revision"`
+		NIPY            string `json:"nipy"`
+		Signature       string `json:"signature"`
+		ConfirmConflict bool   `json:"konfirmasi_konflik,omitempty"`
+		ConflictToken   string `json:"konflik_sidik,omitempty"`
+	}{period, class, teacher.Int64, revision, nipy, signature, confirmConflict, conflictToken})
+	if err != nil {
+		return 0, err
+	}
+	operation := &IdempotentOperation{AccountID: accountID, Key: key, Kind: "pengaturan_wali.simpan", Payload: payload}
+	if err := operation.validate(); err != nil {
+		return 0, studentInputError("Identitas proses tidak valid.")
+	}
+	return saveWaliReportSettings(ctx, db, period, class, teacher, revision, nipy, signature, confirmConflict, conflictToken, operation)
+}
+
+func saveWaliReportSettings(ctx context.Context, db *sql.DB, period, class uint64, teacher sql.NullInt64, revision uint64, nipy, signature string, confirmConflict bool, conflictToken string, operation *IdempotentOperation) (uint64, error) {
 	if !teacher.Valid {
 		return 0, ErrGradeForbidden
 	}
@@ -222,17 +297,55 @@ func SaveWaliReportSettings(ctx context.Context, db *sql.DB, period, class uint6
 		return 0, err
 	}
 	var teacherID uint64
-	err = tx.QueryRowContext(ctx, `SELECT guru_id FROM penugasan_wali WHERE periode_id=? AND rombel_id=? AND guru_id=? FOR UPDATE`, period, class, teacher).Scan(&teacherID)
+	err = tx.QueryRowContext(ctx, `SELECT w.guru_id FROM penugasan_wali w WHERE w.periode_id=? AND w.rombel_id=? AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1 FOR UPDATE`, period, class, teacher).Scan(&teacherID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrGradeForbidden
 	}
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO pengaturan_raport_wali(periode_id,rombel_id,guru_id,revisi,nipy,tanda_tangan) VALUES(?,?,?,0,'','') ON DUPLICATE KEY UPDATE guru_id=VALUES(guru_id)`, period, class, teacherID); err != nil {
+	if operation != nil {
+		previous, replay, beginErr := BeginIdempotentOperation(ctx, tx, *operation)
+		if errors.Is(beginErr, ErrOperationMismatch) {
+			return 0, studentInputError("Identitas proses sudah digunakan untuk permintaan lain.")
+		}
+		if beginErr != nil {
+			return 0, beginErr
+		}
+		if replay {
+			var saved struct {
+				Revision uint64 `json:"revision"`
+			}
+			if err = json.Unmarshal(previous, &saved); err != nil {
+				return 0, err
+			}
+			if err = tx.Commit(); err != nil {
+				return 0, err
+			}
+			return saved.Revision, nil
+		}
+	}
+	var lockedTeacher uint64
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM guru WHERE id=? FOR UPDATE`, teacherID).Scan(&lockedTeacher); err != nil {
 		return 0, err
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE pengaturan_raport_wali SET revisi=revisi+1,nipy=?,tanda_tangan='' WHERE periode_id=? AND rombel_id=? AND guru_id=? AND revisi=?`, strings.TrimSpace(nipy), period, class, teacherID, revision)
+	current, err := readWaliPermanent(ctx, tx, teacherID, true)
+	if err != nil {
+		return 0, err
+	}
+	if current.Conflict && !confirmConflict {
+		return 0, studentInputError("Data NIPY atau tanda tangan lama berbeda antarperiode. Periksa dan konfirmasikan data yang akan digunakan.")
+	}
+	if current.Conflict && conflictToken != current.ConflictToken {
+		return 0, studentInputError("Riwayat pengaturan wali berubah. Muat ulang dan periksa kembali sebelum menyimpan.")
+	}
+	if current.Revision != revision {
+		return 0, studentInputError("Pengaturan wali telah berubah di sesi lain. Muat ulang sebelum menyimpan.")
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO pengaturan_wali_permanen(guru_id,revisi,nipy) VALUES(?,0,'') ON DUPLICATE KEY UPDATE guru_id=VALUES(guru_id)`, teacherID); err != nil {
+		return 0, err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE pengaturan_wali_permanen SET revisi=revisi+1,nipy=? WHERE guru_id=? AND revisi=?`, strings.TrimSpace(nipy), teacherID, revision)
 	if err != nil {
 		return 0, err
 	}
@@ -243,11 +356,24 @@ func SaveWaliReportSettings(ctx context.Context, db *sql.DB, period, class uint6
 	if n == 0 {
 		return 0, studentInputError("Pengaturan wali telah berubah di sesi lain. Muat ulang sebelum menyimpan.")
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM pengaturan_raport_wali_bagian WHERE periode_id=? AND rombel_id=? AND guru_id=?`, period, class, teacherID); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM pengaturan_wali_permanen_bagian WHERE guru_id=?`, teacherID); err != nil {
 		return 0, err
 	}
 	for i, part := range splitReportText(signature) {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO pengaturan_raport_wali_bagian (periode_id,rombel_id,guru_id,urutan,data_bagian) VALUES (?,?,?,?,?)`, period, class, teacherID, i, part); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO pengaturan_wali_permanen_bagian (guru_id,urutan,data_bagian) VALUES (?,?,?)`, teacherID, i, part); err != nil {
+			return 0, err
+		}
+	}
+	if operation != nil {
+		response, marshalErr := json.Marshal(struct {
+			Revision uint64 `json:"revision"`
+			Period   uint64 `json:"periode_id"`
+			Class    uint64 `json:"rombel_id"`
+		}{revision + 1, period, class})
+		if marshalErr != nil {
+			return 0, marshalErr
+		}
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, response); err != nil {
 			return 0, err
 		}
 	}

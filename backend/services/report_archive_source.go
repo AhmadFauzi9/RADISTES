@@ -64,7 +64,7 @@ type archiveSourceSupport struct {
 
 func captureReportArchiveSource(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64) ([]byte, [32]byte, error) {
 	var hash [32]byte
-	if !actor.Admin || actor.ID == 0 {
+	if actor.ID == 0 {
 		return nil, hash, ErrGradeForbidden
 	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
@@ -72,12 +72,8 @@ func captureReportArchiveSource(ctx context.Context, db *sql.DB, actor models.Ac
 		return nil, hash, err
 	}
 	defer tx.Rollback()
-	var activeAdmin bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM akun WHERE id=? AND is_admin=TRUE AND aktif=TRUE)`, actor.ID).Scan(&activeAdmin); err != nil {
+	if err = authorizeReportArchiveRead(ctx, tx, actor, periodID, classID); err != nil {
 		return nil, hash, err
-	}
-	if !activeAdmin {
-		return nil, hash, ErrGradeForbidden
 	}
 	source, err := readReportArchiveSourceTx(ctx, tx, periodID, classID)
 	if err != nil {
@@ -98,26 +94,61 @@ func captureReportArchiveSource(ctx context.Context, db *sql.DB, actor models.Ac
 // owns the returned transaction and must commit or roll back promptly. It does
 // not verify that a supplied PDF actually represents the returned source.
 func beginVerifiedReportArchive(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64, expected [32]byte) (*sql.Tx, []byte, error) {
-	if !actor.Admin || actor.ID == 0 {
-		return nil, nil, ErrGradeForbidden
+	tx, encoded, _, err := beginVerifiedReportArchiveOnce(ctx, db, actor, periodID, classID, expected, nil)
+	return tx, encoded, err
+}
+
+// Replays are checked after current access is authorized but before source
+// validation, because the source may legitimately change after a commit.
+func beginVerifiedReportArchiveOnce(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64, expected [32]byte, operation *IdempotentOperation) (*sql.Tx, []byte, json.RawMessage, error) {
+	if actor.ID == 0 {
+		return nil, nil, nil, ErrGradeForbidden
 	}
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	fail := func(err error) (*sql.Tx, []byte, error) { tx.Rollback(); return nil, nil, err }
+	fail := func(err error) (*sql.Tx, []byte, json.RawMessage, error) { tx.Rollback(); return nil, nil, nil, err }
 	var admin, active bool
-	if err = tx.QueryRowContext(ctx, `SELECT is_admin,aktif FROM akun WHERE id=? FOR UPDATE`, actor.ID).Scan(&admin, &active); err != nil {
+	var actorTeacherID sql.NullInt64
+	if err = tx.QueryRowContext(ctx, `SELECT is_admin,aktif,guru_id FROM akun WHERE id=? FOR UPDATE`, actor.ID).Scan(&admin, &active, &actorTeacherID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fail(ErrGradeForbidden)
 		}
 		return fail(err)
 	}
-	if !admin || !active {
+	if !active {
 		return fail(ErrGradeForbidden)
 	}
 	if err = lockRombel(ctx, tx, periodID, classID); err != nil {
 		return fail(err)
+	}
+	if err = authorizeReportArchiveRead(ctx, tx, actor, periodID, classID); err != nil {
+		return fail(err)
+	}
+	if operation != nil {
+		result, replay, opErr := BeginIdempotentOperation(ctx, tx, *operation)
+		if errors.Is(opErr, ErrOperationMismatch) {
+			return fail(studentInputError("Identitas proses sudah digunakan untuk permintaan lain."))
+		}
+		if opErr != nil {
+			return fail(opErr)
+		}
+		if replay {
+			if !admin {
+				var assigned uint64
+				if err = tx.QueryRowContext(ctx, `SELECT guru_id FROM penugasan_wali WHERE periode_id=? AND rombel_id=? FOR UPDATE`, periodID, classID).Scan(&assigned); errors.Is(err, sql.ErrNoRows) {
+					return fail(ErrGradeForbidden)
+				}
+				if err != nil {
+					return fail(err)
+				}
+				if !actorTeacherID.Valid || uint64(actorTeacherID.Int64) != assigned {
+					return fail(ErrGradeForbidden)
+				}
+			}
+			return tx, nil, result, nil
+		}
 	}
 	var locked bool
 	if err = tx.QueryRowContext(ctx, `SELECT terkunci FROM kunci_leger WHERE periode_id=? AND rombel_id=? FOR UPDATE`, periodID, classID).Scan(&locked); err != nil {
@@ -141,6 +172,9 @@ func beginVerifiedReportArchive(ctx context.Context, db *sql.DB, actor models.Ac
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fail(err)
 	}
+	if !admin && (err != nil || !actorTeacherID.Valid || uint64(actorTeacherID.Int64) != teacherID) {
+		return fail(ErrGradeForbidden)
+	}
 	if err == nil {
 		var id uint64
 		if err = tx.QueryRowContext(ctx, `SELECT id FROM guru WHERE id=? FOR UPDATE`, teacherID).Scan(&id); err != nil {
@@ -159,7 +193,7 @@ func beginVerifiedReportArchive(ctx context.Context, db *sql.DB, actor models.Ac
 	if !bytes.Equal(current[:], expected[:]) {
 		return fail(studentInputError("Data sumber raport telah berubah. Periksa kembali sebelum menerbitkan."))
 	}
-	return tx, encoded, nil
+	return tx, encoded, nil, nil
 }
 
 func readReportArchiveSourceTx(ctx context.Context, tx *sql.Tx, periodID, classID uint64) (reportArchiveSource, error) {
@@ -210,18 +244,19 @@ func readReportArchiveSourceTx(ctx context.Context, tx *sql.Tx, periodID, classI
 		}
 	}
 	var wali archiveSourceWali
-	err = tx.QueryRowContext(ctx, `SELECT w.guru_id,g.nama,COALESCE(s.revisi,0),COALESCE(s.nipy,''),COALESCE(s.tanda_tangan,'') FROM penugasan_wali w JOIN guru g ON g.id=w.guru_id LEFT JOIN pengaturan_raport_wali s ON s.periode_id=w.periode_id AND s.rombel_id=w.rombel_id AND s.guru_id=w.guru_id WHERE w.periode_id=? AND w.rombel_id=?`, periodID, classID).Scan(&wali.ID, &wali.Name, &wali.Revision, &wali.NIPY, &wali.Signature)
+	err = tx.QueryRowContext(ctx, `SELECT w.guru_id,g.nama FROM penugasan_wali w JOIN guru g ON g.id=w.guru_id WHERE w.periode_id=? AND w.rombel_id=?`, periodID, classID).Scan(&wali.ID, &wali.Name)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return source, err
 	}
 	if err == nil {
-		parts, present, err = archiveReadTextParts(ctx, tx, `SELECT urutan,data_bagian FROM pengaturan_raport_wali_bagian WHERE periode_id=? AND rombel_id=? AND guru_id=? ORDER BY urutan`, periodID, classID, wali.ID)
-		if err != nil {
-			return source, err
+		settings, readErr := readWaliPermanent(ctx, tx, wali.ID, false)
+		if readErr != nil {
+			return source, readErr
 		}
-		if present {
-			wali.Signature = parts
+		if settings.Conflict {
+			return source, studentInputError("Data NIPY atau tanda tangan wali berbeda antarperiode. Periksa pengaturan wali sebelum menerbitkan raport.")
 		}
+		wali.Revision, wali.NIPY, wali.Signature = settings.Revision, settings.NIPY, settings.Signature
 		source.Wali = &wali
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT k.siswa_id,k.urutan,i.nis,i.nisn,i.nama,i.lp,i.keterangan,i.tempat_lahir,DATE_FORMAT(i.tanggal_lahir,'%Y-%m-%d'),i.nama_orang_tua FROM keanggotaan_rombel k LEFT JOIN identitas_siswa_terkunci i ON i.periode_id=k.periode_id AND i.rombel_id=k.rombel_id AND i.siswa_id=k.siswa_id WHERE k.periode_id=? AND k.rombel_id=? AND k.aktif=TRUE ORDER BY k.urutan,k.siswa_id`, periodID, classID)

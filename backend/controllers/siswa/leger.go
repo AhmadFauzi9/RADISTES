@@ -34,7 +34,7 @@ func (c Controller) ReadLedger(w http.ResponseWriter, r *http.Request, a models.
 	defer tx.Rollback()
 	full := a.Admin
 	if !full {
-		err = tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE guru_id=? AND rombel_id=? AND periode_id=?)", a.GuruID, class, period).Scan(&full)
+		err = tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE guru_id=? AND rombel_id=? AND periode_id=?) AND (SELECT COUNT(*) FROM penugasan_wali WHERE guru_id=? AND periode_id=?)=1", a.GuruID, class, period, a.GuruID, period).Scan(&full)
 		if err != nil {
 			gradeFailure(w, err)
 			return
@@ -135,6 +135,31 @@ func (c Controller) CorrectLedger(w http.ResponseWriter, r *http.Request, a mode
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (c Controller) ImportDKNOnce(w http.ResponseWriter, r *http.Request, a models.Account) {
+	class, period, err := ledgerIDs(r)
+	if err != nil || class == 0 || period == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID rombel atau periode tidak valid.")
+		return
+	}
+	var input struct {
+		Rows []services.LedgerCorrection `json:"nilai"`
+	}
+	if !helper.ReadJSON(w, r, 1<<20, &input) {
+		return
+	}
+	for _, row := range input.Rows {
+		if row.Revision == nil {
+			helper.Problem(w, http.StatusBadRequest, "Revisi setiap nilai wajib diisi.")
+			return
+		}
+	}
+	if err = services.CorrectLedgerBatchOnce(r.Context(), c.DB, a, period, class, input.Rows, r.Header.Get("Idempotency-Key")); err != nil {
+		gradeFailure(w, err)
+		return
+	}
+	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (c Controller) SaveReportSupport(w http.ResponseWriter, r *http.Request, a models.Account) {

@@ -132,4 +132,5 @@ export async function downloadLegerExcel(options, showToast) {
     showToast,
   );
   if (success) showToast('File Leger berhasil diunduh.', 'success');
+  return success;
 }

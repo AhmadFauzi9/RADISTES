@@ -33,7 +33,7 @@ type MapelInput struct {
 }
 
 // RegisterMapelTeacher creates or links the shared teacher and account without an assignment.
-func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, selectedCode string) error {
+func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, selectedCode string, operations ...*IdempotentOperation) error {
 	schoolCode = strings.TrimSpace(schoolCode)
 	name = strings.TrimSpace(name)
 	selectedCode = strings.TrimSpace(selectedCode)
@@ -45,6 +45,13 @@ func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, sel
 		return err
 	}
 	defer tx.Rollback()
+	replay, opErr := beginTeacherMutation(ctx, tx, operations)
+	if opErr != nil {
+		return opErr
+	}
+	if replay {
+		return tx.Commit()
+	}
 	var ownerCode, ownerName string
 	err = tx.QueryRowContext(ctx, "SELECT kode,nama FROM guru WHERE kode_kurikulum=? FOR UPDATE", schoolCode).Scan(&ownerCode, &ownerName)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -70,7 +77,7 @@ func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, sel
 	if _, err = tx.ExecContext(ctx, "UPDATE guru SET kode_kurikulum=? WHERE id=?", schoolCode, id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return finishTeacherMutation(ctx, tx, operations)
 }
 
 // SaveMapelAssignments validates the whole request and commits identities,
@@ -81,16 +88,16 @@ func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 
 // SaveMapelAssignmentsChecked prevents an editor from replacing assignments
 // changed since the form was loaded. The expected IDs must be supplied for edits.
-func SaveMapelAssignmentsChecked(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64) error {
+func SaveMapelAssignmentsChecked(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, operations ...*IdempotentOperation) error {
 	if replaceTeacher != "" || replaceSubject != "" {
 		if replaceTeacher == "" || replaceSubject == "" || expectedIDs == nil || len(*expectedIDs) == 0 {
 			return &WaliInputError{Message: "Data penugasan asal tidak lengkap; muat ulang sebelum menyimpan."}
 		}
 	}
-	return saveMapelAssignments(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs)
+	return saveMapelAssignments(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs, operations...)
 }
 
-func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64) error {
+func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, operations ...*IdempotentOperation) error {
 	year = strings.TrimSpace(year)
 	semester = strings.ToUpper(strings.TrimSpace(semester))
 	if !waliYearPattern.MatchString(year) || (semester != "GANJIL" && semester != "GENAP") || len(rows) == 0 || len(rows) > 100 {
@@ -115,6 +122,13 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		return err
 	}
 	defer tx.Rollback()
+	replay, opErr := beginTeacherMutation(ctx, tx, operations)
+	if opErr != nil {
+		return opErr
+	}
+	if replay {
+		return tx.Commit()
+	}
 	var yearID uint64
 	if err := tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", year).Scan(&yearID); errors.Is(err, sql.ErrNoRows) {
 		return &WaliInputError{Message: "Tahun ajaran belum tersedia di master."}
@@ -267,18 +281,28 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 			return err
 		}
 	}
-	return tx.Commit()
+	return finishTeacherMutation(ctx, tx, operations)
 }
 
 // EndMapelAssignment retains the assignment identity, draft and submission history.
-func EndMapelAssignment(ctx context.Context, db *sql.DB, id uint64) error {
+func EndMapelAssignment(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	replay, opErr := beginTeacherMutation(ctx, tx, operations)
+	if opErr != nil {
+		return opErr
+	}
+	if replay {
+		return tx.Commit()
+	}
 	var period, class uint64
 	if err = tx.QueryRowContext(ctx, `SELECT periode_id,rombel_id FROM penugasan_guru_mapel WHERE id=? AND aktif=TRUE`, id).Scan(&period, &class); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return recordTeacherFailure(ctx, tx, operations, err, 404, "Penugasan tidak ditemukan atau sudah diakhiri.")
+		}
 		return err
 	}
 	if err = lockRombel(ctx, tx, period, class); err != nil {
@@ -295,7 +319,7 @@ func EndMapelAssignment(ctx context.Context, db *sql.DB, id uint64) error {
 	if n == 0 {
 		return sql.ErrNoRows
 	}
-	return tx.Commit()
+	return finishTeacherMutation(ctx, tx, operations)
 }
 
 func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowRename bool) (uint64, error) {

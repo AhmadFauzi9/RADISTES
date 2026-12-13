@@ -8,6 +8,7 @@ import (
 
 	"radistes/backend/helper"
 	"radistes/backend/models"
+	"radistes/backend/services"
 	"radistes/backend/third_party/mysql"
 )
 
@@ -65,14 +66,18 @@ func (c Controller) AddAcademicYear(w http.ResponseWriter, r *http.Request, acco
 		helper.Problem(w, http.StatusUnprocessableEntity, "Gunakan tahun berurutan, misalnya 2026/2027.")
 		return
 	}
-	_, err := c.DB.ExecContext(r.Context(), "INSERT INTO tahun_ajaran (nama) VALUES (?)", input.Nama)
+	if r.Header.Get("Idempotency-Key") == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	err := services.AddAcademicYearOnce(r.Context(), c.DB, account.ID, r.Header.Get("Idempotency-Key"), input.Nama)
 	var duplicate *mysql.MySQLError
 	if errors.As(err, &duplicate) && duplicate.Number == 1062 {
 		helper.Problem(w, http.StatusConflict, "Tahun ajaran sudah ada.")
 		return
 	}
 	if err != nil {
-		helper.InternalError(w, "tambah tahun ajaran", err)
+		studentFailure(w, err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -88,26 +93,18 @@ func (c Controller) ActivateAcademicYear(w http.ResponseWriter, r *http.Request,
 		helper.Problem(w, http.StatusBadRequest, "ID tahun ajaran tidak valid.")
 		return
 	}
-	result, err := c.DB.ExecContext(r.Context(), `INSERT INTO pengaturan_tahun_ajaran (id,tahun_ajaran_id) SELECT 1,id FROM tahun_ajaran WHERE id=? ON DUPLICATE KEY UPDATE tahun_ajaran_id=VALUES(tahun_ajaran_id)`, id)
-	if err != nil {
-		helper.InternalError(w, "aktifkan tahun ajaran", err)
+	if r.Header.Get("Idempotency-Key") == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
 		return
 	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		helper.InternalError(w, "aktifkan tahun ajaran", err)
+	err = services.ActivateAcademicYear(r.Context(), c.DB, account.ID, id, r.Header.Get("Idempotency-Key"))
+	if errors.Is(err, services.ErrAcademicYearNotFound) {
+		helper.Problem(w, http.StatusNotFound, "Tahun ajaran tidak ditemukan.")
 		return
 	}
-	if n == 0 {
-		var exists bool
-		if err := c.DB.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM tahun_ajaran WHERE id=?)", id).Scan(&exists); err != nil {
-			helper.InternalError(w, "baca tahun ajaran", err)
-			return
-		}
-		if !exists {
-			helper.Problem(w, http.StatusNotFound, "Tahun ajaran tidak ditemukan.")
-			return
-		}
+	if err != nil {
+		studentFailure(w, err)
+		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

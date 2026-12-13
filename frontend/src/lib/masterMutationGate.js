@@ -10,5 +10,6 @@ export function createMasterMutationGate() {
     },
     end() { active = false; },
     markUncertain() { uncertain = true; },
+    clearUncertain() { uncertain = false; },
   };
 }

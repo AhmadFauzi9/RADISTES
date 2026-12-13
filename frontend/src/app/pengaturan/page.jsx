@@ -5,18 +5,28 @@ import RaportImageInput from '@/components/raport/RaportImageInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { getWaliReportSettings } from '@/lib/waliReportSettings';
-import { activateAcademicYear } from '@/lib/authApi';
 import { isUncertainOutcome } from '@/lib/uncertainOutcome';
+import useAppDialog from '@/components/common/useAppDialog';
+import { reportSupportGroups } from '@/lib/reportCompleteness.mjs';
+import { trackMutation } from '@/lib/pendingMutations.mjs';
+import {readPendingSettings,subscribeSettingsOperations,startSettingsOperation,retryPendingSettings,checkPendingSettings,closePendingSettings} from '@/lib/settingsPendingOperation.mjs';
 
 export default function PengaturanPage() {
-  const { currentUser, isSuperAdmin, isWaliKelas } = useApp();
-  if (isSuperAdmin) return <SchoolSettingsForm />;
-  if (isWaliKelas) return <WaliSettingsForm key={`${currentUser.id}:${currentUser.kelasWali}`} />;
-  return <p className="text-sm text-slate-600">Pengaturan raport hanya tersedia untuk admin dan wali kelas.</p>;
+  const { currentUser, isSuperAdmin, isWaliKelas,showToast } = useApp();
+  const [pending,setPending]=useState(null),[ready,setReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const recoveryDialog=useAppDialog();
+  const scope=useRef(currentUser?.id);scope.current=currentUser?.id;
+  useEffect(()=>{let active=true,version=0;setReady(false);setPending(null);const refresh=()=>{const ticket=++version;if(!currentUser?.id)return;readPendingSettings(currentUser.id).then(value=>{if(active&&ticket===version){setPending(value);setError('');setReady(true)}}).catch(e=>{if(active&&ticket===version){setError(e.message);setReady(false)}})};refresh();const unsubscribe=subscribeSettingsOperations(currentUser?.id,refresh);window.addEventListener('focus',refresh);return()=>{active=false;unsubscribe();window.removeEventListener('focus',refresh)}},[currentUser?.id]);
+  async function recover(check){if(!pending||busy)return;const accountId=currentUser.id;if(check==='close'&&!await recoveryDialog.open({title:'Tutup Proses Pengaturan',message:'Server menunggu proses yang sedang berjalan. Perubahan yang sudah tersimpan tetap berlaku; proses yang belum diterima dibatalkan. Setelah ditutup, periksa pengaturan server sebelum membuat perubahan baru.',confirmLabel:'Tutup Proses'}))return;if(scope.current!==accountId)return;setBusy(true);try{if(check==='close')await closePendingSettings(accountId);else if(check)await checkPendingSettings(accountId);else await retryPendingSettings(accountId);if(scope.current===accountId)window.location.reload()}catch(e){if(scope.current===accountId)showToast(e.status===404?'Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima.':e.message,'warning')}finally{setBusy(false)}}
+  const blocked=!ready||Boolean(pending)||busy;
+  const notice=(error||pending||!ready)&&<div role="alert" className="module-panel space-y-2 border-amber-300 bg-amber-50 text-xs text-amber-900"><p>{error||(!ready?'Memeriksa proses pengaturan sebelumnya...':'Masih ada proses pengaturan yang belum pasti. Penyimpanan baru ditahan sampai hasil diperiksa.')}</p>{pending&&<><p>ID proses: <code>{pending.key}</code></p><p>{pending.kind === 'year' ? 'Proses ini hanya mengaktifkan tahun ajaran. Pengaturan lainnya belum dikirim; setelah pemulihan, periksa dan simpan kembali pengaturan yang diperlukan.' : pending.kind === 'wali' ? 'Proses ini menyimpan NIPY dan tanda tangan Wali. Setelah pemulihan, halaman memuat kembali data server.' : 'Proses ini menyimpan pengaturan lembaga dan raport. Setelah pemulihan, halaman memuat kembali data server.'}</p><div className="flex gap-2"><button type="button" disabled={busy} className="module-control" onClick={()=>recover(true)}>Periksa Hasil Pengaturan</button><button type="button" disabled={busy} className="module-control" onClick={()=>recover(false)}>Ulangi Pengaturan</button><button type="button" disabled={busy} className="module-control" onClick={()=>recover('close')}>Tutup Proses Pengaturan</button></div></>}</div>;
+  if (isSuperAdmin) return <>{recoveryDialog.modal}{notice}<SchoolSettingsForm recoveryBlocked={blocked}/></>;
+  if (isWaliKelas) return <>{recoveryDialog.modal}{notice}<WaliSettingsForm recoveryBlocked={blocked} key={`${currentUser.id}:${currentUser.kelasWali}`} /></>;
+  return <>{recoveryDialog.modal}{notice}<p className="text-sm text-slate-600">Pengaturan raport hanya tersedia untuk admin dan wali kelas.</p></>;
 }
 
-function WaliSettingsForm() {
-  const { currentUser, allClasses, schoolSettings, waliReportSettings, waliSettingsUncertain, saveWaliReportSettings, showToast } = useApp();
+function WaliSettingsForm({recoveryBlocked=false}) {
+  const { currentUser, allClasses, schoolSettings, waliReportSettings, waliReportSettingsLoaded, waliReportSettingsError, waliSettingsUncertain, saveWaliReportSettings, refreshStudentRoster, showToast } = useApp();
   const [drafts, setDrafts] = useState({});
   const periodScope = `${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const draft = drafts[periodScope] || {};
@@ -26,15 +36,18 @@ function WaliSettingsForm() {
   }));
   const [isReadingImage, setIsReadingImage] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const dialog = useAppDialog();
   const classInfo = allClasses.find(cls => cls.id === currentUser.kelasWali);
-  const formData = { nipy: '', signature: '', ...getWaliReportSettings(waliReportSettings, classInfo), ...draft };
+  const savedSettings = getWaliReportSettings(waliReportSettings, classInfo);
+  const formData = { nipy: '', signature: '', ...savedSettings, ...draft };
 
   async function handleSave(event) {
     event.preventDefault();
-    if (isReadingImage || isSaving || waliSettingsUncertain) return;
+    if (recoveryBlocked || isReadingImage || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || waliReportSettingsError) return;
+    if (savedSettings?.needsReview && !await dialog.open({title:'Konfirmasi Data Wali', message:'NIPY atau tanda tangan lama berbeda antarperiode. Periksa pilihan Anda. Data yang disimpan akan digunakan untuk periode berikutnya; arsip yang telah terbit tetap sama.', confirmLabel:'Gunakan Data Ini'})) return;
     setIsSaving(true);
     try {
-      const outcome = await saveWaliReportSettings(formData);
+      const outcome = await saveWaliReportSettings({ ...formData, confirmConflict: Boolean(savedSettings?.needsReview) });
       if (outcome === 'uncertain') return;
       if (outcome !== true) return;
       setDraft({});
@@ -44,12 +57,15 @@ function WaliSettingsForm() {
 
   return (
     <div className="space-y-4">
+      {dialog.modal}
       <div className="module-panel">
         <ModuleHeading label={`Wali Kelas ${currentUser.kelasWali}`} title="Pengaturan Raport"
           description="Atur NIPY dan tanda tangan yang tampil pada raport kelas Anda." />
       </div>
+      {!waliReportSettingsLoaded && <div role={waliReportSettingsError ? 'alert' : 'status'} className="module-panel space-y-2 text-xs text-amber-900"><p>{waliReportSettingsError ? 'Pengaturan wali gagal dimuat. Data lama belum dapat diperiksa.' : 'Memuat pengaturan wali...'}</p>{waliReportSettingsError && <button type="button" className="module-control" onClick={refreshStudentRoster}>Coba lagi</button>}</div>}
       <form onSubmit={handleSave} className="module-panel space-y-4">
-        <fieldset disabled={isSaving || waliSettingsUncertain} className="space-y-4">
+        <fieldset disabled={recoveryBlocked || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || Boolean(waliReportSettingsError)} className="space-y-4">
+        {savedSettings?.needsReview && <div role="alert" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p>NIPY atau tanda tangan lama berbeda antarperiode. Periksa data berikut, pilih salah satu jika sesuai, atau isi ulang sebelum menyimpan.</p><div className="grid gap-2 sm:grid-cols-2">{savedSettings.candidates.map(item => <div key={`${item.periode_id}:${item.rombel_id}`} className="space-y-2 rounded-lg border border-amber-200 bg-white p-3"><p><strong>{item.tahun_ajaran} · {item.semester} · {item.rombel}</strong></p><p>NIPY: {item.nipy || 'Kosong'}</p>{item.signature ? <img src={item.signature} alt={`Tanda tangan ${item.tahun_ajaran} ${item.semester} ${item.rombel}`} className="max-h-20 max-w-full object-contain" /> : <p>Tanda tangan kosong</p>}<button type="button" className="module-control" onClick={() => setDraft(previous => ({...previous,nipy:item.nipy,signature:item.signature}))}>Gunakan data ini</button></div>)}</div></div>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold text-slate-700">
             <span className="block">NIPY Wali Kelas</span>
@@ -75,8 +91,9 @@ function WaliSettingsForm() {
   );
 }
 
-function SchoolSettingsForm() {
-  const { schoolSettings, saveSchoolSettings, showToast, academicYears, academicYearsLoaded, academicYearsError, refreshAcademicYears } = useApp();
+function SchoolSettingsForm({recoveryBlocked=false}) {
+  const { currentUser, schoolSettings, saveSchoolSettings, showToast, academicYears, academicYearsLoaded, academicYearsError, refreshAcademicYears, waliReportSettings, waliReportSettingsLoaded, waliReportSettingsError, refreshStudentRoster, allClasses } = useApp();
+  const conflictingWali = Object.entries(waliReportSettings).filter(([, value]) => value.needsReview);
 
   const [draft, setDraft] = useState({});
   const [isReadingImage, setIsReadingImage] = useState(false);
@@ -104,13 +121,14 @@ function SchoolSettingsForm() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (isReadingImage || isSaving || saveUncertain) return;
+    if (recoveryBlocked || isReadingImage || isSaving || saveUncertain) return;
     const selected = academicYears.find(item => item.nama === formData.tahunAjaran);
     if (!selected) { showToast('Pilih tahun pelajaran yang tersedia di Master Tahun Ajaran.', 'warning'); return; }
+    return trackMutation(async () => {
     setIsSaving(true);
     try {
       if (!selected.aktif) {
-        await activateAcademicYear(selected.id);
+        await startSettingsOperation(currentUser.id,'year',[selected.id]);
         refreshAcademicYears();
       }
       const outcome = await saveSchoolSettings({ ...formData, nipyKepala: formData.nipyKepala.trim() });
@@ -126,6 +144,7 @@ function SchoolSettingsForm() {
       else showToast(error.message || 'Tahun pelajaran belum dapat diaktifkan.', 'warning');
     }
     finally { setIsSaving(false); }
+    });
   };
 
   return (
@@ -136,8 +155,12 @@ function SchoolSettingsForm() {
         <ModuleHeading label="Pengaturan" title="Pengaturan Raport STS" description="Kelola kop surat, tahun pelajaran, dan tanda tangan raport." />
       </div>
 
+      {waliReportSettingsError && <div role="alert" className="module-panel space-y-2 text-xs text-amber-900"><p>Pengaturan wali tidak dapat dimuat. Riwayat NIPY dan tanda tangan belum dapat diperiksa.</p><button type="button" className="module-control" onClick={refreshStudentRoster}>Coba lagi</button></div>}
+
+      {waliReportSettingsLoaded && conflictingWali.length > 0 && <section role="alert" className="module-panel space-y-3 border-amber-300 bg-amber-50 text-xs text-amber-900"><p className="font-bold">Data wali memerlukan pemeriksaan</p><p>NIPY atau tanda tangan lama berbeda antarperiode. Periksa riwayat, lalu minta Wali yang bersangkutan memilih dan menyimpan data pada Pengaturan Raport.</p>{conflictingWali.map(([classId,value]) => <details key={classId} className="rounded-lg border border-amber-200 bg-white p-3"><summary className="cursor-pointer font-bold">{classId} · {allClasses.find(item => item.id === classId)?.wali || value.owner}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{value.candidates.map(item => <div key={`${item.periode_id}:${item.rombel_id}`} className="space-y-1 rounded-lg border border-slate-200 p-2"><p>{item.tahun_ajaran} · {item.semester} · {item.rombel}</p><p>NIPY: {item.nipy || 'Kosong'}</p>{item.signature ? <img src={item.signature} alt={`Tanda tangan ${item.tahun_ajaran} ${item.semester} ${item.rombel}`} className="max-h-20 max-w-full object-contain" /> : <p>Tanda tangan kosong</p>}</div>)}</div></details>)}</section>}
+
       <form onSubmit={handleSave} className="space-y-4">
-        <fieldset disabled={isSaving || Boolean(saveUncertain)} className="space-y-4">
+        <fieldset disabled={recoveryBlocked || isSaving || Boolean(saveUncertain)} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
         <section aria-labelledby="kop-surat-heading" className="module-panel min-w-0">
           <h2 id="kop-surat-heading" className="mb-4 flex items-center gap-2 border-b border-slate-200 pb-3 text-sm font-bold text-slate-800">
@@ -323,6 +346,12 @@ function SchoolSettingsForm() {
           </div>
         </section>
         </div>
+
+        <section className="module-panel space-y-3" aria-labelledby="kelengkapan-raport-heading">
+          <h2 id="kelengkapan-raport-heading" className="text-sm font-bold text-slate-800">Kelengkapan Data Pendukung Raport</h2>
+          <p className="text-xs text-slate-600">Aktifkan bagian yang wajib diisi sebelum raport dicetak, diunduh, atau diterbitkan. Bagian yang tidak wajib tetap diperiksa dan dapat dilewati.</p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{reportSupportGroups.map(group => <label key={group.key} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-700"><input type="checkbox" checked={formData[group.key] === 'true'} onChange={event => setDraft(previous => ({ ...previous, [group.key]: String(event.target.checked) }))} />{group.label}</label>)}</div>
+        </section>
 
         <div className="flex justify-end">
           <button data-module-action data-action-variant="soft" data-action-tone="primary"

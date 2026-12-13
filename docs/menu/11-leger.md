@@ -14,9 +14,29 @@
 
 **Cakupan:** Pemeriksaan dan koreksi nilai oleh Admin dan Wali Kelas.
 
+**Keputusan pemilik:** kunci Leger tetap melindungi nilai dan data pendukung raport; identitas dan biodata siswa dapat diperbaiki sesuai hak akses. Perubahan memperbarui salinan identitas terkunci, sedangkan arsip yang telah diterbitkan tetap tersimpan. Pengujian konflik bersamaan dan browser masih tercatat dalam daftar pekerjaan.
+
+**Keputusan pemilik:** siswa tanpa nilai pada seluruh mapel aktif tidak diberi peringkat; nilai nol yang tercatat tetap dihitung. Siswa yang baru memiliki sebagian nilai tetap diperingkat menggunakan aturan total dan rata-rata Leger saat ini. Urutan siswa dengan hasil seri mengikuti urutan data sebelumnya.
+
+**Pembagian tugas:** Wali Kelas menjadi petugas utama untuk memeriksa dan mengunci Leger rombelnya. Admin tetap dapat membantu membuka dan mengunci kembali jika diperlukan, misalnya saat Wali tidak dapat memperbaiki langsung.
+
+**Keputusan pemilik:** untuk seluruh peran dan menu, tampilkan modal proses dan tahan navigasi serta pergantian akun dari dalam aplikasi selama penyimpanan berlangsung. Fitur menyeluruh ini belum tersedia dan dicatat sebagai pekerjaan lanjutan. Perlindungan dari respons sesi lama tetap diperlukan; menutup browser, koneksi terputus, atau perubahan dari perangkat lain tidak dapat dicegah sepenuhnya oleh modal.
+
+**Keputusan pemilik:** data siswa, nilai, atau status setoran yang gagal dimuat harus ditandai tidak tersedia, bukan dianggap kosong atau belum dikirim. Pemuatan tiap rombel juga perlu dipisahkan agar kegagalan satu rombel tidak menghalangi rombel lain; pemisahan ini belum tersedia dan dicatat dalam daftar pekerjaan.
+
+**Pemulihan impor DKN Admin:** setiap impor memakai ID proses. Jika respons terputus, buka kembali modal untuk memilih **Periksa hasil proses**, **Ulangi proses yang sama**, atau **Tutup proses**. Pengulangan memakai isi dan ID semula sehingga revisi nilai tidak bertambah dua kali. Penutupan memeriksa server: nilai yang sudah tersimpan tetap berlaku; proses yang belum diterima ditandai batal agar kiriman terlambat ditolak. Permintaan sementara tersimpan di IndexedDB per akun pada profil browser asal. Tab lain pada profil tersebut ikut menerima pembaruan; setelah keluar lalu masuk lagi dengan akun yang sama, proses dapat dibuka kembali. Data pemulihan tidak tersedia otomatis pada profil/perangkat lain. Impor Guru Mapel tetap masuk ke draft dan mengikuti pemulihan draft pada menu Setor Nilai.
+
+Uji MariaDB sintetis dan Chrome terhubung ke Next.js serta Go memeriksa respons hilang setelah commit, muat ulang, pengulangan ID yang sama, sinkronisasi dua tab, gangguan sebelum permintaan diterima, penutupan, impor normal setelah penutupan dan pemeriksaan hasil tersimpan. Pemeriksaan database membuktikan pengulangan tidak menambah revisi lagi. Gangguan browser disimulasikan melalui intersepsi permintaan; pengujian ini tidak mencakup seluruh gangguan jaringan fisik.
+
+**Keputusan pemilik:** data contoh dari frontend tidak digunakan sebagai data siswa. Data pendukung yang belum diisi tetap kosong pada Leger, pratinjau, cetak, dan arsip. Nilai nol yang sudah tersimpan pada server tetap ditampilkan sebagai nol karena asalnya tidak dapat dipastikan.
+
+**Keputusan pemilik:** rencanakan tanda saat Wali Kelas aktif dan peringatan bagi Admin yang akan mengubah data kelasnya. Admin tetap dapat melanjutkan dan pemeriksaan konflik tetap diperlukan. Fitur ini belum tersedia; pelaksanaannya dicatat di daftar pekerjaan. Sementara itu, jika perubahan data pendukung ditolak karena konflik, catat isian sebelum memuat ulang dan periksa data terbaru sebelum memasukkannya kembali.
+
 **Batas:** Katalog mapel aktif, pengaturan, dan tanda tangan raport dibaca dari server; perhitungan total, rata-rata, serta peringkat masih menggunakan frontend. Lakukan uji sekolah pada data salinan sebelum pemakaian resmi.
 
 Impor DKN Admin mengubah Leger secara langsung setelah pemeriksaan siswa; berbeda dari impor guru yang masuk ke draft. Baris kosong atau bernilai tidak valid ditampilkan, sementara identitas siswa yang tidak cocok atau ganda menghentikan penyimpanan. Leger terkunci menolak impor.
+
+**Keputusan pemilik, 10 Desember 2026:** pertahankan penghentian seluruh pemasukan apabila identitas tidak cocok atau ganda. Modal memuat daftar nomor baris pada lembar pertama, NIS, nama pada file dan penyebab untuk setiap masalah identitas; siswa yang tercantum berulang menunjuk baris sebelumnya. Bila NIS kosong, impor Admin dapat mencocokkan nama yang unik; nama yang tidak ditemukan atau ambigu dilaporkan. Perbaiki dan pilih ulang file sebelum menerapkan. Masalah nilai tetap ditampilkan terpisah. Daftar ini diperiksa dengan uji unit; pengujian interaktif browser masih diperlukan.
 
 **Keputusan pemilik, 10 Desember 2026:** baris dengan nilai tidak valid dilaporkan bersama alasannya, sementara baris yang valid tetap dapat diproses. Perbaiki dan unggah ulang file untuk memasukkan baris yang gagal.
 
@@ -32,7 +52,13 @@ Saat impor sedang diproses, tunggu respons sebelum menutup modal atau mengirim u
 
 Setiap nilai memiliki revisi. Jika nilai telah diubah dari sesi lain atau diperbarui oleh setoran guru, koreksi dengan revisi lama ditolak; muat ulang data dan periksa kembali sebelum menyimpan. Impor yang memuat nilai dengan revisi lama ditolak seluruhnya agar tidak tersimpan sebagian. Pengujian dua sesi dan database sintetis memeriksa penolakan tersebut.
 
+**Keputusan pemilik, 10 Desember 2026:** pertahankan penolakan koreksi atau seluruh kiriman impor ketika revisi nilai sudah berubah. Pengguna memuat ulang dan memeriksa nilai terbaru sebelum mencoba kembali.
+
+**Keputusan pemilik:** sebelum menyatakan simpan selesai atau mengunci Leger, aplikasi menunggu perubahan rombel yang masih diproses, termasuk perubahan yang masuk selama menunggu. Jika ada penyimpanan gagal, simpan tidak dinyatakan selesai dan penguncian tidak dilanjutkan; periksa serta selesaikan perubahan yang gagal sebelum mencoba lagi.
+
 Simpan dan kunci menunggu perubahan nilai serta data pendukung yang sedang dikirim pada kelas tersebut, termasuk perubahan yang masuk selama proses menunggu. Jika ada perubahan yang gagal, aplikasi tidak menyatakan penyimpanan selesai atau melanjutkan penguncian; periksa pesan dan perbaiki perubahan tersebut.
+
+Jika katalog mata pelajaran yang pernah dimuat belum dapat dipastikan terbaru, Leger tetap dapat dilihat dengan peringatan. Pengubahan nilai dan data pendukung, impor, simpan, penguncian atau pembukaan kunci, dan ekspor ditahan sampai katalog diperiksa dan dimuat ulang. Pratinjau Raport tetap dapat dilihat, tetapi pencetakannya ditahan.
 
 Jika data pendukung ditolak karena telah diubah dari sesi lain, isian yang gagal masih terlihat pada halaman tersebut tetapi belum tersimpan. Catat atau salin isian yang diperlukan di tempat yang aman sebelum memuat ulang, karena isian lokal hilang saat halaman dimuat ulang. Sesudahnya, periksa data terbaru dan masukkan kembali perubahan yang sesuai; jangan menganggap isian lokal sebagai data server.
 
@@ -54,3 +80,5 @@ Frontend menghitung total, rata-rata, kelengkapan, dan peringkat dari mapel akti
 Siswa yang belum memiliki nilai pada mapel aktif tidak diberi peringkat dan tidak masuk daftar sepuluh besar; nilai nol yang tercatat tetap dihitung. Siswa dengan nilai sebagian tetap diperingkat menggunakan aturan total dan rata-rata saat ini, sehingga peringkat dapat berubah ketika nilai lain diisi. Jika total dan rata-rata sama, urutannya mengikuti urutan data.
 
 **Cek hasil.** Uji nilai 0, sel kosong, desimal, dan nilai seri. Gunakan Leger terkunci untuk memeriksa bahwa edit dan setoran tertolak. Periksa hasil koreksi dari sesi Wali Kelas setelah Admin menyimpan. [Rincian kontrol](../perilaku-frontend-radistes.md#leger)
+
+**Wali aktif:** ketika sesi Wali mengirim heartbeat dalam 90 detik terakhir, Leger Admin menampilkan peringatan dan menahan perubahan sampai Admin memilih Saya mengerti, lanjutkan. Status diperbarui berkala, dihapus saat sesi logout dan dapat terlambat hilang saat browser ditutup. Status ini tidak mengunci Wali atau membuktikan Wali sedang mengedit. Uji Chrome terhubung dengan dua akun membuktikan penahanan/pengakuan, logout dan kedaluwarsa heartbeat.

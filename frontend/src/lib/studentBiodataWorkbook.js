@@ -1,5 +1,5 @@
-import { createExcelTemplate, downloadExcelWorkbook } from './excelTemplate';
-import { STUDENT_BIODATA_FIELDS } from './studentBiodata';
+import { createExcelTemplate, downloadExcelWorkbook } from './excelTemplate.js';
+import { STUDENT_BIODATA_FIELDS } from './studentBiodata.js';
 
 const sheetName = 'Biodata Siswa';
 const headers = ['NIS', 'Rombel', 'Nama Siswa', ...STUDENT_BIODATA_FIELDS.map(field => field.label)];

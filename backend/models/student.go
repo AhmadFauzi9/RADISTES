@@ -21,8 +21,9 @@ type Student struct {
 func HasWaliAssignment(ctx context.Context, db *sql.DB, guruID sql.NullInt64, rombelID, periodeID uint64) (bool, error) {
 	var assigned bool
 	err := db.QueryRowContext(ctx, `
-        SELECT EXISTS (SELECT 1 FROM penugasan_wali WHERE guru_id = ? AND rombel_id = ? AND periode_id = ?)
-    `, guruID, rombelID, periodeID).Scan(&assigned)
+		SELECT EXISTS (SELECT 1 FROM penugasan_wali WHERE guru_id = ? AND rombel_id = ? AND periode_id = ?)
+		   AND (SELECT COUNT(*) FROM penugasan_wali WHERE guru_id = ? AND periode_id = ?) = 1
+	`, guruID, rombelID, periodeID, guruID, periodeID).Scan(&assigned)
 	return assigned, err
 }
 
@@ -44,19 +45,19 @@ func RombelCode(ctx context.Context, db *sql.DB, rombelID, periodeID uint64) (st
 func Roster(ctx context.Context, db *sql.DB, a Account, rombelID, periodeID uint64) ([]Student, error) {
 	rows, err := db.QueryContext(ctx, `
         SELECT s.id, CASE WHEN h.siswa_id IS NOT NULL THEN h.nis ELSE s.nis END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nisn ELSE s.nisn END ELSE NULL END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nisn ELSE s.nisn END ELSE NULL END,
                CASE WHEN h.siswa_id IS NOT NULL THEN h.nama ELSE s.nama END, COALESCE(CASE WHEN h.siswa_id IS NOT NULL THEN h.lp ELSE s.lp END,''),
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.keterangan ELSE s.keterangan END ELSE '' END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.tempat_lahir ELSE s.tempat_lahir END ELSE '' END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN DATE_FORMAT(CASE WHEN h.siswa_id IS NOT NULL THEN h.tanggal_lahir ELSE s.tanggal_lahir END, '%Y-%m-%d') ELSE NULL END,
-               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=?)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nama_orang_tua ELSE s.nama_orang_tua END ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.keterangan ELSE s.keterangan END ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.tempat_lahir ELSE s.tempat_lahir END ELSE '' END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)) THEN DATE_FORMAT(CASE WHEN h.siswa_id IS NOT NULL THEN h.tanggal_lahir ELSE s.tanggal_lahir END, '%Y-%m-%d') ELSE NULL END,
+               CASE WHEN (? OR EXISTS (SELECT 1 FROM penugasan_wali pw WHERE pw.rombel_id=k.rombel_id AND pw.periode_id=k.periode_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)) THEN CASE WHEN h.siswa_id IS NOT NULL THEN h.nama_orang_tua ELSE s.nama_orang_tua END ELSE '' END,
                COALESCE(l.terkunci,FALSE) AND h.siswa_id IS NULL
         FROM keanggotaan_rombel k JOIN siswa s ON s.id = k.siswa_id
         LEFT JOIN kunci_leger l ON l.periode_id=k.periode_id AND l.rombel_id=k.rombel_id AND l.terkunci=TRUE
         LEFT JOIN identitas_siswa_terkunci h ON h.periode_id=k.periode_id AND h.rombel_id=k.rombel_id AND h.siswa_id=k.siswa_id AND l.terkunci=TRUE
         WHERE k.rombel_id = ? AND k.periode_id = ? AND k.aktif = TRUE
           AND (? OR EXISTS (SELECT 1 FROM penugasan_wali pw
-                            WHERE pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id AND pw.guru_id = ?)
+                            WHERE pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id AND pw.guru_id = ? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1)
                  OR EXISTS (SELECT 1 FROM penugasan_guru_mapel m WHERE m.aktif=TRUE AND m.rombel_id=k.rombel_id AND m.periode_id=k.periode_id AND m.guru_id=?))
         ORDER BY k.urutan
 	`, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, a.Admin, a.GuruID, rombelID, periodeID, a.Admin, a.GuruID, a.GuruID)

@@ -2,6 +2,14 @@
 
 **Cakupan:** Penugasan wali dan akun guru oleh Admin.
 
+**Permintaan pemilik:** tampilkan modal loading dan tahan logout selama penyimpanan, serta upayakan pembatalan proses yang masih dapat dibatalkan jika browser ditutup. Fitur belum tersedia. Browser tertutup tidak selalu dapat dideteksi sebelum transaksi selesai; perubahan yang sudah tersimpan di server tidak otomatis dibatalkan. Status proses perlu diperiksa melalui mekanisme idempotensi yang direncanakan.
+
+**Keputusan pemilik:** perubahan penugasan yang belum disimpan tidak disimpan atau dibawa saat pengguna berpindah menu, halaman, periode, atau sesi. Perbandingan data terbaru berlaku selama modal masih terbuka pada konteks asal. Penyimpanan yang sudah dimulai mengikuti rencana modal loading dan penanganan idempotensi; permintaan yang telah diterima server mungkin tersimpan pada periode asal. Penyesuaian menyeluruh belum diverifikasi.
+
+**Keputusan pemilik:** saat terjadi konflik penugasan antarsesi, sediakan **Lihat Data Terbaru** dan perbandingan dengan pilihan Admin yang belum disimpan. Admin memeriksa dan menentukan kembali sebelum menyimpan; impor beberapa kelas mengikuti keputusan impor parsial. Fitur perbandingan dan impor parsial belum tersedia; server saat ini masih membatalkan kiriman yang berkonflik.
+
+**Keputusan pemilik:** satu guru hanya boleh menjadi Wali untuk satu rombel dalam satu periode. Penugasan ganda harus ditolak dan data lama yang ganda diperiksa Admin. Aturan ini belum diterapkan dan diuji secara menyeluruh; saat ini antarmuka masih dapat menggunakan rombel pertama jika server mengembalikan beberapa rombel.
+
 **Batas:** Tahun ajaran mengikuti Master Tahun Ajaran di server; semester mengikuti Pengaturan raport di server. Periode STS dibuat saat penyimpanan berhasil jika belum ada. Penghapusan penugasan mengosongkan penugasan pada periode yang dipilih; kelas tetap ada di master.
 
 **Status.** Simpan melalui formulir dan impor Excel mengirim penugasan ke Go. Akun guru yang cocok digunakan kembali; untuk guru yang belum memiliki akun, server membuat akun dan sandi enam karakter. Penugasan yang tersimpan dibaca kembali saat halaman dimuat.
@@ -25,6 +33,8 @@ Portal wali memakai penugasan yang dikembalikan server untuk periode STS aktif. 
 
 Edit terpilih diperiksa berdasarkan kode dan memakai pemeriksaan perubahan asal yang sama dengan penyimpanan wali lainnya; pengujian interaktif browser untuk tombol baru masih diperlukan.
 
+Daftar menandai kelas dengan **Wali aktif** ketika sesi Wali terdeteksi aktif. Sebelum penugasan disimpan, diimpor, atau kiriman yang belum pasti diulang, Admin diperingatkan jika Wali pada kelas terdampak terdeteksi aktif. Admin dapat membatalkan atau melanjutkan. Jika status tidak tersedia, aplikasi menyampaikan keadaan tersebut. Alur ini menunggu pengujian pemilik sesuai panduan di root proyek.
+
 ## Lihat atau ubah penugasan
 
 1. Masuk sebagai Admin, lalu buka **Data Master → Wali Kelas**.
@@ -33,19 +43,27 @@ Edit terpilih diperiksa berdasarkan kode dan memakai pemeriksaan perubahan asal 
 
 Nomor telepon boleh dikosongkan untuk menghapus nomor yang tersimpan. Kontak melekat pada identitas guru bersama, sehingga perubahan nomor berlaku juga pada penugasan lain yang memakai guru tersebut. Pada impor, kolom nomor kosong juga dikirim sebagai nomor kosong untuk wali yang diimpor.
 
+**Keputusan pemilik:** nomor telepon yang dikosongkan melalui modal edit atau baris impor disimpan sebagai kosong, bukan mengembalikan nomor lama. Perubahan berlaku pada kontak guru bersama.
+
 Untuk menambahkan satu penugasan, klik tombol **Tambah Penugasan Wali Kelas** di toolbar, pilih kelas dan bagian yang belum memiliki wali, lalu isi nama dan nomor telepon dan klik **Simpan**. Formulir tidak meminta username atau password; akun baru dibuat saat penyimpanan jika guru belum memiliki akun.
 
 Untuk menghapus satu penugasan, gunakan **Hapus Penugasan** pada baris dan konfirmasi. Untuk beberapa baris, pilih baris lalu **Hapus Terpilih** dan konfirmasi. Halaman mengirim nama kosong untuk rombel yang dipilih ke `POST /api/v1/wali/penugasan`; server menghapus hubungan wali dengan rombel pada periode itu. Identitas dan akun guru tidak dihapus, dan kelas tetap tersedia pada master. Perubahan penugasan memengaruhi akses wali yang sebelumnya bertugas.
 
-Jika hasil penyimpanan dinyatakan belum pasti karena koneksi terputus atau server mengalami kesalahan, perubahan mungkin sudah tersimpan. Tutup formulir atau modal, muat ulang halaman, lalu periksa penugasan sebelum mencoba lagi. Permintaan yang masih diproses mungkin belum tampak pada pemuatan pertama; jangan langsung menganggap data belum tersimpan. Penahanan kiriman ulang hanya berlaku pada halaman saat itu, bukan lintas tab atau perangkat.
+Satu guru hanya dapat menjadi wali satu rombel dalam satu periode. Jika data lama mengandung penugasan ganda, halaman Admin menampilkan nama dan kelas terkait untuk diperiksa; sistem tidak menghapus atau memilih penugasan secara otomatis. Portal Wali tidak memilih kelas dan hak khusus Wali pada periode tersebut ditahan sampai Admin mengoreksi penugasan. Hak Guru Mapel yang memang ditugaskan tetap berlaku sesuai mapelnya.
 
-Saat satu perubahan wali sedang diproses, halaman menahan pengiriman perubahan lain hingga proses selesai. Isian dan penutupan formulir edit serta pemilihan file dan penutupan modal impor juga ditahan sampai respons diterima. Tab atau perangkat lain tetap dapat mengirim perubahan dan diperiksa server saat penyimpanan.
+Jika hasil penyimpanan dinyatakan belum pasti karena koneksi terputus atau server mengalami kesalahan, perubahan mungkin sudah tersimpan. Halaman menahan perubahan baru dan menyediakan pengulangan dengan identitas proses yang sama. Untuk penyimpanan biasa tersedia juga **Periksa Status**; untuk impor gunakan **Ulangi Proses** agar hasil setiap baris dibaca kembali. Catatan pemulihan berada pada browser, akun, dan periode asal; pemulihan lintas browser atau perangkat belum tersedia.
 
-Saat menyimpan, server memeriksa identitas, nama wali dan nomor telepon yang sebelumnya dibaca untuk setiap rombel dalam kiriman. Jika salah satunya berubah di sesi lain, seluruh kiriman ditolak; catat isian, tutup formulir, muat ulang halaman, dan periksa data terbaru. Hal ini juga berlaku untuk pemindahan dan impor. Klien lama yang belum mengirim data asal perlu diperbarui.
+Saat satu perubahan wali sedang diproses, modal loading menahan interaksi dan navigasi di dalam aplikasi sampai proses selesai. Jika nama cocok dengan beberapa guru, modal pilihan guru ditampilkan terlebih dahulu agar Admin dapat menentukan identitas. Tab atau perangkat lain tetap dapat mengirim perubahan dan diperiksa server saat penyimpanan; penutupan browser dan putusnya jaringan tidak dapat dicegah oleh modal.
+
+**Keputusan pemilik:** hanya satu penyimpanan penugasan Wali dijalankan pada satu waktu di halaman yang sama, termasuk jika Simpan ditekan hampir bersamaan. Pembatasan ini tidak otomatis mengunci tab atau perangkat lain.
+
+Keputusan modal loading selama penyimpanan juga mencakup penahanan isian dan penutupan modal edit atau impor sampai proses selesai. Penerapan modal loading secara menyeluruh masih tercatat sebagai pekerjaan lanjutan.
+
+Saat menyimpan, server memeriksa identitas, nama wali dan nomor telepon yang sebelumnya dibaca untuk setiap rombel dalam kiriman. Pada simpan biasa, jika salah satunya berubah di sesi lain, seluruh kiriman ditolak. Pada impor, hanya baris yang berkonflik ditolak dan hasilnya ditampilkan; baris lain tetap diproses. Periksa data terbaru sebelum memperbaiki baris gagal. Klien lama yang belum mengirim data asal perlu diperbarui.
 
 Jika periode atau daftar wali berubah ketika formulir edit atau impor masih terbuka, tutup dan buka kembali formulir sebelum menyimpan. Jika periode berubah ketika kiriman sudah berjalan, periksa hasil pada periode asal; respons lama tidak diterapkan ke daftar periode yang sedang dibuka.
 
-Jika respons periode asal terputus, 408, atau 5xx setelah berpindah periode, status belum pasti ditandai untuk periode asal selama halaman tetap terbuka. Ketika kembali ke periode tersebut, perubahan ditahan sampai halaman dimuat ulang dan data diperiksa. Penanda ini tidak bertahan setelah halaman ditutup atau dimuat ulang dan tidak berlaku lintas tab.
+Jika respons periode asal terputus, 408, atau 5xx setelah berpindah periode, status belum pasti ditandai untuk periode asal. Ketika kembali ke periode tersebut pada browser dan akun yang sama, gunakan kontrol pemulihan sebelum mengubah penugasan lagi. Catatan pemulihan tidak berpindah ke browser atau perangkat lain.
 
 Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lama tidak diterapkan ke tampilan baru. Permintaan yang sudah diterima server masih dapat tersimpan; periksa periode asal setelah masuk kembali.
 
@@ -53,10 +71,12 @@ Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lam
 
 ## Impor dan ekspor penugasan
 
+Impor memproses penugasan yang valid meskipun ada baris gagal. Daftar kesalahan menunjukkan nomor baris, kelas jika tersedia, dan alasan; perbaiki file lalu unggah kembali. Semua baris untuk kelas yang tercantum ganda ditahan agar Admin memeriksanya.
+
 1. Klik **Impor Excel Wali Kelas**, lalu pilih **Unduh Template Kelas**. Template memuat kelas dari master bersama. Nama dan nomor telepon yang belum tersimpan untuk periode aktif kosong pada template.
 2. Isi kelas, nama wali, dan nomor telepon. Unggah file, lalu periksa pratinjau agar kelas dan nama terbaca di kolom yang tepat.
-   Baris template tanpa nama wali dilewati dan tidak menghapus penugasan. Jika nama wali terisi tetapi kelas kosong atau tidak ada di master kelas, nomor baris kesalahan ditampilkan dan penerapan ditahan sampai file diperbaiki dan diunggah ulang.
-3. Klik **Terapkan Penugasan Wali Kelas**. Go menyimpan seluruh baris yang diterima dalam satu transaksi dan membuat akun untuk guru yang belum memilikinya. Jika satu baris tidak valid atau pemilihan guru dibatalkan, perubahan batch tidak diterapkan.
+   Baris template tanpa nama wali dilewati dan tidak menghapus penugasan. Jika nama wali terisi tetapi kelas kosong atau tidak ada di master kelas, nomor baris kesalahan ditampilkan; baris valid lainnya tetap dapat diterapkan.
+3. Klik **Terapkan Penugasan Wali Kelas**. Go menyimpan setiap baris valid secara terpisah dan membuat akun untuk guru yang belum memilikinya. Kesalahan server, termasuk konflik penugasan, ditampilkan per baris. Jika nama cocok dengan beberapa guru, periksa identitas guru dan gunakan edit penugasan untuk memilihnya. Jika hasil proses belum pasti, gunakan **Ulangi Proses** pada periode yang sama; pengulangan memakai identitas dan isi kiriman yang sama.
 4. Gunakan **Ekspor Excel** jika membutuhkan salinan daftar penugasan. File ekspor mengambil seluruh rombel yang tersedia di tabel, termasuk yang tersembunyi oleh filter.
 
 ## Bagikan sandi awal
@@ -71,5 +91,5 @@ Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lam
 - [Halaman Wali Kelas](../../frontend/src/app/wali-kelas/page.jsx) berisi filter, pagination, edit, dan ekspor. [Modal Impor](../../frontend/src/components/wali/ImportWaliKelasModal.jsx) membaca Excel. [AppContext](../../frontend/src/context/AppContext.jsx) mengelola penugasan di tampilan.
 - [Kolom akun guru](../../frontend/src/components/auth/TeacherPasswordCell.jsx) membaca `GET /api/v1/akun-guru` dan memakai `POST /api/v1/akun-guru/{kode}/password-sementara` untuk reset. Pembuatan akun wali baru dilakukan oleh API penugasan saat simpan atau impor. [Controller akun guru Go](../../backend/controllers/auth/teacher_accounts.go)
 - Sandi tersimpan terenkripsi dengan kunci berkas `.radistes-teacher-key` di direktori kerja backend atau lokasi `RADISTES_TEACHER_KEY_FILE`. Cadangkan kunci tersebut secara terpisah dan lindungi aksesnya; jika kunci hilang, sandi terenkripsi tidak dapat dibaca lagi dan harus direset. Admin yang dapat mengakses daftar akun dapat membaca sandi guru.
-- Simpan dan impor menggunakan `POST /api/v1/wali/penugasan` dengan periode STS atau tahun ajaran dan semester dari Pengaturan, serta baris rombel, nama, dan telepon. Rombel yang belum ada dibuat dalam transaksi yang sama. Username dan password tidak dimasukkan dalam formulir atau template. Respons akun baru hanya dikirim kepada Admin setelah transaksi berhasil.
+- Simpan menggunakan `POST /api/v1/wali/penugasan`; impor menggunakan `POST /api/v1/wali/penugasan/impor`. Impor memakai nomor baris dan identitas proses, serta menyimpan keberhasilan per kelas dan hasil gagal tanpa menyimpan sandi dalam catatan proses. Username dan password tidak dimasukkan dalam formulir atau template. Respons akun baru hanya dikirim kepada Admin setelah transaksi berhasil.
 - Uji filter, edit, hapus satu dan banyak, serta impor pada rombel contoh. Periksa pratinjau sebelum menerapkan Excel dan periksa kembali hasil dari sesi Admin serta akun wali yang ditugaskan. [Rincian kontrol dan perilaku impor saat ini](../perilaku-frontend-radistes.md#data-master-wali-kelas)

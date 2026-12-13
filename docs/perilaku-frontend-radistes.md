@@ -61,7 +61,7 @@ Pilih menu yang ingin diuji. Nama bercetak tebal adalah label tombol, kolom, ata
 
 Rujukan. [Panduan kedua metode OTP](workflow-radistes.md#pemulihan-password-admin) · [Login](../frontend/src/components/auth/LoginScreen.jsx) · [Navbar](../frontend/src/components/layout/Header.jsx) · [Sidebar](../frontend/src/components/layout/Sidebar.jsx) · [Pagination](../frontend/src/components/common/ModulePagination.jsx) · [Tooltip](../frontend/src/components/common/FloatingTooltip.jsx)
 
-**Implementasi saat ini:** lonceng Admin dan Wali membaca setoran terakhir dari server, bukan daftar demo; jumlahnya bukan jumlah belum dibaca. [Rincian Dashboard](menu/09-dashboard-dan-nilai-terbaik.md)
+**Implementasi saat ini:** lonceng Admin dan Wali membaca notifikasi setoran yang belum dibaca dari server; status baca disimpan per akun dan kiriman. [Rincian Dashboard](menu/09-dashboard-dan-nilai-terbaik.md)
 
 ## Dashboard dan Nilai Terbaik
 
@@ -311,7 +311,7 @@ Rujukan kode. [Pengaturan](../frontend/src/app/pengaturan/page.jsx) · [Unggah g
 
 ## 5. Siapkan perubahan saat pindah ke backend Go
 
-**Catatan implementasi saat ini (8 Desember 2026):** daftar di bagian ini merekam kebutuhan saat acuan disusun dan tidak seluruhnya menggambarkan implementasi sekarang. Nilai dan data pendukung disimpan melalui server; **Simpan Leger** menunggu antrean perubahan. Lonceng Admin dan Wali menampilkan setoran terakhir dari server, bukan jumlah yang belum dibaca. **Tambah Siswa** sudah menggunakan server. Di halaman Raport, Admin mengubah identitas atau mengakhiri keanggotaan melalui server, sementara Wali tidak dapat menjalankan kedua aksi tersebut. Biodata juga tidak dapat diubah ketika Leger terkunci. Pengujian dan batas terkini tersedia di [daftar pekerjaan](../DAFTAR-PEKERJAAN-BELUM-SELESAI.md) dan [panduan menu](menu/README.md). Catatan ini tidak mengubah acuan perilaku yang direkam pada bagian sebelumnya.
+**Catatan implementasi saat ini:** daftar di bagian ini merekam kebutuhan saat acuan disusun dan tidak seluruhnya menggambarkan implementasi sekarang. Nilai dan data pendukung disimpan melalui server; **Simpan Leger** menunggu antrean perubahan. Lonceng Admin dan Wali menampilkan setoran yang belum dibaca per akun. **Tambah Siswa** sudah menggunakan server. Di halaman Raport, Admin mengubah identitas atau mengakhiri keanggotaan melalui server, sementara Wali tidak dapat menjalankan kedua aksi tersebut. Pengujian dan batas terkini tersedia di [daftar pekerjaan](../DAFTAR-PEKERJAAN-BELUM-SELESAI.md) dan [panduan menu](menu/README.md). Catatan ini tidak mengubah acuan perilaku yang direkam pada bagian sebelumnya.
 
 1. **Hubungkan data yang tersisa.** Login, sesi, siswa, penugasan, draft, setoran, nilai, data pendukung siswa, kunci, katalog, pengaturan, dan tanda tangan menggunakan server. Peran login tetap ditetapkan server.
 2. **Periksa batas operasional.** Total dan peringkat masih dihitung di frontend berdasarkan katalog aktif dari server; keluaran raport dan data sekolah masih memerlukan pengujian lanjutan. Pisahkan data sekolah dari data uji dan tentukan data browser atau Excel yang perlu dipindahkan.

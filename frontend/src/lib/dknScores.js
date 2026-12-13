@@ -5,6 +5,10 @@ export const UH_COLUMNS = Array.from({ length: 5 }, (_, index) => ({
 
 const hasValue = value => value != null && String(value).trim() !== '';
 
+export function isDknExample(rows) {
+  return rows.slice(0, 8).some(row => Array.isArray(row) && row.some(cell => String(cell ?? '').trim().toUpperCase() === 'DATA CONTOH - JANGAN DIIMPOR'));
+}
+
 // Spreadsheet applications may rename the sheet. The column schema, not the
 // worksheet name, identifies a DKN with individual UH and STS values.
 export function dknTemplateColumns(headerRow) {
@@ -59,18 +63,47 @@ export function readDknRows(rows, { nameIndex, nisIndex, scoreIndex, startIndex,
     const rawScore = row[scoreIndex];
     const hasGrade = hasValue(rawScore) || (isTemplate && [stsIndex, ...uhIndexes].some(index => hasValue(row[index])));
     if (isDknSummaryRow(nama, nis) || ((!nama || nama === '-') && (!nis || nis === '-') && !hasGrade)) continue;
-    if (!nama || nama === '-') { invalid.push({ row: i + 1, reason: 'Nama siswa kosong.' }); continue; }
+    if (!nama || nama === '-') { invalid.push({ row: i + 1, nis: nis === '-' ? '' : nis, nama: '', reason: 'Nama siswa kosong.' }); continue; }
     if (isTemplate) {
       const { sts, uhScores, score } = readDknTemplateValues(row, stsIndex, uhIndexes);
-      if (score === '') invalid.push({ row: i + 1, reason: 'STS kosong atau nilai STS/UH tidak valid.' });
+      if (score === '') invalid.push({ row: i + 1, nis: nis === '-' ? '' : nis, nama, reason: 'STS kosong atau nilai STS/UH tidak valid.' });
       else parsed.push({ no: parsed.length + 1, sourceRow: i + 1, nis: nis !== '-' ? nis : '', nama, score, sts, uhScores });
       continue;
     }
     const score = rawScore == null || String(rawScore).trim() === '' ? NaN : Number(String(rawScore).trim().replace(',', '.'));
-    if (!Number.isFinite(score) || score < 0 || score > 100) { invalid.push({ row: i + 1, reason: 'Nilai kosong atau tidak valid (0–100).' }); continue; }
+    if (!Number.isFinite(score) || score < 0 || score > 100) { invalid.push({ row: i + 1, nis: nis === '-' ? '' : nis, nama, reason: 'Nilai kosong atau tidak valid (0–100).' }); continue; }
     parsed.push({ no: parsed.length + 1, sourceRow: i + 1, nis: nis !== '-' ? nis : '', nama, score });
   }
   return { parsed, invalid };
+}
+
+export function findDknIdentityErrors(items, roster, allowNameFallback = false) {
+  const matchesByKey = new Map();
+  const nisRows = new Map();
+  const errors = [];
+  for (const item of items) {
+    const nis = String(item.nis ?? '').trim();
+    const nama = String(item.nama ?? '').trim();
+    const row = item.sourceRow || item.row || item.no || '?';
+    const matches = roster.filter(student => nis
+      ? String(student.nis) === nis
+      : allowNameFallback && nama && student.nama?.trim().toLowerCase() === nama.toLowerCase());
+    let reason = '';
+    const previousNisRow = nis && nisRows.get(nis);
+    if (nis && !previousNisRow) nisRows.set(nis, row);
+    if (!nis && !allowNameFallback) reason = 'NIS kosong; isi NIS sesuai Data Siswa.';
+    else if (!nis && !nama) reason = 'NIS dan nama siswa kosong.';
+    else if (!matches.length) reason = nis ? 'NIS tidak ditemukan pada kelas tujuan.' : 'Nama tidak ditemukan pada kelas tujuan.';
+    else if (matches.length > 1) reason = nis ? 'NIS cocok dengan lebih dari satu siswa di kelas tujuan.' : 'Nama cocok dengan lebih dari satu siswa; isi NIS untuk membedakan.';
+    else {
+      const id = matches[0].id;
+      if (matchesByKey.has(id)) reason = `Siswa tercantum lebih dari sekali; sebelumnya pada baris ${matchesByKey.get(id)}.`;
+      else matchesByKey.set(id, row);
+    }
+    if (previousNisRow && !reason.includes('lebih dari sekali')) reason = `${reason ? `${reason} ` : ''}NIS tercantum lebih dari sekali; sebelumnya pada baris ${previousNisRow}.`;
+    if (reason) errors.push({ row, nis, nama, reason });
+  }
+  return errors;
 }
 
 export function validateDknStudentIdentities(items, roster, allowNameFallback = false) {

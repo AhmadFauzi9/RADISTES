@@ -1,14 +1,34 @@
+import { trackMutation } from './pendingMutations.mjs';
+import { withMutationRequest } from './mutationLifecycle.mjs';
+import { newOperationKey, retryUncertainOperation } from './retryOperation.mjs';
+
 export const sessionRejectedEvent = 'radistes:session-rejected';
 
 async function authRequest(path, options = {}) {
-  const { body, contentType = 'application/json', method = 'GET', requiresSession = false, signal } = options;
+  const method = (options.method || 'GET').toUpperCase();
+  if (path === '/kehadiran-wali') return performAuthRequest(path, options);
+  if (!['GET', 'HEAD'].includes(method) && path !== '/auth/logout' && path !== '/auth/login') {
+    return trackMutation(() => performAuthRequest(path, options), { background: path === '/akun-guru/siapkan' || path === '/admin/aktivitas-browser' || path === '/siswa/impor/status' });
+  }
+  return performAuthRequest(path, options);
+}
+
+async function performAuthRequest(path, options = {}) {
+  if (!['GET','HEAD'].includes((options.method || 'GET').toUpperCase())) {
+    return withMutationRequest(options.signal, signal => sendAuthRequest(path, {...options,signal}));
+  }
+  return sendAuthRequest(path, options);
+}
+
+async function sendAuthRequest(path, options = {}) {
+  const { body, contentType = 'application/json', method = 'GET', requiresSession = false, signal, idempotencyKey, expectedAccountId } = options;
   const response = await fetch(`/api/v1${path}`, {
     method,
     signal,
     cache: 'no-store',
     credentials: 'same-origin',
+    ...((body !== undefined || idempotencyKey || expectedAccountId) && { headers: { ...(body !== undefined && { 'Content-Type': contentType }), ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }), ...(expectedAccountId && {'X-Radistes-Account':String(expectedAccountId)}) } }),
     ...(body !== undefined && {
-      headers: { 'Content-Type': contentType },
       body: contentType === 'application/json' ? JSON.stringify(body) : body,
     }),
   });
@@ -45,6 +65,14 @@ export function readAccountActivity(signal) {
   return authRequest('/me/aktivitas', { signal, requiresSession: true });
 }
 
+export function readApplicationActivity(signal) {
+  return authRequest('/admin/aktivitas-aplikasi', { signal, requiresSession: true });
+}
+
+export function recordBrowserActivity(action) {
+  return authRequest('/admin/aktivitas-browser', { method:'POST', body:{ aksi:action }, requiresSession:true });
+}
+
 export function readTeacherAccounts(signal) {
   return authRequest('/akun-guru', { signal, requiresSession: true });
 }
@@ -71,14 +99,36 @@ export function readSubjectCatalogFromServer(signal) {
   return authRequest('/mata-pelajaran', { signal, requiresSession: true });
 }
 
-export function saveSubjectCatalogToServer(items, revision, signal) {
-  return authRequest('/mata-pelajaran', { method: 'PUT', body: { items, revision }, signal, requiresSession: true });
+export function saveSubjectCatalogToServer(items, revision, signal, idempotencyKey = newOperationKey()) {
+  return trackMutation(async () => {
+    try {
+      const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession:true, signal });
+      if (capability?.idempotensi_mapel !== 1) throw new Error('Kemampuan tidak tersedia');
+    } catch {
+      const error = new Error('Server belum mendukung pemulihan mata pelajaran. Perbarui backend sebelum menyimpan.'); error.status = 412; throw error;
+    }
+    const action = () => authRequest('/mata-pelajaran', { method:'PUT', body:{items,revision}, signal, requiresSession:true, idempotencyKey });
+    try { return await action(); }
+    catch (error) {
+      if (error?.status && error.status !== 408 && error.status < 500) throw error;
+      try { return await action(); }
+      catch { const uncertain = new Error('Hasil penyimpanan mata pelajaran belum pasti. Periksa proses.'); uncertain.operationKey = idempotencyKey; throw uncertain; }
+    }
+  });
+}
+
+export function closeSubjectCatalogOperation(key) {
+  if (!/^[a-f0-9]{32}$/.test(key || '')) throw new Error('Identitas proses mata pelajaran tidak valid.');
+  return trackMutation(() => authRequest(`/mata-pelajaran/operasi/${key}/tutup`, { method:'POST', requiresSession:true }));
 }
 
 export function readReportSettings(signal) { return authRequest('/pengaturan-raport', { signal, requiresSession: true }); }
-export function saveReportSettings(data, revision, signal) { return authRequest('/pengaturan-raport', { method: 'PUT', body: { data, revision }, signal, requiresSession: true }); }
+export function saveReportSettings(data, revision, signal, idempotencyKey) { return authRequest('/pengaturan-raport', { method: 'PUT', body: { data, revision }, signal, requiresSession: true, idempotencyKey }); }
 export function readReportWaliSettings(period, signal) { return authRequest(`/pengaturan-raport/wali?periode_id=${encodeURIComponent(period)}`, { signal, requiresSession: true }); }
-export function saveReportWaliSettings(classId, period, revision, nipy, signature, signal) { return authRequest(`/rombel/${encodeURIComponent(classId)}/pengaturan-raport?periode_id=${encodeURIComponent(period)}`, { method:'PUT', body:{revision,nipy,signature}, signal, requiresSession:true }); }
+export function readWaliSettingsOperation(classId, period, key) { return authRequest(`/rombel/${encodeURIComponent(classId)}/operasi-pengaturan/${encodeURIComponent(key)}?periode_id=${encodeURIComponent(period)}`, { requiresSession:true }); }
+export function closeSettingsOperation(key){return authRequest(`/operasi-pengaturan/${encodeURIComponent(key)}/tutup`,{method:'POST',requiresSession:true});}
+export async function ensureSettingsRecovery(){ const value=await authRequest('/kapabilitas-operasi-siswa',{requiresSession:true});if(value?.idempotensi_pengaturan!==1){const error=new Error('Server belum mendukung pemulihan pengaturan. Perbarui backend.');error.status=412;throw error;} }
+export function saveReportWaliSettings(classId, period, revision, nipy, signature, signal, idempotencyKey, confirmConflict = false, conflictToken = '') { return authRequest(`/rombel/${encodeURIComponent(classId)}/pengaturan-raport?periode_id=${encodeURIComponent(period)}`, { method:'PUT', body:{revision,nipy,signature,...(confirmConflict && {konfirmasi_konflik:true,konflik_sidik:conflictToken})}, signal, requiresSession:true, idempotencyKey }); }
 
 export function addTeacher(schoolCode, name, teacherCode = '') {
   return authRequest('/guru', { method: 'POST', body: { kode_kurikulum: schoolCode, nama: name, kode_guru: teacherCode }, requiresSession: true });
@@ -87,6 +137,24 @@ export function addTeacher(schoolCode, name, teacherCode = '') {
 export function deleteTeacher(id) {
   return authRequest(`/guru/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true });
 }
+
+export function editTeacherWithAssignments(id, data) {
+  return authRequest(`/guru/${encodeURIComponent(id)}`, { method: 'PUT', body: data, requiresSession: true });
+}
+
+export async function teacherMutationOnce(kind,args,key){
+ const capability=await authRequest('/kapabilitas-operasi-siswa',{requiresSession:true});
+ if(capability?.idempotensi_guru!==1){const e=new Error('Server belum mendukung pemulihan perubahan guru. Perbarui backend.');e.status=412;throw e;}
+ let path,method,body;
+ if(kind==='tambah'){path='/guru';method='POST';body={kode_kurikulum:args[0],nama:args[1],kode_guru:args[2]||''};}
+ else if(kind==='edit'){path=`/guru/${encodeURIComponent(args[0])}`;method='PUT';body=args[1];}
+ else if(kind==='hapus'){path=`/guru/${encodeURIComponent(args[0])}`;method='DELETE';}
+ else if(kind==='akhiri'){path=`/guru-mapel/${encodeURIComponent(args[0])}`;method='DELETE';}
+ else if(kind==='penugasan'){const [year,semester,rows,teacher='',subject='',ids]=args;path='/guru-mapel';method='POST';body={tahun_ajaran:year,semester,rows,ganti_guru:teacher,ganti_mapel:subject,penugasan_asal_ids:ids};}
+ else throw new Error('Jenis perubahan guru tidak valid.');
+ const result=await authRequest(path,{method,body,requiresSession:true,idempotencyKey:key});if(result?.ok!==true)throw new Error('Hasil perubahan guru belum pasti.');return result;
+}
+export function closeTeacherOperation(key){return authRequest(`/operasi-guru/${encodeURIComponent(key)}/tutup`,{method:'POST',requiresSession:true});}
 
 export function readSubjectTeacherAssignments(periodId, signal) {
   return authRequest(`/guru-mapel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
@@ -104,16 +172,40 @@ export function readAcademicYears(signal) {
   return authRequest('/tahun-ajaran', { signal, requiresSession: true });
 }
 
-export function addAcademicYear(name) {
-  return authRequest('/tahun-ajaran', { method: 'POST', body: { nama: name }, requiresSession: true });
+function masterMutationOnce(action, key) {
+  return trackMutation(async () => {
+    try {
+      const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession:true });
+      if (capability?.idempotensi_master !== 1) throw new Error('Kemampuan tidak tersedia');
+    } catch { const error = new Error('Server belum mendukung pemulihan master. Perbarui backend sebelum menyimpan.'); error.status = 412; throw error; }
+    const execute = async () => { const result = await action(key); if (result?.ok !== true) throw new Error('Hasil perubahan master tidak lengkap.'); return result; };
+    try { return await execute(); }
+    catch (error) {
+      if (error?.status && error.status !== 408 && error.status < 500) throw error;
+      try { return await execute(); }
+      catch { const uncertain = new Error('Hasil perubahan master belum pasti. Periksa proses.'); uncertain.operationKey = key; throw uncertain; }
+    }
+  });
 }
 
-export function activateAcademicYear(id) {
-  return authRequest(`/tahun-ajaran/${encodeURIComponent(id)}/aktif`, { method: 'PUT', requiresSession: true });
+export function addAcademicYear(name, key = newOperationKey()) {
+  return masterMutationOnce(idempotencyKey => authRequest('/tahun-ajaran', { method: 'POST', body: { nama: name }, requiresSession: true, idempotencyKey }), key);
+}
+
+export function activateAcademicYear(id, key = newOperationKey()) {
+  return masterMutationOnce(idempotencyKey => authRequest(`/tahun-ajaran/${encodeURIComponent(id)}/aktif`, { method: 'PUT', requiresSession: true, idempotencyKey }), key);
 }
 
 export function readWaliClasses(periodId, signal) {
   return authRequest(`/rombel?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function heartbeatWali(signal) {
+  return authRequest('/kehadiran-wali', { method:'POST', requiresSession:true, signal });
+}
+
+export function readWaliPresence(periodId, signal) {
+  return authRequest(`/kehadiran-wali?periode_id=${encodeURIComponent(periodId)}`, { requiresSession:true, signal });
 }
 
 export function readTeachingClasses(periodId, signal) {
@@ -136,6 +228,20 @@ export function correctClassLedger(classId, periodId, rows) {
   return authRequest(`/rombel/${encodeURIComponent(classId)}/leger?periode_id=${encodeURIComponent(periodId)}`, { method: 'PUT', body: { nilai: rows }, requiresSession: true });
 }
 
+export function importDKNOnce(classId, periodId, rows, key) {
+  return trackMutation(async () => {
+    const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession: true });
+    if (capability?.idempotensi_dkn !== 1) { const error = new Error('Server belum mendukung pemulihan impor DKN. Perbarui backend.'); error.status = 412; throw error; }
+    const result = await authRequest(`/rombel/${encodeURIComponent(classId)}/impor-dkn?periode_id=${encodeURIComponent(periodId)}`, { method: 'POST', body: { nilai: rows }, requiresSession: true, idempotencyKey: key });
+    if (result?.ok !== true) throw new Error('Hasil impor DKN belum pasti.');
+    return result;
+  });
+}
+
+export function closeDKNOperation(key) {
+  return trackMutation(() => authRequest(`/admin/operasi-dkn/${encodeURIComponent(key)}/tutup`, { method:'POST', requiresSession:true }));
+}
+
 export function saveReportSupport(classId, periodId, studentId, revision, data) {
   return authRequest(`/rombel/${encodeURIComponent(classId)}/pendukung-raport?periode_id=${encodeURIComponent(periodId)}`, { method: 'PUT', body: { siswa_id: studentId, revisi: revision, data }, requiresSession: true });
 }
@@ -144,16 +250,40 @@ export function readGradeDraft(assignmentId, signal) {
   return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, { signal, requiresSession: true });
 }
 
-export function saveGradeDraftApi(assignmentId, revision, rows) {
-  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, { method: 'PUT', body: { revisi: revision, nilai: rows }, requiresSession: true });
+export function saveGradeDraftApi(assignmentId, revision, rows, idempotencyKey) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, { method: 'PUT', body: { revisi: revision, nilai: rows }, requiresSession: true, idempotencyKey });
 }
 
-export function submitGradeDraft(assignmentId, revision) {
-  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/setoran`, { method: 'POST', body: { revisi: revision }, requiresSession: true });
+export function submitGradeDraft(assignmentId, revision, idempotencyKey) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/setoran`, { method: 'POST', body: { revisi: revision }, requiresSession: true, idempotencyKey });
+}
+
+export async function gradeMutationOnce(kind, assignmentId, revision, rows, key) {
+  const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession: true });
+  if (capability?.idempotensi_nilai !== 1) { const error = new Error('Server belum mendukung pemulihan nilai. Perbarui backend.'); error.status = 412; throw error; }
+  if (kind === 'draft') return saveGradeDraftApi(assignmentId, revision, rows, key);
+  if (kind === 'kirim') return submitGradeDraft(assignmentId, revision, key);
+  throw new Error('Jenis proses nilai tidak valid.');
+}
+
+export function readGradeOperation(assignmentId, key) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/operasi-nilai/${encodeURIComponent(key)}`, { requiresSession: true });
+}
+
+export function closeGradeOperation(assignmentId, key) {
+  return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/operasi-nilai/${encodeURIComponent(key)}/tutup`, { method:'POST', requiresSession:true });
 }
 
 export function readSubmissionStatuses(periodId, signal) {
   return authRequest(`/setoran?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function readSubmissionNotices(periodId, signal) {
+  return authRequest(`/notifikasi-setoran?periode_id=${encodeURIComponent(periodId)}`, { signal, requiresSession: true });
+}
+
+export function markSubmissionNoticeRead(id) {
+  return authRequest(`/notifikasi-setoran/${encodeURIComponent(id)}/dibaca`, { method: 'POST', requiresSession: true });
 }
 
 export function readClassStudents(classId, periodId, signal) {
@@ -164,8 +294,38 @@ export function addStudent(details) {
   return authRequest('/siswa', { method: 'POST', body: details, requiresSession: true });
 }
 
-export function importStudents(year, semester, rows) {
-  return authRequest('/siswa/impor', { method: 'POST', body: { tahun_ajaran: year, semester, rows }, requiresSession: true });
+export function importStudents(year, semester, rows, idempotencyKey) {
+  return authRequest('/siswa/impor', { method: 'POST', body: { tahun_ajaran: year, semester, rows }, requiresSession: true, idempotencyKey });
+}
+
+export async function ensureStudentImportRecovery() {
+  const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession:true });
+  if (capability?.idempotensi_impor_siswa !== 1) { const error = new Error('Server belum mendukung pemulihan impor siswa. Perbarui backend.'); error.status = 412; throw error; }
+}
+
+export async function importStudentsOnce(year, semester, rows, idempotencyKey) {
+  await ensureStudentImportRecovery();
+  return importStudents(year, semester, rows, idempotencyKey);
+}
+
+export function inspectStudentImport(year, semester, rows, idempotencyKey) {
+  return authRequest('/siswa/impor/status', { method:'POST', body:{ tahun_ajaran:year, semester, rows }, requiresSession:true, idempotencyKey });
+}
+
+export function closeStudentImport(year, semester, rows, idempotencyKey) {
+  return authRequest('/siswa/impor/tutup', { method:'POST', body:{ tahun_ajaran:year, semester, rows }, requiresSession:true, idempotencyKey });
+}
+
+export function readStudentImportRecovery() {
+  return authRequest('/siswa/impor/pemulihan', { requiresSession:true });
+}
+
+export function registerStudentImportRecovery(record) {
+  return authRequest('/siswa/impor/pemulihan', { method:'POST', body:record, requiresSession:true });
+}
+
+export function finishStudentImportRecovery(key) {
+  return authRequest('/siswa/impor/pemulihan', { method:'DELETE', body:{key}, requiresSession:true });
 }
 
 export function editStudent(id, classId, periodId, details) {
@@ -184,22 +344,91 @@ export function importStudentBiodataApi(periodId, rows) {
   return authRequest(`/siswa/biodata/impor?periode_id=${encodeURIComponent(periodId)}`, { method: 'POST', body: { rows }, requiresSession: true });
 }
 
+// A preflight avoids replaying against older servers that ignore the key.
+export async function studentMutationOnce(kind, args, key) {
+  if (!/^[a-f0-9]{32}$/.test(key || '') || !Array.isArray(args)) throw new Error('Identitas proses siswa tidak valid.');
+  let action;
+  if (kind === 'tambah' && args.length === 1) action = idempotencyKey => authRequest('/siswa', { method:'POST', body:args[0], requiresSession:true, idempotencyKey });
+  else if (kind === 'edit' && args.length === 4) action = idempotencyKey => authRequest(`/siswa/${encodeURIComponent(args[0])}?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`, { method:'PATCH', body:args[3], requiresSession:true, idempotencyKey });
+  else if (kind === 'biodata' && args.length === 4) action = idempotencyKey => authRequest(`/siswa/${encodeURIComponent(args[0])}/biodata?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`, { method:'PATCH', body:args[3], requiresSession:true, idempotencyKey });
+  else if (kind === 'akhiri' && args.length === 3) action = idempotencyKey => authRequest(`/siswa/${encodeURIComponent(args[0])}/keanggotaan?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`, { method:'DELETE', requiresSession:true, idempotencyKey });
+  else if (kind === 'impor-biodata' && args.length === 2) action = idempotencyKey => authRequest(`/siswa/biodata/impor?periode_id=${encodeURIComponent(args[0])}`, { method:'POST', body:{rows:args[1]}, requiresSession:true, idempotencyKey });
+  else throw new Error('Jenis proses siswa tidak valid.');
+  return trackMutation(async () => {
+    try {
+      const capability = await authRequest('/kapabilitas-operasi-siswa', { requiresSession:true });
+      if (capability?.idempotensi_siswa !== 1) throw new Error('Kemampuan tidak tersedia');
+    } catch {
+      const error = new Error('Server belum mendukung pemulihan proses siswa. Perbarui backend sebelum menyimpan.');
+      error.status = 412;
+      throw error;
+    }
+    try { return await action(key); }
+    catch (error) {
+      if (error?.status && error.status !== 408 && error.status < 500) throw error;
+      try { return await action(key); }
+      catch { const uncertain = new Error('Hasil perubahan siswa belum pasti. Periksa hasil proses.'); uncertain.operationKey = key; throw uncertain; }
+    }
+  });
+}
+
+export function readStudentEditOperation(key, signal) {
+  if (!/^[a-f0-9]{32}$/.test(key || '')) throw new Error('Identitas proses siswa tidak valid.');
+  return authRequest(`/operasi-edit-siswa/${key}`, { signal, requiresSession:true });
+}
+
+export function cancelStudentOperation(key) {
+  if (!/^[a-f0-9]{32}$/.test(key || '')) throw new Error('Identitas proses siswa tidak valid.');
+  return trackMutation(() => authRequest(`/operasi-siswa/${key}/batalkan`, { method:'POST', requiresSession:true }));
+}
+
+export function closeStudentOperation(key) {
+  if (!/^[a-f0-9]{32}$/.test(key || '')) throw new Error('Identitas proses siswa tidak valid.');
+  return trackMutation(() => authRequest(`/operasi-siswa/${key}/tutup`, { method:'POST', requiresSession:true }));
+}
+
 export function readMasterClasses(year, signal) {
   return authRequest(`/master-kelas?tahun_ajaran=${encodeURIComponent(year)}`, { signal, requiresSession: true });
 }
 
-export function addMasterClass(year, code) {
-  return authRequest('/master-kelas', { method: 'POST', body: { tahun_ajaran: year, kode: code }, requiresSession: true });
+export function addMasterClass(year, code, key = newOperationKey()) {
+  return masterMutationOnce(idempotencyKey => authRequest('/master-kelas', { method: 'POST', body: { tahun_ajaran: year, kode: code }, requiresSession: true, idempotencyKey }), key);
 }
 
-export function deleteMasterClass(id) {
-  return authRequest(`/master-kelas/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true });
+export function deleteMasterClass(id, key = newOperationKey()) {
+  return masterMutationOnce(idempotencyKey => authRequest(`/master-kelas/${encodeURIComponent(id)}`, { method: 'DELETE', requiresSession: true, idempotencyKey }), key);
 }
 
-export function saveWaliAssignments(periodId, year, semester, rows) {
-  return authRequest('/wali/penugasan', {
-    method: 'POST', body: { periode_id: periodId, tahun_ajaran: year, semester, rows }, requiresSession: true,
-  });
+export function closeMasterOperation(key) {
+  if (!/^[a-f0-9]{32}$/.test(key || '')) throw new Error('Identitas proses master tidak valid.');
+  return trackMutation(() => authRequest(`/admin/operasi-master/${key}/tutup`, {method:'POST',requiresSession:true}));
+}
+
+export function readAdminOperation(key, signal) {
+  return authRequest(`/admin/operasi/${encodeURIComponent(key)}`, { signal, requiresSession: true });
+}
+
+export function saveWaliAssignments(periodId, year, semester, rows, key = newOperationKey()) {
+  return trackMutation(() => retryUncertainOperation(async idempotencyKey => {
+    const result = await authRequest('/wali/penugasan', {
+      method: 'POST', body: { periode_id: periodId, tahun_ajaran: year, semester, rows }, requiresSession: true, idempotencyKey,
+    });
+    if (!result || !Array.isArray(result.baru) || !Number.isSafeInteger(result.updated) || result.updated !== rows.length) throw new Error('Hasil penyimpanan penugasan tidak lengkap.');
+    return result;
+  }, key));
+}
+
+export function importWaliAssignments(periodId, year, semester, rows, key = newOperationKey()) {
+  return trackMutation(() => retryUncertainOperation(async idempotencyKey => {
+    const result = await authRequest('/wali/penugasan/impor', {
+      method: 'POST', body: { periode_id: periodId, tahun_ajaran: year, semester, rows }, requiresSession: true, idempotencyKey,
+    });
+    const expected = new Set(rows.map(item => item.row));
+    if (!result || !Array.isArray(result.baru) || !Array.isArray(result.hasil) || result.hasil.length !== rows.length || result.hasil.some(item => !expected.delete(item.row) || typeof item.kelas !== 'string' || (item.error && typeof item.error.error !== 'string')) || expected.size) {
+      throw new Error('Hasil impor penugasan tidak lengkap.');
+    }
+    return result;
+  }, key));
 }
 
 export function readSetupStatus(signal) {
@@ -210,24 +439,31 @@ export function createSuperuser(details) {
   return authRequest('/setup/superuser', { method: 'POST', body: details });
 }
 
-export function updateProfile(details) {
-  return authRequest('/me', { method: 'PATCH', body: details, requiresSession: true });
+export function updateProfile(details, idempotencyKey, expectedAccountId) {
+  return authRequest('/me', { method: 'PATCH', body: details, requiresSession: true, idempotencyKey, expectedAccountId });
 }
 
-export async function updateProfilePhoto(photo) {
-  await authRequest('/me/foto', { method: 'PUT', contentType: photo.type, body: photo, requiresSession: true });
+export async function updateProfilePhoto(photo, idempotencyKey, expectedAccountId) {
+  await authRequest('/me/foto', { method: 'PUT', contentType: photo.type, body: photo, requiresSession: true, idempotencyKey, expectedAccountId });
   return `/api/v1/me/foto?v=${Date.now()}`;
 }
 
-export function removeProfilePhoto() {
-  return authRequest('/me/foto', { method: 'DELETE', requiresSession: true });
+export function removeProfilePhoto(idempotencyKey, expectedAccountId) {
+  return authRequest('/me/foto', { method: 'DELETE', requiresSession: true, idempotencyKey, expectedAccountId });
 }
 
-export function updateProfilePassword(current, next) {
+export function updateProfilePassword(current, next, idempotencyKey, expectedAccountId) {
   return authRequest('/me/password', {
-    method: 'PUT', body: { password_saat_ini: current, password_baru: next }, requiresSession: true,
+    method: 'PUT', body: { password_saat_ini: current, password_baru: next }, requiresSession: true, idempotencyKey, expectedAccountId,
   });
 }
+
+export async function ensureProfileRecovery() {
+  const capability = await authRequest('/me/kapabilitas', {requiresSession:true});
+  if (capability?.idempotensi_profil !== 1) { const error = new Error('Server belum mendukung pemulihan Profil. Perbarui backend sebelum menyimpan.'); error.status=412; throw error; }
+}
+export function readProfileOperation(key) { return authRequest(`/me/operasi/${encodeURIComponent(key)}`, {requiresSession:true}); }
+export function closeProfileOperation(key) { return authRequest(`/me/operasi/${encodeURIComponent(key)}/tutup`, {method:'POST', requiresSession:true}); }
 
 export function readAdminRecovery(signal) {
   return authRequest('/me/recovery', { signal, requiresSession: true });

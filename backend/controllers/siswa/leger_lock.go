@@ -14,7 +14,7 @@ func (c Controller) ReadLegerLocks(w http.ResponseWriter, r *http.Request, a mod
 		helper.Problem(w, http.StatusBadRequest, "ID periode tidak valid.")
 		return
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT r.id,r.kode,k.terkunci FROM kunci_leger k JOIN rombel r ON r.id=k.rombel_id WHERE k.periode_id=? AND (? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=k.periode_id AND w.rombel_id=k.rombel_id AND w.guru_id=?) OR EXISTS (SELECT 1 FROM penugasan_guru_mapel m WHERE m.aktif=TRUE AND m.periode_id=k.periode_id AND m.rombel_id=k.rombel_id AND m.guru_id=?))`, period, a.Admin, a.GuruID, a.GuruID)
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT r.id,r.kode,k.terkunci FROM kunci_leger k JOIN rombel r ON r.id=k.rombel_id WHERE k.periode_id=? AND (? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=k.periode_id AND w.rombel_id=k.rombel_id AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1) OR EXISTS (SELECT 1 FROM penugasan_guru_mapel m WHERE m.aktif=TRUE AND m.periode_id=k.periode_id AND m.rombel_id=k.rombel_id AND m.guru_id=?))`, period, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		helper.InternalError(w, "baca kunci leger", err)
 		return

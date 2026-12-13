@@ -11,9 +11,18 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthLoaded && currentUser) {
-      router.push('/');
+      router.replace('/');
     }
   }, [currentUser, isAuthLoaded, router]);
+
+  if (currentUser) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-xs text-slate-500">
+        <i aria-hidden="true" className="fa-solid fa-spinner fa-spin mr-2 text-brand-600" />
+        <span>Memuat dashboard...</span>
+      </div>
+    );
+  }
 
   return <LoginScreen />;
 }

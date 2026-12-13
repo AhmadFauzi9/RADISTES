@@ -1,24 +1,28 @@
 /**
  * Master Data & Konfigurasi Lembaga
- * Diadopsi langsung dari Format Excel Raport STS MTs Al Amiriyyah Blokagung
+ * Data sekolah diisi dari pengaturan server atau konfigurasi awal Admin.
  */
 
 export const SCHOOL_INFO = {
-  yayasan: "YAYASAN PONDOK PESANTREN DARUSSALAM",
-  namaMadrasah: "MTs AL AMIRIYYAH",
-  nsm: "121235100017",
-  npsn: "20581701",
-  alamatKop: "Blokagung Tegalsari Banyuwangi",
-  alamatLengkap: "Jl. PP Darussalam Blokagung Karangdoro Tegalsari Banyuwangi Jawa Timur | Telp : 0333-845973 | web: blokagung.net | e-mail : mts.alamiriyyah@ymail.com",
-  judulRaport: "LAPORAN HASIL (STS) SUMATIF TENGAH SEMESTER GANJIL",
-  tahunAjaran: "2026/2027",
+  yayasan: "",
+  namaMadrasah: "",
+  nsm: "",
+  npsn: "",
+  alamatKop: "",
+  alamatLengkap: "",
+  judulRaport: "LAPORAN HASIL (STS) SUMATIF TENGAH SEMESTER",
+  tahunAjaran: "",
   semester: "GANJIL",
   ujian: "STS",
-  tglRaport: "09 Oktober 2025",
-  titimangsa: "Blokagung",
-  kepalaMadrasah: "AHMADI, M.Pd.I",
-  nipKepala: "-",
+  tglRaport: "",
+  titimangsa: "",
+  kepalaMadrasah: "",
+  nipKepala: "",
   nipyKepala: "",
+  wajibPengembanganDiri: "false",
+  wajibAkhlak: "false",
+  wajibAbsensi: "false",
+  wajibCatatanWali: "false",
 };
 
 export const MATA_PELAJARAN = [
@@ -94,167 +98,6 @@ export function hitungStatistikSiswa(grades, subjects = MATA_PELAJARAN) {
     totalMapel: subjects.length,
     isComplete
   };
-}
-
-// 29 Siswa 8A Asli dari Excel STS User
-export const INITIAL_STUDENTS_8A = [
-  { no: 1, nis: "240005", nama: "ABIDZAR EL RAFIF RAMADHAN", lp: "L" },
-  { no: 2, nis: "240037", nama: "AHMAD ELYAZ MAULANA ANWAR", lp: "L" },
-  { no: 3, nis: "240054", nama: "AHMAD YAHYA NABIH BERRI", lp: "L" },
-  { no: 4, nis: "240055", nama: "AHMAD ZAFIF LUTHFAN", lp: "L" },
-  { no: 5, nis: "240132", nama: "BIMA FAZA RAMADHAN", lp: "L" },
-  { no: 6, nis: "240148", nama: "DAFFA WAHYU ANUGRAH", lp: "L" },
-  { no: 7, nis: "240178", nama: "EXCEL KEISHA FARELINO", lp: "L" },
-  { no: 8, nis: "240182", nama: "FAHRI ARDIANSYAH FAIZ", lp: "L" },
-  { no: 9, nis: "240186", nama: "FAQIH ARDIANSYAH FAIZ", lp: "L" },
-  { no: 10, nis: "240192", nama: "FATIH ALIF ARDIANSAH", lp: "L" },
-  { no: 11, nis: "240209", nama: "GHOZY AZIDAN FAZA", lp: "L" },
-  { no: 12, nis: "240217", nama: "HAFIZ FIRZA MAULANA", lp: "L" },
-  { no: 13, nis: "240219", nama: "HAIKAL ZAKARIYYA HENDRAWAN", lp: "L" },
-  { no: 14, nis: "240265", nama: "KAFANA RIZQI OBBINA", lp: "L" },
-  { no: 15, nis: "240295", nama: "M. KHOIRUL FAKHRONI AZZAMZAMI", lp: "L" },
-  { no: 16, nis: "240303", nama: "M.FAKHRI MAULANA AZIDAN", lp: "L" },
-  { no: 17, nis: "240328", nama: "MOCH. VIKRI HARIZ MAULANA", lp: "L" },
-  { no: 18, nis: "240338", nama: "MOH. REZA ARDIANSYAH", lp: "L" },
-  { no: 19, nis: "240355", nama: "MOHAMMAD SUBHAN AL HASANI", lp: "L" },
-  { no: 20, nis: "240373", nama: "MUHAMMAD ALFIN MUBAROK", lp: "L" },
-  { no: 21, nis: "240375", nama: "MUHAMMAD ALVIN ASH SHIDDIQI", lp: "L" },
-  { no: 22, nis: "240376", nama: "MUHAMMAD AMADDANIAL HIKAM", lp: "L" },
-  { no: 23, nis: "240382", nama: "MUHAMMAD AZAM NUR YUDHA", lp: "L" },
-  { no: 24, nis: "240402", nama: "MUHAMMAD MAHBUB ALZAMI", lp: "L" },
-  { no: 25, nis: "240417", nama: "MUHAMMAD RIZQI FIRMANSYAH", lp: "L" },
-  { no: 26, nis: "240419", nama: "MUHAMMAD RUSYDI ASSABIQ", lp: "L" },
-  { no: 27, nis: "240425", nama: "MUHAMMAD WILDAN MUDHOFAR", lp: "L" },
-  { no: 28, nis: "240497", nama: "RAFI AHMAD AL-GHAZI", lp: "L" },
-  { no: 29, nis: "240499", nama: "RAINAR SURYA NUGRAHA", lp: "L" },
-];
-
-// 24 Siswa Kelas 7K Asli dari DKN Excel Informatika User
-export const INITIAL_STUDENTS_7K = [
-  { no: 1, nis: "240701", nama: "AINUN HIKMAWAH", lp: "P", initScore: 75.5 },
-  { no: 2, nis: "240702", nama: "AMIRA HASNA HAKIMAH", lp: "P", initScore: 72.5 },
-  { no: 3, nis: "240703", nama: "ARINA NAJMA AQILA", lp: "P", initScore: 72.5 },
-  { no: 4, nis: "240704", nama: "ARIQAH RIZQULLOHI NUR AINI", lp: "P", initScore: 73.5 },
-  { no: 5, nis: "240705", nama: "ATHAYA KHOIRUNNISA", lp: "P", initScore: 78.5 },
-  { no: 6, nis: "240706", nama: "ATSNA FAIZA LIULIN NUHA", lp: "P", initScore: 79.5 },
-  { no: 7, nis: "240707", nama: "AYUNDA SOFI AZZAHRA", lp: "P", initScore: 71.5 },
-  { no: 8, nis: "240708", nama: "AZIKA MALIDA AGISTA", lp: "P", initScore: 70.0 },
-  { no: 9, nis: "240709", nama: "AZKIYA AMALIA WIRDA", lp: "P", initScore: 79.5 },
-  { no: 10, nis: "240710", nama: "AZZAHRA ANNISA US SHOLIHAH", lp: "P", initScore: 85.5 },
-  { no: 11, nis: "240711", nama: "DEANOVA YUMNA VINAZYA", lp: "P", initScore: 70.0 },
-  { no: 12, nis: "240712", nama: "DEWI QOTHRUNNADA SEKAR ARUM", lp: "P", initScore: 77.5 },
-  { no: 13, nis: "240713", nama: "DK DZAKIRA AFTANI", lp: "P", initScore: 70.0 },
-  { no: 14, nis: "240714", nama: "HANSA SAIHANA SOHIBATUL ULYA", lp: "P", initScore: 72.5 },
-  { no: 15, nis: "240715", nama: "INAS HAURA RANIA RAISYA", lp: "P", initScore: 70.0 },
-  { no: 16, nis: "240716", nama: "KAYLA FATISYA RIZWANA", lp: "P", initScore: 73.5 },
-  { no: 17, nis: "240717", nama: "KHOIRUNNISA", lp: "P", initScore: 88.5 },
-  { no: 18, nis: "240718", nama: "MAGHFIROTUT TAZKIYAH", lp: "P", initScore: 74.5 },
-  { no: 19, nis: "240719", nama: "NAFILA ZAHRA ARMELINDA", lp: "P", initScore: 80.5 },
-  { no: 20, nis: "240720", nama: "NAYLA AZKIYA MUMTAZA MAS'UD", lp: "P", initScore: 76.5 },
-  { no: 21, nis: "240721", nama: "REVALINA ELVAWWAZA", lp: "P", initScore: 75.5 },
-  { no: 22, nis: "240722", nama: "SITI JAUHAROTUS SHOFIYAH", lp: "P", initScore: 73.5 },
-  { no: 23, nis: "240723", nama: "TAHTA ALFIAH", lp: "P", initScore: 78.5 },
-  { no: 24, nis: "240724", nama: "ZAHIRA ADDINA KAMILA", lp: "P", initScore: 70.0 },
-];
-
-// Urutan awal pembentukan nilai demo, agar perubahan urutan tampilan tidak menggeser nilai.
-const DEMO_GRADE_ORDER = ['pai', 'pkn', 'bindo', 'barab', 'bing', 'mat', 'ipa', 'ips', 'seni', 'penjas', 'tik', 'bdaerah', 'kenuan'];
-
-export function generateInitialLegerData(classId = '8A') {
-  if (classId === '7K') {
-    const list = INITIAL_STUDENTS_7K.map((s, idx) => {
-      const grades = {};
-      MATA_PELAJARAN.forEach((m) => {
-        if (m.key === 'tik') {
-          grades[m.key] = roundLegerGrade(s.initScore);
-        } else {
-          grades[m.key] = 72 + ((idx * 4) % 18);
-        }
-      });
-      const stat = hitungStatistikSiswa(grades);
-      return {
-        no: s.no,
-        nis: s.nis,
-        nama: s.nama,
-        lp: s.lp,
-        grades,
-        totalNilai: stat.total,
-        rataRata: stat.avg,
-        ranking: 1,
-        pengembanganDiri: {
-          jenis: "PMR / Pramuka",
-          nilai: "A",
-          keterangan: "Sangat aktif dan disiplin"
-        },
-        akhlak: {
-          kelakuan: { nilai: 88, ket: "Baik" },
-          kerajinan: { nilai: 86, ket: "Baik" },
-          kerapian: { nilai: 87, ket: "Baik" }
-        },
-        absensi: { sakit: 0, izin: 0, alpa: 0 },
-        catatanWali: "Pertahankan ketekunan belajarmu dan terus berprestasi."
-      };
-    });
-    return hitungRankingLeger(list);
-  }
-
-  const roster = classId === '8A' ? INITIAL_STUDENTS_8A : Array.from({ length: 24 }, (_, index) => ({
-    no: index + 1,
-    nis: `DEMO-${classId}-${String(index + 1).padStart(2, '0')}`,
-    nama: `Siswa Demo ${classId}-${String(index + 1).padStart(2, '0')}`,
-    lp: classId.charCodeAt(1) % 2 === 0 ? 'P' : 'L',
-  }));
-  const students = roster.map((s, idx) => {
-    const isFullyFilled = idx < roster.length - 4;
-    const baseScore = 72 + ((idx * 7) % 22);
-
-    const grades = {};
-    DEMO_GRADE_ORDER.forEach((key, mIdx) => {
-      if (isFullyFilled) {
-        const variation = ((mIdx * 3 + idx) % 9) - 4;
-        grades[key] = Math.min(98, Math.max(68, baseScore + variation));
-      } else {
-        if (mIdx < 10) {
-          grades[key] = Math.min(95, Math.max(70, baseScore + (mIdx % 5)));
-        } else {
-          grades[key] = '';
-        }
-      }
-    });
-
-    const stat = hitungStatistikSiswa(grades);
-
-    return {
-      no: s.no,
-      nis: s.nis,
-      nama: s.nama,
-      lp: s.lp,
-      grades,
-      totalNilai: stat.total,
-      rataRata: stat.avg,
-      ranking: 1,
-      pengembanganDiri: {
-        jenis: idx % 3 === 0 ? "Pramuka" : idx % 3 === 1 ? "Banjari / Hadrah" : "English Club",
-        nilai: idx % 4 === 0 ? "A" : "B",
-        keterangan: "Aktif dan disiplin mengikuti kegiatan"
-      },
-      akhlak: {
-        kelakuan: { nilai: 88, ket: "Baik" },
-        kerajinan: { nilai: 86, ket: "Baik" },
-        kerapian: { nilai: 85, ket: "Baik" }
-      },
-      absensi: {
-        sakit: (idx % 5 === 0) ? 1 : 0,
-        izin: (idx % 7 === 0) ? 1 : 0,
-        alpa: 0
-      },
-      catatanWali: idx < 5 
-        ? "Pertahankan prestasimu, terus belajar dengan tekun dan rajin beribadah."
-        : "Tingkatkan ketekunan dalam belajar serta keaktifan di kelas."
-    };
-  });
-
-  return hitungRankingLeger(students);
 }
 
 export function hitungRankingLeger(studentsList) {

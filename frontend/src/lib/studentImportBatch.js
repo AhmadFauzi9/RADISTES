@@ -25,9 +25,9 @@ export async function processStudentImport(checked, send, onProgress = () => {})
       }
       imported += result.imported;
       for (const failure of result.failed) failures[failure.row_number] = failure.error;
-    } catch {
-      for (const row of batch) failures[row.row_number] = 'Hasil tidak dapat dipastikan. Periksa daftar siswa sebelum mencoba lagi.';
-      for (const row of pending.slice(offset + batch.length)) failures[row.row_number] = 'Belum diproses karena pengiriman sebelumnya terputus.';
+    } catch (error) {
+      for (const row of batch) failures[row.row_number] = error?.notSent ? 'Belum dikirim karena peringatan Wali dibatalkan.' : 'Hasil tidak dapat dipastikan. Periksa daftar siswa sebelum mencoba lagi.';
+      for (const row of pending.slice(offset + batch.length)) failures[row.row_number] = error?.notSent ? 'Belum diproses karena impor dihentikan.' : 'Belum diproses karena pengiriman sebelumnya terputus.';
       break;
     }
   }

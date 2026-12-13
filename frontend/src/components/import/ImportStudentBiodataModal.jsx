@@ -4,8 +4,11 @@ import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import { downloadStudentBiodataTemplate, readStudentBiodataRows } from '@/lib/studentBiodataWorkbook';
+import { useApp } from '@/context/AppContext';
+import { recordBrowserActivity } from '@/lib/authApi';
 
 export default function ImportStudentBiodataModal({ students, onImport, onClose, showToast, uncertain = false }) {
+  const { isSuperAdmin } = useApp();
   const [fileName, setFileName] = useState('');
   const [entries, setEntries] = useState([]);
   const [isReading, setIsReading] = useState(false);
@@ -48,7 +51,7 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
         <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <p className="text-slate-600">Template memuat siswa sesuai hasil filter pada tabel. Sel biodata kosong mempertahankan data lama.</p>
           <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={!students.length || isSaving}
-            onClick={() => downloadStudentBiodataTemplate(students, showToast)}
+            onClick={async () => { if (await downloadStudentBiodataTemplate(students, showToast) && isSuperAdmin) recordBrowserActivity('unduh_template_biodata').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }}
             data-tooltip="Unduh Template Biodata" aria-label="Unduh Template Biodata">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </button>

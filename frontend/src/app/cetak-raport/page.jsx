@@ -8,12 +8,20 @@ import { flushSync } from 'react-dom';
 import { useApp } from '@/context/AppContext';
 import PrintableRaport from '@/components/raport/PrintableRaport';
 import ReportArchiveModal from '@/components/raport/ReportArchiveModal';
+import ReportCompletenessModal from '@/components/raport/ReportCompletenessModal';
+import { reportSupportMissing, verifyReportSupportCurrent } from '@/lib/reportCompleteness.mjs';
+import { readClassLedger, readReportSettings, recordBrowserActivity } from '@/lib/authApi';
 import RaportMetadata from '@/components/raport/RaportMetadata';
 import { prepareRaportPrint } from '@/lib/raportPrint';
 import { downloadLegerExcel } from '@/lib/legerExcel';
 import { hitungStatistikSiswa, subjectGrade } from '@/lib/masterData';
+import { studentEditExpectation } from '@/lib/studentEditExpectation.mjs';
+import useAppDialog from '@/components/common/useAppDialog';
+import { readWaliPresence } from '@/lib/authApi';
+import { readReportArchivePresence } from '@/lib/reportArchiveApi';
 
 export default function CetakRaportPage() {
+  const dialog = useAppDialog();
   const {
     currentUser,
     isSuperAdmin,
@@ -21,17 +29,26 @@ export default function CetakRaportPage() {
     isGuruMapelOnly,
     schoolSettings,
     waliReportSettings,
+    waliReportSettingsLoaded,
+    waliReportSettingsError,
     allClasses,
     archivePeriodId,
     archiveClassIds,
     allMapel,
+    subjectCatalogReady,
+    subjectCatalogSaving,
+    subjectCatalogUncertain,
+    subjectCatalogError,
     legerByClass,
     rosterError,
+    rosterClassErrors,
     academicYearsLoaded,
     academicYearsError,
     masterClassesLoaded,
     masterClassError,
     classStatus,
+    waliPresence,
+    waliPresenceError,
     changeReportStudent,
     openRaportModal,
     showToast
@@ -41,13 +58,27 @@ export default function CetakRaportPage() {
   const [sectionFilter, setSectionFilter] = useState(isWaliKelas ? currentUser?.kelasWali?.slice(1) || '' : '');
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [printJob, setPrintJob] = useState(null);
+  const [outputChecking, setOutputChecking] = useState(false);
+  const outputCheckingRef = useRef(false);
   const [archiveTarget, setArchiveTarget] = useState(null);
+  const [completeness, setCompleteness] = useState(null);
   const printRaportRef = useRef(null);
+  const outputSourceRef = useRef(null);
+  const presenceScopeRef = useRef('');
+  presenceScopeRef.current = `${currentUser?.id || ''}:${archivePeriodId || ''}`;
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [savingStudent, setSavingStudent] = useState(false);
+  const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
+  const catalogBlockedRef = useRef(catalogBlocked);
+  catalogBlockedRef.current = catalogBlocked;
+  const waliSettingsRef = useRef(waliReportSettings);
+  waliSettingsRef.current = waliReportSettings;
+  const waliAvailable = waliReportSettingsLoaded && !waliReportSettingsError;
+  const waliAvailableRef = useRef(waliAvailable);
+  waliAvailableRef.current = waliAvailable;
   const isDownloading = printJob?.kind === 'download';
 
   if (isGuruMapelOnly) {
@@ -89,6 +120,8 @@ export default function CetakRaportPage() {
   const filtered = students.filter(student =>
     [student.nama, student.nis, student.studentClassId].join(' ').toLowerCase().includes(search.trim().toLowerCase())
   );
+  outputSourceRef.current = { students: filtered, settings: schoolSettings, accountId: currentUser?.id, periodId: archivePeriodId };
+  const hasWaliConflict = filtered.some(student => waliReportSettings?.[student.studentClassId]?.needsReview);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -99,8 +132,32 @@ export default function CetakRaportPage() {
   const activeClassInfo = activeClassId ? allClasses.find(item => item.id === activeClassId) : null;
   const locked = activeClassId ? classStatus[activeClassId]?.isLocked : false;
   const titleSuffix = activeClassId ? `Kelas ${activeClassId}` : effectiveLevel ? `Kelas ${effectiveLevel}` : effectiveSection ? `Bagian ${effectiveSection}` : 'Semua Kelas';
-  const sourceUnavailable = Boolean(rosterError || academicYearsError || masterClassError) || !academicYearsLoaded || !masterClassesLoaded || !archivePeriodId;
-  const sourceMessage = rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : academicYearsError || masterClassError ? 'Tahun ajaran atau master kelas tidak dapat dimuat.' : 'Data tahun ajaran, kelas, atau periode STS belum tersedia.';
+  const unavailableClasses = targetClasses.filter(cls => rosterClassErrors[cls.id]);
+  const sourceUnavailable = Boolean(rosterError || unavailableClasses.length || academicYearsError || masterClassError) || !academicYearsLoaded || !masterClassesLoaded || !archivePeriodId;
+  const sourceMessage = rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : unavailableClasses.length ? `Data kelas ${unavailableClasses.map(cls => cls.id).join(', ')} tidak tersedia. Pilih kelas lain atau muat ulang.` : academicYearsError || masterClassError ? 'Tahun ajaran atau master kelas tidak dapat dimuat.' : 'Data tahun ajaran, kelas, atau periode STS belum tersedia.';
+
+  const confirmWaliPresence = async classId => {
+    if (!isSuperAdmin) return true;
+    const scope = presenceScopeRef.current; let active = false, unavailable = false;
+    try { const result = await readWaliPresence(archivePeriodId); if (!Array.isArray(result.rombel)) throw new Error('Status tidak lengkap'); active = result.rombel.includes(classId); }
+    catch { unavailable = true; }
+    if (scope !== presenceScopeRef.current) { showToast('Akun atau periode berubah. Periksa kembali data.', 'warning'); return false; }
+    if (!active && !unavailable) return true;
+    const confirmed = await dialog.open({title:'Periksa Aktivitas Wali Kelas', message:unavailable ? 'Status aktif Wali tidak dapat diperiksa. Periksa kembali dengan Wali sebelum melanjutkan.' : `Wali Kelas ${classId} sedang aktif dan mungkin sedang mengerjakan kelas ini. Status ini tidak memastikan Wali sedang mengedit.`, confirmLabel:'Tetap Lanjutkan'});
+    return Boolean(confirmed && scope === presenceScopeRef.current);
+  };
+
+  const confirmArchiveDeletionPresence = async (publicationId, studentId, deletionScope) => {
+    const scope = presenceScopeRef.current;
+    let active = [], unavailable = false;
+    try { active = await readReportArchivePresence(publicationId, studentId, deletionScope); }
+    catch { unavailable = true; }
+    if (scope !== presenceScopeRef.current) { showToast('Akun atau periode berubah. Periksa kembali data.', 'warning'); return false; }
+    if (!active.length && !unavailable) return true;
+    const message = unavailable ? 'Status aktif Wali pada arsip yang akan dihapus tidak dapat diperiksa. Periksa kembali sebelum melanjutkan.' : `Wali pada kelas dan periode arsip berikut terdeteksi aktif: ${active.map(item => `${item.kelas} (${item.tahun_ajaran}, ${item.semester} ${item.jenis})`).join(', ')}. Status ini tidak memastikan Wali sedang mengedit.`;
+    const confirmed = await dialog.open({ title:'Periksa Aktivitas Wali Kelas', message, confirmLabel:'Tetap Lanjutkan' });
+    return Boolean(confirmed && scope === presenceScopeRef.current);
+  };
 
   const gradeRows = filtered.map(student => [
     student.nis, student.nama, student.studentClassId,
@@ -109,23 +166,54 @@ export default function CetakRaportPage() {
     student.ranking ?? ''
   ]);
 
-  async function outputReport(kind, student) {
-    if (printJob || (kind === 'download' && !isSuperAdmin)) return;
+  async function outputReport(kind, student, confirmedRows = null) {
+    const selection = student ? [student] : filtered;
+    const accountId = currentUser?.id, periodId = archivePeriodId;
+    const classes = [...new Set(selection.map(item => item.studentClassId))];
+    const keys = selection.map(item => `${item.studentClassId}:${item.id}`).join('|');
+    const expectedMissing = kind === 'leger' ? '' : JSON.stringify(reportSupportMissing(selection, schoolSettings));
+    const allowed = () => {
+      if (catalogBlockedRef.current) return false;
+      if (kind === 'leger') return true;
+      if (!waliAvailableRef.current || classes.some(id => waliSettingsRef.current?.[id]?.needsReview)) return false;
+      const latest = outputSourceRef.current;
+      if (latest.accountId !== accountId || latest.periodId !== periodId) return false;
+      const selected = student ? latest.students.filter(item => item.id === student.id && item.studentClassId === student.studentClassId) : latest.students;
+      return selected.map(item => `${item.studentClassId}:${item.id}`).join('|') === keys && JSON.stringify(reportSupportMissing(selected, latest.settings)) === expectedMissing;
+    };
+    if (!allowed() || printJob || outputCheckingRef.current || (kind === 'download' && !isSuperAdmin)) return;
+    const verify = async () => {
+      if (kind !== 'leger') await verifyReportSupportCurrent({ students: selection, settings: schoolSettings, periodId, classIds: archiveClassIds, readSettings: readReportSettings, readLedger: readClassLedger });
+      if (!allowed()) throw new Error('Data atau pilihan raport berubah. Periksa kembali sebelum melanjutkan.');
+      return true;
+    };
+    outputCheckingRef.current = true; setOutputChecking(true);
+    try { await verify(); }
+    catch (error) { showToast(error.message || 'Data pendukung belum dapat diperiksa.', 'warning'); return; }
+    finally { outputCheckingRef.current = false; setOutputChecking(false); }
+    if (kind !== 'leger') {
+      const missing = reportSupportMissing(student ? [student] : filtered, schoolSettings);
+      if (missing.length && (JSON.stringify(missing) !== JSON.stringify(confirmedRows) || missing.some(row => row.missing.some(item => item.required)))) { setCompleteness({ rows: missing, kind, studentId: student?.id, studentClassId: student?.studentClassId }); return; }
+      setCompleteness(null);
+    }
     flushSync(() => setPrintJob({ kind, students: student ? [student] : filtered }));
     try {
       if (kind === 'download') {
         const printArea = printRaportRef.current;
         const { downloadRaportPdf } = await import('@/lib/downloadRaportPdf');
-        if (!printArea || printRaportRef.current !== printArea) return;
+        if (!printArea || printRaportRef.current !== printArea || !allowed()) { showToast('Data atau pilihan raport berubah. Periksa kembali sebelum mengunduh.', 'warning'); return; }
         const reportTitle = student ? `${student.studentClassId} - ${student.nis} - ${student.nama}` : titleSuffix;
-        await downloadRaportPdf(printArea, `Raport STS - ${reportTitle}`);
+        await downloadRaportPdf(printArea, `Raport STS - ${reportTitle}`, verify);
+        if (isSuperAdmin) recordBrowserActivity('unduh_raport').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
         return;
       }
       if (kind === 'raport') {
         const printArea = printRaportRef.current;
         await prepareRaportPrint(printArea);
-        if (!printArea || printRaportRef.current !== printArea) return;
+        await verify();
+        if (!printArea || printRaportRef.current !== printArea || !allowed()) { showToast('Data atau pilihan raport berubah. Periksa kembali sebelum mencetak.', 'warning'); return; }
       }
+      if (isSuperAdmin) recordBrowserActivity(kind === 'leger' ? 'cetak_leger' : 'cetak_raport').catch(() => showToast('Perintah cetak diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
       window.print();
     } catch (error) {
       console.error(error);
@@ -135,16 +223,23 @@ export default function CetakRaportPage() {
     }
   }
 
-  function downloadLeger() {
+  async function downloadLeger() {
+    if (catalogBlockedRef.current) return;
     const groups = targetClasses.map(cls => ({
       classId: cls.id,
       students: filtered.filter(student => student.studentClassId === cls.id),
     })).filter(group => group.students.length);
-    return downloadLegerExcel({ groups, subjects: allMapel, schoolSettings }, showToast);
+    const downloaded = await downloadLegerExcel({ groups, subjects: allMapel, schoolSettings }, showToast);
+    if (downloaded && isSuperAdmin) recordBrowserActivity('unduh_leger').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
+    return downloaded;
   }
 
   return (
     <div className="raport-print-page space-y-4">
+      {dialog.modal}
+      {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum perubahan.</p>}
+      {outputChecking && <p role="status" className="module-panel text-xs">Memeriksa data pendukung raport...</p>}
+      {completeness && <ReportCompletenessModal rows={completeness.rows} onClose={() => setCompleteness(null)} onContinue={() => { const selected = completeness.studentId ? filtered.find(item => item.id === completeness.studentId && item.studentClassId === completeness.studentClassId) : undefined; if (completeness.studentId && !selected) { setCompleteness(null); showToast('Data siswa berubah. Periksa dan coba kembali.', 'warning'); return; } outputReport(completeness.kind, selected, completeness.rows); }} />}
 
       {/* Header */}
       <div className="module-panel space-y-3">
@@ -164,6 +259,8 @@ export default function CetakRaportPage() {
           classValue={!masterClassesLoaded || masterClassError || academicYearsError ? 'Tidak tersedia' : activeClassInfo ? `${activeClassId} • ${activeClassInfo.wali || 'Belum ada wali kelas'}` : `${targetClasses.length} Rombel`}
         />
       </div>
+      {hasWaliConflict && <p role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">NIPY atau tanda tangan wali berbeda antarperiode. Periksa Pengaturan Raport sebelum mencetak atau menerbitkan raport kelas tersebut.</p>}
+      {!waliAvailable && <p role={waliReportSettingsError ? 'alert' : 'status'} className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">Pengaturan wali belum tersedia. Cetak, unduh, dan penerbitan raport ditahan sampai data dimuat.</p>}
 
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
@@ -230,7 +327,7 @@ export default function CetakRaportPage() {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={sourceUnavailable || !filtered.length || Boolean(printJob)}
+            disabled={catalogBlocked || !waliAvailable || hasWaliConflict || sourceUnavailable || !filtered.length || Boolean(printJob)}
             onClick={() => outputReport(isSuperAdmin ? 'download' : 'raport')}
             data-tooltip={isSuperAdmin ? 'Unduh Semua Raport PDF' : 'Cetak Semua Raport (PDF)'}
             aria-label={isSuperAdmin ? 'Unduh Semua Raport PDF' : 'Cetak Semua Raport (PDF)'}
@@ -239,7 +336,7 @@ export default function CetakRaportPage() {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
-            disabled={sourceUnavailable || !filtered.length}
+            disabled={catalogBlocked || sourceUnavailable || !filtered.length}
             onClick={downloadLeger}
             data-tooltip="Unduh Leger Excel"
             aria-label="Unduh Leger Excel"
@@ -248,7 +345,7 @@ export default function CetakRaportPage() {
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="print"
             type="button"
-            disabled={sourceUnavailable || !filtered.length}
+            disabled={catalogBlocked || sourceUnavailable || !filtered.length}
             onClick={() => outputReport('leger')}
             data-tooltip="Cetak Leger (PDF)"
             aria-label="Cetak Leger (PDF)"
@@ -317,7 +414,7 @@ export default function CetakRaportPage() {
                       </div>
                     </td>
                     <td className="text-center font-mono text-slate-500 text-[11px]">{student.lp}</td>
-                    <td className="text-center font-black text-brand-700 bg-brand-50/50 text-[11px]">{student.studentClassId}</td>
+                    <td className="text-center font-black text-brand-700 bg-brand-50/50 text-[11px]">{student.studentClassId}{isSuperAdmin && waliPresence.includes(student.studentClassId) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">Wali aktif</span>}</td>
                     <td className="text-center font-mono font-bold text-slate-900 bg-indigo-50/30">
                       {hasGrades ? student.totalNilai : '–'}
                     </td>
@@ -346,8 +443,8 @@ export default function CetakRaportPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={isRowLocked || !isSuperAdmin || savingStudent}
-                          onClick={() => setEditing({ classId: student.studentClassId, nis: student.nis, nama: student.nama, lp: student.lp })}
+                          disabled={!isSuperAdmin || savingStudent}
+                          onClick={() => setEditing({ classId: student.studentClassId, nis: student.nis, nama: student.nama, lp: student.lp, dataAwal: studentEditExpectation(student, true, false) })}
                           data-tooltip={isSuperAdmin ? 'Edit Siswa' : 'Identitas siswa hanya dapat diubah Admin'}
                           title={!isSuperAdmin ? 'Identitas siswa hanya dapat diubah Admin' : undefined}
                           aria-label="Edit Siswa"
@@ -357,7 +454,7 @@ export default function CetakRaportPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={Boolean(printJob)}
+                          disabled={catalogBlocked || !waliAvailable || Boolean(waliReportSettings?.[student.studentClassId]?.needsReview) || Boolean(printJob)}
                           onClick={() => outputReport(isSuperAdmin ? 'download' : 'raport', student)}
                           data-tooltip={isSuperAdmin ? 'Unduh Raport PDF' : 'Simpan PDF'}
                           aria-label={isSuperAdmin ? 'Unduh Raport PDF' : 'Simpan PDF'}
@@ -393,7 +490,7 @@ export default function CetakRaportPage() {
             <button
               type="button"
               disabled={savingStudent}
-              onClick={async () => { if (savingStudent) return; setSavingStudent(true); try { if (await changeReportStudent(deleting.classId, deleting.nis, null)) setDeleting(null); } finally { setSavingStudent(false); } }}
+              onClick={async () => { if (savingStudent || !await confirmWaliPresence(deleting.classId)) return; setSavingStudent(true); try { if (await changeReportStudent(deleting.classId, deleting.nis, null)) setDeleting(null); } finally { setSavingStudent(false); } }}
               data-tooltip="Konfirmasi Hapus" aria-label="Konfirmasi Hapus"
               className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"
             >
@@ -417,7 +514,7 @@ export default function CetakRaportPage() {
       </div>
 
       {/* Modal Edit Siswa */}
-      {archiveTarget && <ReportArchiveModal target={archiveTarget} canPublish={isSuperAdmin} onClose={() => setArchiveTarget(null)} />}
+      {archiveTarget && <ReportArchiveModal target={archiveTarget} accountId={currentUser?.id} canPublish={isSuperAdmin || isWaliKelas} canDelete={isSuperAdmin} catalogBlocked={catalogBlocked} waliConflict={Boolean(waliReportSettings?.[archiveTarget.className]?.needsReview)} waliUnavailable={!waliAvailable} supportStudents={legerByClass[archiveTarget.className] || []} supportSettings={schoolSettings} confirmWaliPresence={isSuperAdmin ? () => confirmWaliPresence(archiveTarget.className) : undefined} confirmArchiveDeletionPresence={isSuperAdmin ? confirmArchiveDeletionPresence : undefined} onClose={() => setArchiveTarget(null)} />}
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150 no-print">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
@@ -444,8 +541,9 @@ export default function CetakRaportPage() {
               onSubmit={async event => {
                 event.preventDefault();
                 if (!editing.nama.trim() || savingStudent) return;
+                if (!await confirmWaliPresence(editing.classId)) return;
                 setSavingStudent(true);
-                try { if (await changeReportStudent(editing.classId, editing.nis, { nama: editing.nama.trim(), lp: editing.lp })) setEditing(null); }
+                try { if (await changeReportStudent(editing.classId, editing.nis, { nama: editing.nama.trim(), lp: editing.lp }, editing.dataAwal)) setEditing(null); }
                 finally { setSavingStudent(false); }
               }}
             >

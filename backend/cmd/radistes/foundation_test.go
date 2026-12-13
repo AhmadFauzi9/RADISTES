@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"radistes/backend/third_party/mysql"
@@ -53,7 +54,7 @@ func TestFoundationMariaDB(t *testing.T) {
 		}
 	}
 	var versions int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 27 {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&versions); err != nil || versions != 34 {
 		t.Fatalf("migration count = %d, error: %v", versions, err)
 	}
 	t.Run("upgrade arsip dari skema sebelumnya", func(t *testing.T) {
@@ -291,6 +292,7 @@ func TestFoundationMariaDB(t *testing.T) {
 		client.Jar = jar
 		return &client
 	}
+	var studentOperationCounter atomic.Uint64
 	call := func(client *http.Client, method, path string, body []byte, status int) ([]byte, *http.Response) {
 		t.Helper()
 		request, err := http.NewRequestWithContext(ctx, method, server.URL+path, bytes.NewReader(body))
@@ -299,6 +301,9 @@ func TestFoundationMariaDB(t *testing.T) {
 		}
 		if body != nil {
 			request.Header.Set("Content-Type", "application/json")
+		}
+		if strings.HasPrefix(path, "/api/v1/siswa") && !strings.HasPrefix(path, "/api/v1/siswa/impor") && (method == http.MethodPost || method == http.MethodPatch || method == http.MethodDelete) {
+			request.Header.Set("Idempotency-Key", fmt.Sprintf("student-foundation-%08d", studentOperationCounter.Add(1)))
 		}
 		response, err := client.Do(request)
 		if err != nil {

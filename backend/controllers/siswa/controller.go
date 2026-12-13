@@ -1,6 +1,7 @@
 package siswa
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -11,7 +12,8 @@ import (
 )
 
 type Controller struct {
-	DB *sql.DB
+	DB               *sql.DB
+	authorizeArchive func(context.Context, models.Account, uint64, uint64) error
 }
 
 func (c Controller) List(w http.ResponseWriter, r *http.Request, a models.Account) {

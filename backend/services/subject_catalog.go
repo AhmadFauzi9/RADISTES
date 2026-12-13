@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -62,7 +64,89 @@ func SaveSubjectCatalog(ctx context.Context, db *sql.DB, items []SubjectCatalogI
 		return 0, err
 	}
 	defer tx.Rollback()
+	actual, err := saveSubjectCatalogTx(ctx, tx, items, revision)
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return actual, nil
+}
+
+// SaveSubjectCatalogOnce binds the full replacement and revision to an Admin
+// and records the result in the same transaction as the catalog change.
+func SaveSubjectCatalogOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, items []SubjectCatalogItem, revision uint64) (uint64, error) {
+	if err := ValidateSubjectCatalog(items); err != nil {
+		return 0, err
+	}
+	payload, err := json.Marshal(struct {
+		Items    []SubjectCatalogItem `json:"items"`
+		Revision uint64               `json:"revision"`
+	}{items, revision})
+	if err != nil {
+		return 0, err
+	}
+	op := IdempotentOperation{AccountID: accountID, Key: key, Kind: "mata_pelajaran.simpan", Payload: payload}
+	if err = op.validate(); err != nil {
+		return 0, studentInputError("Identitas proses mata pelajaran tidak valid.")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var admin, active bool
+	if err = tx.QueryRowContext(ctx, `SELECT is_admin,aktif FROM akun WHERE id=? FOR UPDATE`, accountID).Scan(&admin, &active); errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrGradeForbidden
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !admin || !active {
+		return 0, ErrGradeForbidden
+	}
+	previous, replay, err := BeginIdempotentOperation(ctx, tx, op)
+	if errors.Is(err, ErrOperationMismatch) {
+		return 0, studentInputError("Identitas proses sudah digunakan untuk permintaan lain.")
+	}
+	if err != nil {
+		return 0, err
+	}
+	if replay {
+		var saved struct {
+			Revision uint64 `json:"revision"`
+		}
+		if json.Unmarshal(previous, &saved) != nil || saved.Revision == 0 {
+			return 0, errors.New("hasil proses mata pelajaran tidak valid")
+		}
+		if err = tx.Commit(); err != nil {
+			return 0, err
+		}
+		return saved.Revision, nil
+	}
+	actual, err := saveSubjectCatalogTx(ctx, tx, items, revision)
+	if err != nil {
+		return 0, err
+	}
+	result, err := json.Marshal(struct {
+		Revision uint64 `json:"revision"`
+	}{actual})
+	if err != nil {
+		return 0, err
+	}
+	if err = CompleteIdempotentOperation(ctx, tx, op, result); err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return actual, nil
+}
+
+func saveSubjectCatalogTx(ctx context.Context, tx *sql.Tx, items []SubjectCatalogItem, revision uint64) (uint64, error) {
 	var actual uint64
+	var err error
 	if err = tx.QueryRowContext(ctx, `SELECT revisi FROM status_master_mata_pelajaran WHERE id=1 FOR UPDATE`).Scan(&actual); err != nil {
 		return 0, err
 	}
@@ -112,9 +196,6 @@ func SaveSubjectCatalog(ctx context.Context, db *sql.DB, items []SubjectCatalogI
 	}
 	actual++
 	if _, err = tx.ExecContext(ctx, `UPDATE status_master_mata_pelajaran SET revisi=?,terinisialisasi=TRUE WHERE id=1`, actual); err != nil {
-		return 0, err
-	}
-	if err = tx.Commit(); err != nil {
 		return 0, err
 	}
 	return actual, nil

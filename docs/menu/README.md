@@ -17,7 +17,7 @@ Setiap panduan memuat bagian fungsi tombol atau kontrol dan alur penggunaannya s
 | Login dan Setup Admin | Terhubung ke Go dan MariaDB. | [Login dan Setup](01-login-dan-setup.md) |
 | Profil Akun | Terhubung ke Go untuk Admin, Wali Kelas, dan Guru Mapel. | [Profil Akun](02-profil-akun.md) |
 | Keamanan Akun dan Lupa Password Admin | Terhubung ke Go. Pengiriman email memakai konfigurasi SMTP. | [Keamanan Akun](03-keamanan-akun.md) |
-| Aktivitas Akun Admin | Login dan perubahan sandi berhasil dicatat; daftar akun sendiri juga membaca riwayat pemulihan yang berhasil. | [Aktivitas Akun](04-riwayat-aktivitas.md) |
+| Aktivitas Admin | Aktivitas aplikasi pada rute yang dicatat dapat dilihat sesama Admin; aktivitas keamanan pribadi hanya dapat dilihat pemilik. Pencatatan belum mencakup setiap aksi browser dan bukan audit lengkap. | [Aktivitas Admin](04-riwayat-aktivitas.md) |
 | Data Siswa | Identitas, biodata, keanggotaan, nilai dan data pendukung siswa terhubung ke Go/MySQL untuk periode STS. | [Data Siswa](05-data-siswa.md) |
 | Data Master → Wali Kelas | Simpan, impor, dan hapus penugasan menggunakan Go; akun baru dibuat jika diperlukan. | [Wali Kelas](06-wali-kelas.md) |
 | Data Master → Guru Mapel | Identitas, akun, dan penugasan terhubung ke Go/MySQL; mapel baru diperiksa terhadap katalog server. | [Guru Mapel](07-guru-mapel.md) |
@@ -32,6 +32,10 @@ Setiap panduan memuat bagian fungsi tombol atau kontrol dan alur penggunaannya s
 Data yang tersimpan di browser mengikuti browser yang dipakai. Data di memori aplikasi bisa hilang saat halaman dimuat ulang. Data yang benar-benar disimpan melalui Go menggunakan database dan dapat dibaca lintas perangkat sesuai izin akun; hal ini tidak berlaku otomatis untuk semua menu.
 
 ## Dasar pemeriksaan status
+
+Pada operasi perubahan server, modal **Menyimpan perubahan** menahan navigasi dan pergantian akun dari aplikasi selama permintaan berlangsung. Pelacakan rangkaian juga mencakup Profil, Pengaturan, master kelas/tahun, katalog mapel, pemulihan siswa/DKN/nilai/guru, serta penerbitan arsip. Impor siswa dan penugasan Wali memakai penjagaan rangkaian masing-masing; penjagaan Wali dilepas saat Admin perlu memilih guru bernama sama. Heartbeat kehadiran, pencatatan aktivitas latar, dan penyiapan akun otomatis tidak memunculkan modal simpan. Hasil tidak pasti tetap memerlukan pemeriksaan pada menu terkait. Modal tidak membatalkan transaksi yang sudah tersimpan dan tidak menahan penutupan browser atau perubahan dari perangkat lain.
+
+Logout menunggu antrean simpan sebelum mencabut sesi. Penutupan tab/browser membatalkan transport permintaan dan menahan kiriman berikutnya dari dokumen tersebut. Pembatalan sebelum commit dapat menggulung balik transaksi; perubahan yang sudah commit tetap berlaku. Karena sinyal penutupan dapat terlambat atau tidak sampai, pemeriksaan status pada menu tetap menjadi sumber kebenaran hasil proses. Catatan pemulihan tidak dihapus hanya karena pengguna logout atau menutup browser.
 
 | Kelompok | Bukti kode yang dapat diperiksa | Batas kesimpulan |
 | --- | --- | --- |

@@ -5,13 +5,16 @@ import ModulePagination from '@/components/common/ModulePagination';
 import React, { useEffect, useRef, useState } from 'react';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { calculateDknAverage, dknAverageFormula, dknStatusFormula, validateDknStudentIdentities, UH_COLUMNS } from '@/lib/dknScores';
-import { applySavedDraft, gradeDraftKey } from '@/lib/gradeDraftStorage';
-import { readGradeDraft, saveGradeDraftApi, submitGradeDraft } from '@/lib/authApi';
+import { applySavedDraft, gradeDraftKey, removeLegacyGradeDrafts } from '@/lib/gradeDraftStorage';
+import { readGradeDraft } from '@/lib/authApi';
+import { startGradeOperation, readPendingGrade, retryPendingGrade, checkPendingGrade, closePendingGrade, subscribeGradeOperations } from '@/lib/gradePendingOperation.mjs';
+import { trackMutation } from '@/lib/pendingMutations.mjs';
 import { teachingAssignments } from '@/lib/teaching';
 import SubmissionTable from '@/components/grades/SubmissionTable';
 import RaportMetadata from '@/components/raport/RaportMetadata';
 import { useApp } from '@/context/AppContext';
 import ImportDknModal from '@/components/import/ImportDknModal';
+import { gradeSubmissionStatus } from '@/lib/submissionNotices';
 
 const QUICK_FILL_COLUMNS = [
   ...UH_COLUMNS,
@@ -21,7 +24,8 @@ const QUICK_FILL_COLUMNS = [
 export default function SetorNilaiPage() {
   const {
     currentUser, isSuperAdmin, teachersList, allClasses, allMapel, legerByClass, schoolSettings,
-    classStatus, rosterError, showToast, recordSubmission, submissionRecords, submissionNoticeError, submissionNoticeLoading, gradeDraftEdits, setGradeDraftEdits, refreshStudentRoster,
+    subjectCatalogReady, subjectCatalogSaving, subjectCatalogUncertain, subjectCatalogError,
+    classStatus, rosterError: generalRosterError, rosterClassErrors, showToast, recordSubmission, submissionRecords, submissionStatusError: submissionNoticeError, submissionStatusLoading: submissionNoticeLoading, gradeDraftEdits, setGradeDraftEdits, refreshStudentRoster,
   } = useApp();
   const [classChoice, setTargetClassId] = useState('');
   const [subjectChoice, setSelectedMapelKey] = useState('');
@@ -29,8 +33,12 @@ export default function SetorNilaiPage() {
   const [quickFillColumn, setQuickFillColumn] = useState('');
   const [isDknModalOpen, setIsDknModalOpen] = useState(false);
   const [savedDraft, setSavedDraft] = useState(null);
+  const [draftVersion, setDraftVersion] = useState(0);
   const [draftSaving, setDraftSaving] = useState(false);
   const [uncertainDrafts, setUncertainDrafts] = useState({});
+  const [pendingGrade, setPendingGrade] = useState(null);
+  const [pendingGradeError, setPendingGradeError] = useState('');
+  const [pendingGradeLoaded, setPendingGradeLoaded] = useState(false);
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const tableViewportRef = useRef(null);
@@ -40,6 +48,7 @@ export default function SetorNilaiPage() {
   const assignments = teachingAssignments(activeTeacher, allMapel);
   const eligibleClasses = isSuperAdmin ? allClasses : allClasses.filter(item => assignments.some(assignment => assignment.classId === item.id));
   const targetClassId = eligibleClasses.some(item => item.id === classChoice) ? classChoice : eligibleClasses[0]?.id;
+  const rosterError = generalRosterError || rosterClassErrors[targetClassId];
   const targetClass = eligibleClasses.find(item => item.id === targetClassId);
   const eligibleSubjects = isSuperAdmin ? allMapel : allMapel.filter(item => assignments.some(assignment => assignment.classId === targetClassId && assignment.subjectKey === item.key));
   const selectedMapelKey = eligibleSubjects.some(item => item.key === subjectChoice) ? subjectChoice : eligibleSubjects[0]?.key;
@@ -52,28 +61,63 @@ export default function SetorNilaiPage() {
   const startIndex = (safePage - 1) * pageSize;
   const pageStudents = currentLeger.slice(startIndex, startIndex + pageSize);
   const draftKey = gradeDraftKey(teacherUsername, schoolSettings.tahunAjaran, schoolSettings.semester, targetClassId, selectedMapelKey);
-  const uncertain = Boolean(uncertainDrafts[draftKey]);
+  const uncertain = Boolean(uncertainDrafts[draftKey] || pendingGrade || pendingGradeError || (!isSuperAdmin && !pendingGradeLoaded));
   const draftReady = savedDraft?.key === draftKey;
   const savedGrades = draftReady ? savedDraft.grades : {};
   const pendingGrades = gradeDraftEdits[draftKey] || {};
   const gradesDraft = { ...savedGrades, ...pendingGrades };
   const hasUnsavedGrades = Object.keys(pendingGrades).length > 0;
-  const sent = Boolean(!uncertain && submission?.sent && !hasUnsavedGrades);
-  const submissionStatus = uncertain ? 'Hasil belum pasti' : submissionNoticeLoading ? 'Memuat status' : submissionNoticeError ? 'Status tidak tersedia' : sent ? 'Sudah dikirim' : submission?.sentAt ? 'Perubahan belum dikirim' : 'Belum dikirim';
-  const locked = classStatus[targetClassId]?.isLocked;
+  const { sent, label: submissionStatus } = gradeSubmissionStatus({ uncertain, loading: submissionNoticeLoading, error: submissionNoticeError, submission, hasUnsavedGrades });
+  const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
+  const catalogBlockedRef = useRef(catalogBlocked);
+  catalogBlockedRef.current = catalogBlocked;
+  const locked = Boolean(catalogBlocked || rosterError || classStatus[targetClassId]?.isLocked);
 
   useEffect(() => {
-    if (!draftKey || !assignmentId || isSuperAdmin) return;
+    try { removeLegacyGradeDrafts(window.localStorage); }
+    catch { showToast('Draft contoh lama di browser tidak dapat dibersihkan. Periksa pengaturan penyimpanan browser.', 'warning'); }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!currentUser?.id || isSuperAdmin) return;
+    let alive = true;
+    let sequence = 0;
+    setPendingGradeLoaded(false);
+    const load = () => { const request = ++sequence; readPendingGrade(currentUser.id).then(record => { if (alive && request === sequence) { setPendingGrade(record); setPendingGradeError(''); setPendingGradeLoaded(true); } }).catch(() => { if (alive && request === sequence) { setPendingGradeError('Penyimpanan pemulihan nilai tidak tersedia.'); setPendingGradeLoaded(true); } }); };
+    load();
+    const unsubscribe = subscribeGradeOperations(currentUser.id, load);
+    window.addEventListener('focus', load);
+    return () => { alive = false; unsubscribe(); window.removeEventListener('focus', load); };
+  }, [currentUser?.id, isSuperAdmin]);
+
+  const recoverGrade = async action => {
+    if (!pendingGrade || draftSaving) return;
+    setDraftSaving(true);
+    try {
+      const status = action === 'close' ? await closePendingGrade(currentUser.id) : (action === 'retry' ? await retryPendingGrade(currentUser.id) : await checkPendingGrade(currentUser.id), 'selesai');
+      if (pendingGrade.assignmentId === assignmentId) {
+        setGradeDraftEdits(previous => { const next = { ...previous }; delete next[draftKey]; return next; });
+      }
+      setPendingGrade(null); setUncertainDrafts({});
+      setSavedDraft(null); setDraftVersion(value => value + 1); refreshStudentRoster();
+      showToast(status === 'dibatalkan' ? 'Proses nilai dibatalkan sebelum tersimpan. Muat ulang halaman.' : status === 'ditutup' ? 'Proses ditutup. Hubungi Admin untuk memastikan hasil sebelumnya.' : 'Proses nilai selesai. Muat ulang halaman untuk memeriksa draft dan status setoran.', 'info');
+    } catch (error) { showToast(error.message || 'Hasil proses nilai belum tersedia.', 'warning'); }
+    finally { setDraftSaving(false); }
+  };
+
+  useEffect(() => {
+    if (!draftKey || !assignmentId || isSuperAdmin || rosterError) return;
     const controller = new AbortController();
     setSavedDraft(null);
     readGradeDraft(assignmentId, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
       const students = new Map(currentLeger.map(student => [student.id, student.nis]));
       const grades = {};
       result.nilai.forEach(row => { const nis = students.get(row.siswa_id); if (!nis) return; grades[nis] = row.sts ?? ''; UH_COLUMNS.forEach(column => { grades[`${nis}:${column.key}`] = row[column.key] ?? ''; }); });
       setSavedDraft({ key: draftKey, grades, revision: result.revisi });
     }).catch(error => { if (error.name !== 'AbortError') showToast(`Draft gagal dimuat: ${error.message}`, 'warning'); });
     return () => controller.abort();
-  }, [draftKey, assignmentId, isSuperAdmin, rosterKey]);
+  }, [draftKey, assignmentId, isSuperAdmin, rosterKey, rosterError, draftVersion]);
   const changePage = page => {
     setCurrentPage(page);
     if (tableViewportRef.current) tableViewportRef.current.scrollTop = 0;
@@ -90,14 +134,14 @@ export default function SetorNilaiPage() {
     setGradeDraftEdits(prev => ({ ...prev, [draftKey]: { ...prev[draftKey], ...changes } }));
   };
   const persistDraft = async (grades) => {
-    if (locked || uncertain || !draftKey || !draftReady || !assignmentId) return false;
+    if (locked || catalogBlockedRef.current || uncertain || !draftKey || !draftReady || !assignmentId) return false;
     let requestStarted = false;
     try {
       const saved = { ...savedGrades, ...grades };
       const value = input => { if (input == null || String(input).trim() === '') return null; const number = Number(String(input).replace(',', '.')); if (!Number.isFinite(number) || number < 0 || number > 100) throw new Error('Nilai harus berada pada rentang 0–100.'); return number; };
       const rows = currentLeger.map(student => ({ siswa_id: student.id, sts: value(saved[student.nis] ?? scoreFor(student)), ...Object.fromEntries(UH_COLUMNS.map(column => [column.key, value(saved[`${student.nis}:${column.key}`])])) }));
       requestStarted = true;
-      const result = await saveGradeDraftApi(assignmentId, savedDraft.revision, rows);
+      const result = await startGradeOperation(currentUser.id, 'draft', assignmentId, savedDraft.revision, rows);
       if (!Number.isSafeInteger(result?.revisi) || result.revisi < 0) throw new Error('Respons revisi draft tidak lengkap.');
       // Respons penugasan sebelumnya tidak boleh menggantikan draft yang
       // sudah dimuat setelah guru berpindah kelas atau mata pelajaran.
@@ -112,7 +156,8 @@ export default function SetorNilaiPage() {
       });
       return result;
     } catch (error) {
-      if (requestStarted && (!error.status || error.status === 408 || error.status >= 500)) {
+      if (requestStarted && (error.pendingGrade || !error.status || error.status === 408 || error.status >= 500)) {
+        try { setPendingGrade(await readPendingGrade(currentUser.id)); } catch { setPendingGradeError('Penyimpanan pemulihan nilai tidak tersedia.'); }
         setUncertainDrafts(previous => ({ ...previous, [draftKey]: true }));
         showToast('Hasil penyimpanan draft belum pasti. Periksa nilai server setelah memuat ulang.', 'warning');
         return false;
@@ -123,7 +168,7 @@ export default function SetorNilaiPage() {
   };
   const handleSaveDraft = async () => {
     if (draftSaving || uncertain) return; setDraftSaving(true);
-    try { if (hasUnsavedGrades && await persistDraft(pendingGrades)) { refreshStudentRoster(); showToast(`Draft ${activeMapel.name} kelas ${targetClassId} tersimpan.`, 'success'); } }
+    try { await trackMutation(async () => { if (hasUnsavedGrades && await persistDraft(pendingGrades)) { refreshStudentRoster(); showToast(`Draft ${activeMapel.name} kelas ${targetClassId} tersimpan.`, 'success'); } }); }
     finally { setDraftSaving(false); }
   };
   const handleSubmitGrades = async () => {
@@ -138,9 +183,10 @@ export default function SetorNilaiPage() {
     // Simpan STS asli sebelum leger menampung nilai rata-rata yang dikirim.
     const stsScores = Object.fromEntries(currentLeger.map(student => [student.nis, scoreFor(student)]));
     setDraftSaving(true);
-    try { const saved = await persistDraft({ ...pendingGrades, ...stsScores }); if (saved) { await submitGradeDraft(assignmentId, saved.revisi); refreshStudentRoster(); showToast('Nilai telah dikirim ke leger wali kelas.', 'success'); } }
+    try { await trackMutation(async () => { const saved = await persistDraft({ ...pendingGrades, ...stsScores }); if (saved && !catalogBlockedRef.current) { await startGradeOperation(currentUser.id, 'kirim', assignmentId, saved.revisi); refreshStudentRoster(); showToast('Nilai telah dikirim ke leger wali kelas.', 'success'); } else if (saved) showToast('Draft tersimpan, tetapi pengiriman ditahan karena katalog belum pasti.', 'warning'); }); }
     catch (error) {
-      if (!error.status || error.status === 408 || error.status >= 500) {
+      if (error.pendingGrade || !error.status || error.status === 408 || error.status >= 500) {
+        try { setPendingGrade(await readPendingGrade(currentUser.id)); } catch { setPendingGradeError('Penyimpanan pemulihan nilai tidak tersedia.'); }
         setUncertainDrafts(previous => ({ ...previous, [draftKey]: true }));
         showToast('Hasil pengiriman nilai belum pasti. Periksa status dan Leger setelah memuat ulang.', 'warning');
       } else showToast(error.message || 'Nilai gagal dikirim.', 'warning');
@@ -170,7 +216,7 @@ export default function SetorNilaiPage() {
     const stsColumn = String.fromCharCode(68 + UH_COLUMNS.length);
     const averageColumn = String.fromCharCode(stsColumn.charCodeAt(0) + 1);
     const rows = [
-      [`DAFTAR NILAI STS ${String(schoolSettings.semester || 'GANJIL').toUpperCase()} MTs AL AMIRIYYAH BLOKAGUNG TAHUN PELAJARAN ${schoolSettings.tahunAjaran}`],
+      [`DAFTAR NILAI STS ${String(schoolSettings.semester || 'GANJIL').toUpperCase()} ${schoolSettings.namaMadrasah || ''} TAHUN PELAJARAN ${schoolSettings.tahunAjaran || ''}`],
       [`KELAS : ${targetClassId} | MAPEL : ${activeMapel.name} | KKM : ${activeMapel.kkm}`],
       ['NO', 'NO INDUK', 'NAMA LENGKAP', ...UH_COLUMNS.map(column => column.label), 'NILAI STS', 'RATA-RATA', 'KETERCAPAIAN'],
       ...currentLeger.map((student, index) => {
@@ -197,8 +243,10 @@ export default function SetorNilaiPage() {
     }, showToast);
   };
 
-  if (isSuperAdmin) return <SubmissionTable />;
-  if (!activeMapel) return <p className="text-sm">Belum ada penugasan mengajar. Hubungi admin.</p>;
+  const gradeRecoveryNotice = uncertain && <div role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900"><p>{pendingGradeError || (!pendingGradeLoaded ? 'Memeriksa proses nilai sebelumnya...' : 'Hasil penyimpanan atau pengiriman belum pasti. Proses sebelumnya mungkin masih berjalan.')}</p>{pendingGrade && <div className="mt-2 flex flex-wrap gap-2"><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('check')}>Periksa Status</button><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('retry')}>Ulangi Proses</button><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('close')}>Tutup Proses</button></div>}</div>;
+
+  if (isSuperAdmin) return <SubmissionTable catalogReadOnly={catalogBlocked} />;
+  if (!activeMapel) return <div className="space-y-4">{gradeRecoveryNotice}<p className="text-sm">{catalogBlocked ? 'Penugasan tidak tersedia dalam katalog terakhir. Periksa katalog sebelum melanjutkan.' : 'Belum ada penugasan mengajar. Hubungi Admin.'}</p></div>;
 
   return (
     <div className="space-y-4">
@@ -277,7 +325,7 @@ export default function SetorNilaiPage() {
             aria-label={`Terapkan ${QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn)?.label || 'nilai'} ke Semua Siswa`}>
             <i aria-hidden="true" className="fa-solid fa-wand-magic-sparkles" />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" onClick={downloadTemplate} data-tooltip="Unduh Template DKN" aria-label="Unduh Template DKN">
+          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} onClick={downloadTemplate} data-tooltip="Unduh Template DKN" aria-label="Unduh Template DKN">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={locked || uncertain || !currentLeger.length} onClick={() => setIsDknModalOpen(true)}
@@ -295,7 +343,7 @@ export default function SetorNilaiPage() {
           </button>
         </div>
       </div>
-      {uncertain && <p role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">Hasil penyimpanan atau pengiriman belum pasti. Catat perubahan yang belum tersimpan, muat ulang halaman, lalu periksa draft, status setoran dan Leger sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
+      {gradeRecoveryNotice}
       {!currentLeger.length && <p role={rosterError ? 'alert' : undefined} className="module-panel text-xs text-slate-600">{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Belum ada data siswa untuk kelas ini.'}</p>}
 
       {/* Tabel Input Nilai Siswa */}

@@ -31,6 +31,7 @@ type reportArchiveStudent struct {
 	StudentID uint64 `json:"siswa_id"`
 	NIS       string `json:"nis"`
 	Name      string `json:"nama"`
+	Latest    bool   `json:"terbaru_siswa"`
 }
 
 // Check the current database account and assignment, not role flags supplied
@@ -40,7 +41,7 @@ func authorizeReportArchiveRead(ctx context.Context, tx *sql.Tx, actor models.Ac
 		return ErrGradeForbidden
 	}
 	var allowed bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM akun a JOIN periode_penilaian p ON p.id=? AND p.jenis='STS' JOIN rombel r ON r.id=? AND r.tahun_ajaran_id=p.tahun_ajaran_id WHERE a.id=? AND a.aktif=TRUE AND (a.is_admin=TRUE OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.id AND w.rombel_id=r.id AND w.guru_id=a.guru_id)))`, periodID, classID, actor.ID).Scan(&allowed)
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM akun a JOIN periode_penilaian p ON p.id=? AND p.jenis='STS' JOIN rombel r ON r.id=? AND r.tahun_ajaran_id=p.tahun_ajaran_id WHERE a.id=? AND a.aktif=TRUE AND (a.is_admin=TRUE OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.id AND w.rombel_id=r.id AND w.guru_id=a.guru_id AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1)))`, periodID, classID, actor.ID).Scan(&allowed)
 	if err != nil {
 		return err
 	}
@@ -48,6 +49,23 @@ func authorizeReportArchiveRead(ctx context.Context, tx *sql.Tx, actor models.Ac
 		return ErrGradeForbidden
 	}
 	return nil
+}
+
+// Check before accepting a large publication upload. Publication rechecks the
+// account and assignment under locks before committing.
+func AuthorizeReportArchive(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64) error {
+	if actor.ID == 0 {
+		return ErrGradeForbidden
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = authorizeReportArchiveRead(ctx, tx, actor, periodID, classID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func listReportArchiveVersions(ctx context.Context, db *sql.DB, actor models.Account, periodID, classID uint64) ([]reportArchiveVersion, error) {
@@ -100,14 +118,17 @@ func listReportArchiveStudents(ctx context.Context, db *sql.DB, actor models.Acc
 	if err = authorizeReportArchiveRead(ctx, tx, actor, periodID, classID); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT siswa_id,nis,nama FROM raport_penerbitan_siswa WHERE penerbitan_id=? ORDER BY nis,siswa_id`, publicationID)
+	rows, err := tx.QueryContext(ctx, `SELECT s.siswa_id,s.nis,s.nama,NOT EXISTS (
+		SELECT 1 FROM raport_penerbitan p2 JOIN raport_penerbitan_siswa s2 ON s2.penerbitan_id=p2.id
+		WHERE p2.periode_id=p.periode_id AND p2.rombel_id=p.rombel_id AND p2.versi>p.versi AND s2.siswa_id=s.siswa_id
+	) FROM raport_penerbitan_siswa s JOIN raport_penerbitan p ON p.id=s.penerbitan_id WHERE s.penerbitan_id=? ORDER BY s.nis,s.siswa_id`, publicationID)
 	if err != nil {
 		return nil, err
 	}
 	result := []reportArchiveStudent{}
 	for rows.Next() {
 		var item reportArchiveStudent
-		if err = rows.Scan(&item.StudentID, &item.NIS, &item.Name); err != nil {
+		if err = rows.Scan(&item.StudentID, &item.NIS, &item.Name, &item.Latest); err != nil {
 			rows.Close()
 			return nil, err
 		}

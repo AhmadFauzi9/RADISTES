@@ -2,6 +2,8 @@
 
 **Cakupan:** Pengaturan katalog mata pelajaran oleh Admin.
 
+**Keputusan pemilik:** jika katalog yang sudah pernah dimuat menjadi belum pasti, menu terkait tetap menampilkan data terakhir dengan peringatan, menahan tindakan yang membutuhkan katalog terbaru, dan menyediakan pemeriksaan ulang. Tampilan tersebut sudah diterapkan pada Mata Pelajaran, Guru Mapel, Setor Nilai, Leger, Raport dan Nilai Terbaik; pengujian pemulihan katalog lintas akun, tab, dan kegagalan penyimpanan browser masih diperlukan.
+
 **Batas:** Katalog bersama disimpan di Go/MySQL. Uji browser lintas sesi memakai data sintetis; pembandingan seluruh perilaku dengan acuan dan pemeriksaan data sekolah masih diperlukan.
 
 **Status.** Saat Admin pertama kali masuk setelah migrasi, katalog yang ada di browser Admin digunakan untuk mengisi master yang masih kosong. Jika browser tersebut belum memiliki katalog khusus, digunakan katalog bawaan. Setelah terisi, server menjadi sumber katalog untuk semua akun. Server menolak inisialisasi jika katalog browser tidak memuat kode mapel yang sudah digunakan penugasan atau nilai; gunakan browser Admin yang memuat data tersebut dan periksa kembali.
@@ -32,9 +34,13 @@ Jika mapel induk dihapus, submapelnya tetap ada tetapi berubah menjadi mapel tan
 
 Halaman menyimpan katalog melalui API. Server memeriksa mapel aktif saat menyimpan penugasan baru dan koreksi Leger; penugasan dan nilai yang sudah tersimpan tidak dihapus saat mapel dinonaktifkan. [Halaman Mata Pelajaran](../../frontend/src/app/mata-pelajaran/page.jsx) · [Aturan katalog](../../frontend/src/lib/subjectCatalog.js) · [Migrasi](../../backend/migrations/019_master_mata_pelajaran.sql)
 
-Saat penyimpanan berlangsung, kontrol perubahan dinonaktifkan sementara dan pesan **Menyimpan mata pelajaran...** ditampilkan. Jika server menolak dengan jelas, aplikasi mengembalikan tampilan ke keadaan sebelumnya dan perubahan dapat diperbaiki. Jika respons terputus, 408, atau 5xx, hasil belum pasti: tampilan menunjukkan data sebelum permintaan dan kontrol perubahan ditahan. Tutup dialog, muat ulang dan periksa katalog sebelum mencoba lagi; permintaan sebelumnya mungkin masih diproses. Penahanan tidak berlaku di tab lain.
+Saat penyimpanan berlangsung, kontrol perubahan dinonaktifkan sementara dan pesan **Menyimpan mata pelajaran...** ditampilkan. Jika server menolak dengan jelas, perubahan dapat diperbaiki. Jika respons terputus, 408, atau 5xx, hasil belum pasti dan kontrol perubahan ditahan. Tutup dialog, lalu gunakan **Periksa hasil proses**, **Ulangi proses yang sama**, atau **Tutup proses**. Penutupan menunggu penyimpanan yang berjalan; jika belum tersimpan, permintaan lama tidak akan diterapkan kemudian. Setelah hasil pasti, katalog dimuat ulang dari server sebelum perubahan berikutnya diizinkan. Permintaan sementara disimpan pada profil browser akun tersebut; jika penyimpanan tidak tersedia, perubahan tidak dikirim. Status pemulihan antar-tab masih memerlukan pengujian lebih lanjut.
 
-Pada sesi yang sama, Guru Mapel, Setor Nilai, Leger, Raport dan Nilai Terbaik ditahan saat penyimpanan katalog berlangsung atau hasilnya belum pasti. Dashboard juga menandai sumber tidak tersedia. Setelah memuat ulang, periksa katalog sebelum melanjutkan pekerjaan.
+**Keputusan pemilik:** pertahankan penonaktifan sementara kontrol perubahan dan status penyimpanan selama permintaan berlangsung. Jika server menolak dengan jelas, tampilkan pesan dan kembalikan data sebelumnya; hasil yang belum pasti tetap ditangani sebagaimana dijelaskan di atas.
+
+**Keputusan pemilik:** jika hasil perubahan katalog belum pasti karena koneksi terputus, respons 408, atau galat server, tahan perubahan hingga hasil proses diperiksa dan katalog berhasil dimuat ulang.
+
+Pada sesi yang sama, Guru Mapel, Setor Nilai, Leger, Raport dan Nilai Terbaik mempertahankan tampilan terakhir dengan peringatan jika katalog pernah dimuat. Tindakan yang memerlukan katalog terbaru ditahan hingga pemeriksaan selesai. Dashboard menandai sumber tidak tersedia.
 
 Modul tersebut juga menunggu jika katalog belum selesai dimuat. Jika pemuatan gagal atau katalog belum disiapkan, periksa koneksi dan persiapan Admin lalu muat ulang; keadaan ini tidak berarti tidak ada mata pelajaran atau penugasan.
 

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -54,6 +55,30 @@ func (e *WaliInputError) Error() string { return e.Message }
 // teacher accounts are never reset, and cleartext credentials are returned
 // only after commit for accounts created by this request.
 func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year, semester string, rows []WaliAssignmentInput) ([]WaliCredential, error) {
+	return saveWaliAssignments(ctx, db, periodID, year, semester, rows, nil)
+}
+
+// SaveWaliAssignmentsOnce never stores a password in the operation record.
+// On replay the Admin can retrieve current credentials from the existing
+// authorized teacher-account endpoint.
+func SaveWaliAssignmentsOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, periodID uint64, year, semester string, rows []WaliAssignmentInput) ([]WaliCredential, error) {
+	payload, err := json.Marshal(struct {
+		Period   uint64                `json:"period"`
+		Year     string                `json:"year"`
+		Semester string                `json:"semester"`
+		Rows     []WaliAssignmentInput `json:"rows"`
+	}{periodID, year, semester, rows})
+	if err != nil {
+		return nil, err
+	}
+	operation := &IdempotentOperation{AccountID: accountID, Key: key, Kind: "wali.penugasan", Payload: payload}
+	if err = operation.validate(); err != nil {
+		return nil, &WaliInputError{Message: "Identitas proses tidak valid."}
+	}
+	return saveWaliAssignments(ctx, db, periodID, year, semester, rows, operation)
+}
+
+func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year, semester string, rows []WaliAssignmentInput, operation *IdempotentOperation) ([]WaliCredential, error) {
 	year = strings.TrimSpace(year)
 	semester = strings.ToUpper(strings.TrimSpace(semester))
 	if len(rows) == 0 || len(rows) > 100 {
@@ -83,6 +108,21 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		return nil, err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		_, replay, beginErr := BeginIdempotentOperation(ctx, tx, *operation)
+		if errors.Is(beginErr, ErrOperationMismatch) {
+			return nil, &WaliInputError{Message: "Identitas proses sudah digunakan untuk permintaan lain."}
+		}
+		if beginErr != nil {
+			return nil, beginErr
+		}
+		if replay {
+			if err = tx.Commit(); err != nil {
+				return nil, err
+			}
+			return []WaliCredential{}, nil
+		}
+	}
 	if periodID == 0 {
 		var yearID uint64
 		if err := tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", year).Scan(&yearID); errors.Is(err, sql.ErrNoRows) {
@@ -263,6 +303,17 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		if assignment.teacherID == 0 {
 			continue
 		}
+		// The period row is locked above, so concurrent saves (including import
+		// rows) cannot both pass this check. Keep it even when a legacy database
+		// lacks the foundation's unique index, and allow swaps after the selected
+		// classes have been cleared within this transaction.
+		var alreadyAssigned bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE periode_id=? AND guru_id=?)`, periodID, assignment.teacherID).Scan(&alreadyAssigned); err != nil {
+			return nil, err
+		}
+		if alreadyAssigned {
+			return nil, &WaliInputError{Row: assignment.row, Message: "Guru sudah menjadi wali rombel lain pada periode ini."}
+		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO penugasan_wali (periode_id,guru_id,rombel_id) VALUES (?,?,?)", periodID, assignment.teacherID, assignment.classID)
 		if err != nil {
 			var duplicate *mysql.MySQLError
@@ -273,6 +324,17 @@ func SaveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO kontak_guru (guru_id,telepon) VALUES (?,?)
 			ON DUPLICATE KEY UPDATE telepon=VALUES(telepon)`, assignment.teacherID, assignment.phone); err != nil {
+			return nil, err
+		}
+	}
+	if operation != nil {
+		result, marshalErr := json.Marshal(struct {
+			Updated int `json:"updated"`
+		}{len(rows)})
+		if marshalErr != nil {
+			return nil, marshalErr
+		}
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, result); err != nil {
 			return nil, err
 		}
 	}

@@ -29,6 +29,8 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
     isWaliKelas,
     pendingSubmissions,
     refreshSubmissionNotices,
+    markNoticeRead,
+    readingSubmissionId,
     submissionNoticeError,
     submissionNoticeLoading,
     allClasses,
@@ -114,7 +116,7 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
         {/* Notifikasi, profil, dan keluar */}
         <div ref={actionsRef} className="relative flex shrink-0 items-center gap-2 sm:gap-3">
           {/* Notifikasi Setoran Guru Mapel */}
-          <div className="sm:relative">
+          {(isSuperAdmin || isWaliKelas) && <div className="sm:relative">
             <button
               type="button"
               ref={notificationButtonRef}
@@ -126,25 +128,26 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
             >
               <i aria-hidden="true" className="fa-solid fa-bell text-sm sm:text-base"></i>
               {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.length > 0 && (
-                <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white animate-pulse"></span>
+                <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-rose-600 px-1 text-center text-[9px] font-bold text-white ring-2 ring-white">{pendingSubmissions.length > 99 ? '99+' : pendingSubmissions.length}</span>
               )}
+              {!submissionNoticeLoading && submissionNoticeError && <span aria-label="Notifikasi gagal dimuat" className="absolute -top-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-rose-600 text-[10px] font-bold text-white ring-2 ring-white">!</span>}
             </button>
 
             {openDropdown === 'notifications' && (
               <div className={`${dropdownPanel} top-full w-72 space-y-2 p-3 animate-in fade-in zoom-in-95 duration-150 sm:w-80`}>
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <h4 className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                    <i className="fa-solid fa-inbox text-brand-600"></i> Setoran Nilai Terakhir
+                    <i className="fa-solid fa-inbox text-brand-600"></i> Setoran Belum Dibaca
                   </h4>
                   <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                    {submissionNoticeLoading ? 'Memuat...' : submissionNoticeError ? 'Tidak tersedia' : `${pendingSubmissions.length} Data`}
+                    {submissionNoticeLoading ? 'Memuat...' : submissionNoticeError ? 'Tidak tersedia' : `${pendingSubmissions.length} Belum Dibaca`}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-500">Setoran terakhir per penugasan aktif pada periode ini, bukan jumlah yang belum dibaca.</p>
+                <p className="text-[10px] text-slate-500">Status baca berlaku untuk akun Anda pada periode ini.</p>
                 <div className="space-y-1.5 max-h-60 overflow-y-auto custom-scrollbar">
                   {submissionNoticeLoading && <p role="status" className="text-xs text-slate-500">Memuat setoran...</p>}
                   {!submissionNoticeLoading && submissionNoticeError && <p role="alert" className="text-xs text-rose-700">{submissionNoticeError}</p>}
-                  {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.length === 0 && <p className="text-xs text-slate-500">Belum ada setoran yang dapat ditampilkan.</p>}
+                  {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.length === 0 && <p className="text-xs text-slate-500">Tidak ada setoran yang belum dibaca.</p>}
                   {!submissionNoticeLoading && !submissionNoticeError && pendingSubmissions.map(sub => (
                     <div key={sub.id} className="p-2 rounded-xl bg-slate-50 border border-slate-200/60 hover:bg-slate-100 transition text-left text-xs">
                       <div className="flex justify-between items-start">
@@ -154,9 +157,7 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
                       <p className="text-[11px] text-slate-600 mt-0.5">Guru: {sub.guru}</p>
                       <div className="flex items-center justify-between mt-1 text-[10px] text-slate-500">
                         <span>{sub.count} Siswa {sub.kelasId}</span>
-                        <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                          <i className="fa-solid fa-circle-check"></i> Tersimpan
-                        </span>
+                        <button type="button" disabled={Boolean(readingSubmissionId)} onClick={() => markNoticeRead(sub.id)} className="font-semibold text-brand-700 hover:text-brand-900 disabled:opacity-50" aria-label={`Tandai setoran ${sub.mapelName} ${sub.kelasId} dibaca`}>{readingSubmissionId === sub.id ? 'Menyimpan...' : 'Tandai dibaca'}</button>
                       </div>
                     </div>
                   ))}
@@ -170,7 +171,7 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
                 </Link>
               </div>
             )}
-          </div>
+          </div>}
 
           {currentUser && (
             <div className="relative">

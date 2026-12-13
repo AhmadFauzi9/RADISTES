@@ -3,7 +3,9 @@ package helper
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"os"
@@ -11,6 +13,19 @@ import (
 )
 
 var teacherKeyMutex sync.Mutex
+
+// ProfileRequestFingerprint authenticates a password request without retaining
+// either password. The MAC input has its own domain, separate from teacher data.
+func ProfileRequestFingerprint(data []byte) ([]byte, error) {
+	key, err := teacherKey(true)
+	if err != nil {
+		return nil, err
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("radistes.profile.password.request.v1\x00"))
+	mac.Write(data)
+	return mac.Sum(nil), nil
+}
 
 func teacherKey(create bool) ([]byte, error) {
 	teacherKeyMutex.Lock()

@@ -3,12 +3,41 @@ import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { createExcelTemplate } from '../src/lib/excelTemplate.js';
 import { createLegerWorkbook } from '../src/lib/legerExcel.js';
+import { createStudentImportWorkbook, readStudentImportRows } from '../src/lib/studentImportWorkbook.js';
+import { createStudentBiodataWorkbook, readStudentBiodataRows } from '../src/lib/studentBiodataWorkbook.js';
+import { waliTemplateRows, readWaliImportRows } from '../src/lib/waliImport.js';
+import { createRequire } from 'node:module';
+const XLSX = createRequire(import.meta.url)('xlsx');
 
 async function reopen(workbook) {
   const copy = new ExcelJS.Workbook();
   await copy.xlsx.load(await workbook.xlsx.writeBuffer());
   return copy;
 }
+
+test('template impor siswa kosong tidak menghasilkan data siswa', async () => {
+  const workbook = await createStudentImportWorkbook(ExcelJS);
+  assert.deepEqual(readStudentImportRows(XLSX, await workbook.xlsx.writeBuffer()), []);
+});
+
+test('template biodata hanya berisi identitas server dan tanpa perubahan menghasilkan impor kosong', async () => {
+  const students = [{ nis: '001', nama: 'Siswa Uji', studentClassId: '7A' }];
+  const workbook = await createStudentBiodataWorkbook(ExcelJS, students);
+  const buffer = await workbook.xlsx.writeBuffer();
+  assert.deepEqual(readStudentBiodataRows(XLSX, buffer), []);
+  const sheet = (await reopen(workbook)).getWorksheet('Biodata Siswa');
+  assert.equal(sheet.getCell('A5').value, '001');
+  assert.equal(sheet.getCell('C5').value, 'Siswa Uji');
+  assert.equal(sheet.getCell('D5').value, null);
+});
+
+test('template wali setelah dibuka kembali tidak menciptakan wali pada kelas kosong', async () => {
+  const classes = [{ id: '7A', nama: '7A', wali: 'Wali Uji', telp: '0812' }, { id: '7B', nama: '7B', wali: '', telp: '' }];
+  const workbook = await createExcelTemplate(ExcelJS, { sheetName: 'PENUGASAN WALI KELAS', rows: waliTemplateRows(classes), widths: [14,42,23], textColumns: [0,2], inputColumns: [1,2] });
+  const read = XLSX.read(await workbook.xlsx.writeBuffer());
+  const rows = XLSX.utils.sheet_to_json(read.Sheets[read.SheetNames[0]], { header:1, defval:'' });
+  assert.deepEqual(readWaliImportRows(rows, {start:1,kelas:0,wali:1,telp:2}, classes.map(item => item.id)), {items:[{row:2,kelas:'7A',wali:'Wali Uji',telp:'0812'}],errors:[]});
+});
 
 test('template DKN mempertahankan input nilai terbuka dan rumus terkunci dengan izin format', async () => {
   const workbook = await createExcelTemplate(ExcelJS, {

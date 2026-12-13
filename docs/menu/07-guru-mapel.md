@@ -1,5 +1,7 @@
 # Guru Mapel
 
+Jika katalog mata pelajaran yang pernah dimuat menjadi belum pasti, daftar dan detail guru tetap dapat dilihat dengan peringatan. Perubahan guru atau penugasan, impor, dan ekspor yang memakai katalog ditahan sampai katalog berhasil diperiksa dan dimuat ulang. Jika dialog penugasan sedang terbuka, dialog juga menampilkan peringatan dan menahan penyimpanan.
+
 **Cakupan:** Admin mengelola penugasan mengajar per guru, mata pelajaran, rombel, tahun ajaran, dan semester STS.
 
 **Sumber data:** Identitas guru dan akun login menggunakan tabel MySQL yang sama dengan Wali Kelas. Penugasan mapel disimpan di `penugasan_guru_mapel`, terhubung ke guru, rombel, dan periode. Daftar menampilkan guru yang sudah ada, termasuk wali yang belum mempunyai penugasan mapel. Data contoh dan penugasan lama yang tersimpan di browser tidak digunakan atau diimpor otomatis.
@@ -15,6 +17,7 @@ Satu mata pelajaran pada rombel dan periode yang sama hanya dapat ditugaskan kep
 | Kotak pilih guru / kepala tabel | Memilih satu guru atau seluruh guru pada halaman saat ini. Pilihan dapat tetap ada saat filter atau halaman berubah. |
 | **Tambah Guru** | Membuka formulir kode dan nama; **Simpan Guru** membuat atau mengaitkan identitas dan akun sesuai pemeriksaan server. |
 | **Tambah Penugasan Guru** | Membuka pilihan guru, mapel dan rombel. **Simpan Penugasan** mengirim penugasan baru. |
+| **Edit Terpilih** | Membuka tabel kode, nama dan penugasan setiap guru yang dipilih. Ubah kode atau nama, tambah atau hapus pasangan kelas–mapel, lalu pilih **Simpan Perubahan**. **Batal** menutup tanpa mengirim. |
 | **Impor Penugasan Excel** | Membuka impor; **Unduh Template Excel** membuat template dan **Impor Penugasan** mengirim baris yang dibaca. |
 | **Unduh Excel** | Membuka pilihan ekspor dengan atau tanpa username dan password. Ekspor menggunakan guru terpilih jika ada, atau semua guru sesuai filter jika tidak ada pilihan. Sandi yang tidak dapat dibaca ditulis sebagai tidak tersedia. |
 | **Hapus Terpilih** | Meminta konfirmasi penghapusan guru dan akun yang dipilih, lalu mengirim satu guru per permintaan. Guru dengan penugasan aktif atau riwayat yang dilindungi ditolak; yang belum terhapus tetap terpilih. Jika hasil suatu permintaan belum pasti, baris berikutnya tidak dikirim. |
@@ -23,7 +26,9 @@ Satu mata pelajaran pada rombel dan periode yang sama hanya dapat ditugaskan kep
 | **Hapus Guru dan Akun** | Meminta konfirmasi dan menghapus satu guru beserta akunnya jika pemeriksaan penugasan dan riwayat mengizinkan. |
 | Ikon mata / kunci pada kolom password | Mata menampilkan atau menyembunyikan sandi yang tersedia; kunci meminta konfirmasi untuk membuat sandi baru. |
 
-**Belum tersedia:** tombol **Edit Terpilih** untuk mengubah kode, nama, dan penugasan beberapa guru. Tombol pilihan, hapus terpilih dan ekspor yang baru ditambahkan belum diuji secara interaktif di browser.
+Edit terpilih menyimpan setiap guru dalam transaksi tersendiri pada tahun ajaran dan semester aktif. Identitas guru dipakai bersama Wali Kelas, sehingga perubahan nama atau kode berlaku pada data guru bersama; username dan sandi tidak diubah. Penugasan yang dilepas diakhiri dan riwayat nilainya dipertahankan. Kode ganda, kelas atau mapel tidak valid, dan penugasan mapel yang sudah dipegang guru lain ditolak. Server membandingkan identitas dan daftar penugasan asal dengan data terkini; jika berubah, muat ulang dan buka kembali formulir. Jika sebagian guru berhasil, sisanya tetap terpilih; periksa pesan dan buka kembali formulir dari daftar terbaru. Jika hasil belum pasti, muat ulang dan periksa sebelum mengulang. Tombol baru ini belum diuji secara interaktif di browser.
+
+Detail penugasan menandai kelas dengan **Wali aktif** ketika sesi Wali terdeteksi aktif. Sebelum perubahan penugasan pada kelas terdampak, Admin diperingatkan jika Wali kelas tersebut terdeteksi aktif dan dapat membatalkan atau melanjutkan. Jika status tidak tersedia, aplikasi menyampaikan keadaan tersebut. Alur ini menunggu pengujian pemilik sesuai panduan di root proyek.
 
 ## Tambah dan edit penugasan
 
@@ -36,15 +41,25 @@ Jika kode kurikulum sudah terpasang, kode tersebut menunjuk guru yang terdaftar.
 
 Jika respons penghapusan terpilih terputus, kedaluwarsa, atau server memberi galat 5xx, hasil satu penghapusan dianggap belum pasti dan baris berikutnya tidak dikirim. Tutup detail, muat ulang dan periksa penugasan sebelum mencoba lagi; permintaan lama mungkin masih diproses. Penahanan perubahan hanya berlaku pada halaman saat itu, bukan lintas tab atau perangkat.
 
+**Keputusan pemilik:** sediakan status per penugasan dan pengulangan aman agar proses penghapusan terpilih dapat dilanjutkan tanpa mengulang tindakan yang sudah berhasil. Fitur ini belum tersedia; sampai dibuat dan diuji, ikuti pemeriksaan manual di atas.
+
 Perubahan guru dan penugasan satuan juga menampilkan hasil belum pasti jika respons terputus, kedaluwarsa, atau server memberi galat 5xx. Tutup formulir, muat ulang, dan periksa data sebelum mengulangi; permintaan sebelumnya dapat saja sudah tersimpan atau masih diproses.
+
+**Keputusan pemilik:** sediakan pemeriksaan status dan pengulangan aman dengan identitas proses yang sama untuk perubahan guru dan penugasan satuan. Fitur ini belum tersedia; sampai dibuat dan diuji, ikuti pemeriksaan manual di atas.
 
 Saat penambahan atau penghapusan guru maupun penyimpanan atau penghapusan penugasan sedang diproses, perubahan guru dan penugasan lain pada halaman menunggu sampai operasi selesai. Penahanan ini tidak berlaku untuk reset sandi, tab lain, atau perangkat lain.
 
+**Keputusan pemilik:** pertahankan penantian proses perubahan guru atau penugasan sebelumnya sebelum memulai perubahan berikutnya pada halaman yang sama. Modal loading untuk seluruh peran dan menu dicatat terpisah sebagai pekerjaan yang belum selesai.
+
 Setelah perubahan, daftar guru dan penugasan dimuat ulang. Tombol perubahan ditahan selama pemuatan atau jika daftar gagal dimuat; periksa koneksi dan muat ulang halaman jika muncul pesan gagal. Data yang masih terlihat selama pemuatan mungkin belum terbaru.
 
-Jika daftar guru berubah ketika formulir edit penugasan masih terbuka, penyimpanan formulir tersebut ditahan. Catat pilihan yang diperlukan, tutup formulir, lalu buka kembali edit dari daftar terbaru. Pemeriksaan ini bergantung pada daftar yang telah dimuat di halaman dan bukan penguncian perubahan pada tab atau perangkat lain.
+**Keputusan pemilik:** pertahankan penahanan perubahan guru dan penugasan selama daftar dimuat atau gagal dimuat, termasuk setelah penyimpanan berhasil. Daftar lama dapat tetap terlihat selama pemuatan; reset sandi dan tab lain tidak ikut ditahan.
 
-Saat menyimpan edit, server juga membandingkan daftar penugasan asal guru dan mapel dengan yang dibuka Admin. Jika penugasan tersebut berubah pada sesi lain, server menolak penyimpanan agar pilihan lama tidak menimpa perubahan baru. Formulir mempertahankan pilihan untuk dicatat, menahan penyimpanan ulang dan memuat ulang daftar guru; setelah daftar tersedia, tutup formulir lalu buka kembali dan periksa sebelum mengedit. Klien lama yang belum mengirim daftar penugasan asal harus diperbarui.
+Jika daftar guru berubah ketika modal edit penugasan masih terbuka, penyimpanan ditahan. Pilih **Lihat Data Terbaru** untuk membandingkan kelas terbaru pada mapel yang diedit dengan kelas pilihan Anda. Pilih **Gunakan Data Terbaru**, periksa kembali pilihan, lalu simpan; pilihan kelas tidak dihapus ketika perbandingan diterima.
+
+**Keputusan pemilik:** server tetap membandingkan penugasan asal yang dibuka Admin dengan penugasan aktif terkini untuk guru, mata pelajaran, dan periode terkait. Jika berbeda atau data asal tidak dikirim, penyimpanan ditolak agar perubahan dari sesi lain tidak tertimpa. Pemeriksaan ini tidak mengunci seluruh aplikasi.
+
+Saat menyimpan edit, server membandingkan daftar penugasan asal guru dan mapel dengan keadaan terkini. Jika penugasan berubah lagi, penyimpanan ditolak dan Admin perlu membandingkan ulang. Jika guru tidak lagi tersedia atau seluruh penugasan mapel asal sudah dihapus, tutup modal dan periksa daftar; gunakan **Tambah Penugasan** jika ingin membuat penugasan baru. Klien lama yang belum mengirim daftar penugasan asal harus diperbarui.
 
 ## Impor dari Excel
 
@@ -68,4 +83,11 @@ Untuk menghapus guru dan akunnya, tekan ikon tempat sampah pada baris yang benar
 
 - [Halaman Guru Mapel](../../frontend/src/app/guru-mapel/page.jsx) dan [AppContext](../../frontend/src/context/AppContext.jsx) membaca guru dan penugasan melalui API.
 - [Migrasi tabel penugasan](../../backend/migrations/011_penugasan_guru_mapel.sql), [controller](../../backend/controllers/siswa/guru_mapel.go), dan [service](../../backend/services/guru_mapel.go) mengatur penyimpanan, transaksi, dan pembatasan akses. Admin dapat membaca dan mengubah penugasan; guru hanya dapat membaca penugasannya sendiri.
+- Edit terpilih menggunakan `PUT /api/v1/guru/{id}` untuk setiap guru melalui [layanan edit](../../backend/services/guru_bulk_edit.go), dengan pemeriksaan identitas dan ID penugasan asal dalam transaksi.
 - [Uji integrasi MariaDB](../../backend/services/guru_mapel_integration_test.go) mencakup penggunaan akun wali, penyimpanan, rollback dan pembatasan akses. Uji tersebut menggunakan database uji terpisah; hasilnya tidak membuktikan semua interaksi browser telah diperiksa.
+
+**Pemulihan perubahan guru:** tambah/edit/hapus guru dan simpan/akhiri penugasan memakai ID proses terikat akun dan isi. Hasil dicatat dalam transaksi yang sama. Jika respons hilang, gunakan Periksa Hasil Guru untuk membaca hasil atau Ulangi Perubahan Guru untuk mengirim isi/ID yang sama. Pemeriksaan aktivitas Wali memakai periode proses semula bila tersedia; proses lama tanpa konteks yang dapat dipastikan perlu diperiksa atau ditutup. Tutup Proses Guru menunggu proses berjalan, mempertahankan hasil tersimpan dan membatalkan kiriman yang belum diterima. Pemilik akun aktif yang kehilangan hak Admin dapat menutup prosesnya tanpa membuka hasil perubahan. Penyimpanan baru ditahan selama proses belum pasti atau penyimpanan pemulihan browser gagal.
+
+**Hapus penugasan terpilih:** setelah konfirmasi, daftar dan ID setiap baris disimpan di IndexedDB per akun sebelum dikirim. Baris berhasil ditandai Dihapus; baris gagal ditampilkan dengan kelas, mapel dan alasan. Respons tidak pasti menghentikan baris berikutnya. Buka kembali halaman untuk memeriksa baris saat ini atau melanjutkan memakai ID yang sama. Penutupan menutup seluruh baris yang tersisa; baris yang sudah berhasil tetap diakhiri, sedangkan yang dibatalkan tidak dihapus. Pilih Selesai Penghapusan setelah meninjau hasil untuk menghapus daftar pemulihan sementara. Hasil setiap operasi tetap tercatat di server; draft dan riwayat nilai tidak dihapus. Web Locks menahan kelanjutan bersamaan di dua tab pada profil yang sama. Profil/perangkat berbeda tidak otomatis menerima daftar sementara ini.
+
+Uji MariaDB sintetis memeriksa tambah/penghapusan bersamaan, pengulangan edit/simpan/akhiri, isi berbeda, akun tidak aktif, perlindungan riwayat, penutupan dan hasil gagal yang diputar ulang. Chrome terhubung menguji respons hilang setelah commit pada tambah, edit, simpan penugasan, pengakhiran dan hapus akun; pemulihan setelah muat ulang, penahanan tab kedua, kelanjutan tiga penghapusan setelah respons kedua hilang, laporan baris gagal, penghentian daftar dan penolakan kiriman terlambat. Pengujian juga memeriksa penguncian dua tab serta penolakan penyimpanan IndexedDB khusus proses guru. Gangguan disimulasikan pada permintaan browser.

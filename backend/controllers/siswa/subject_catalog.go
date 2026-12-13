@@ -32,10 +32,25 @@ func (c Controller) SaveSubjectCatalog(w http.ResponseWriter, r *http.Request, a
 		helper.Problem(w, http.StatusBadRequest, "Revisi wajib diisi.")
 		return
 	}
-	revision, err := services.SaveSubjectCatalog(r.Context(), c.DB, input.Items, *input.Revision)
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	revision, err := services.SaveSubjectCatalogOnce(r.Context(), c.DB, a.ID, key, input.Items, *input.Revision)
 	if err != nil {
 		studentFailure(w, err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]uint64{"revision": revision})
+}
+
+func (c Controller) CloseSubjectCatalogOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	result, err := services.CloseSubjectCatalogOperation(r.Context(), c.DB, a.ID, r.PathValue("id"))
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, http.StatusOK, result)
 }

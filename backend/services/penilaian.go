@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -68,6 +69,26 @@ func nullFloat(v *float64) sql.NullFloat64 {
 // SaveGradeDraft stores only explicitly provided rows and advances the
 // revision only when their values change.
 func SaveGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, lines []GradeLine, expected ...uint64) (uint64, error) {
+	return saveGradeDraft(ctx, db, a, assignmentID, lines, nil, expected...)
+}
+
+func SaveGradeDraftOnce(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, lines []GradeLine, revision uint64, key string) (uint64, error) {
+	payload, err := json.Marshal(struct {
+		Assignment uint64      `json:"penugasan_id"`
+		Revision   uint64      `json:"revisi"`
+		Lines      []GradeLine `json:"nilai"`
+	}{assignmentID, revision, lines})
+	if err != nil {
+		return 0, err
+	}
+	op := &IdempotentOperation{AccountID: a.ID, Key: key, Kind: "nilai.draft", Payload: payload}
+	if op.validate() != nil {
+		return 0, studentInputError("Identitas proses tidak valid.")
+	}
+	return saveGradeDraft(ctx, db, a, assignmentID, lines, op, revision)
+}
+
+func saveGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, lines []GradeLine, operation *IdempotentOperation, expected ...uint64) (uint64, error) {
 	if len(lines) == 0 || len(lines) > 1000 {
 		return 0, studentInputError("Jumlah siswa dalam draft tidak valid.")
 	}
@@ -86,6 +107,28 @@ func SaveGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmen
 		return 0, err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		if err = authorizeGradeOperation(ctx, tx, a, assignmentID); err != nil {
+			return 0, err
+		}
+		previous, replay, err := BeginIdempotentOperation(ctx, tx, *operation)
+		if err != nil {
+			return 0, err
+		}
+		if replay {
+			var saved struct {
+				Revision   uint64 `json:"revisi"`
+				Assignment uint64 `json:"penugasan_id"`
+			}
+			if err = json.Unmarshal(previous, &saved); err != nil {
+				return 0, err
+			}
+			if saved.Assignment != assignmentID {
+				return 0, ErrGradeForbidden
+			}
+			return saved.Revision, tx.Commit()
+		}
+	}
 	ref, err := assignmentForUpdate(ctx, tx, a, assignmentID)
 	if err != nil {
 		return 0, err
@@ -134,6 +177,15 @@ func SaveGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmen
 			return 0, err
 		}
 	}
+	if operation != nil {
+		result, e := json.Marshal(map[string]uint64{"revisi": revision, "penugasan_id": assignmentID})
+		if e != nil {
+			return 0, e
+		}
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, result); err != nil {
+			return 0, err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return 0, err
 	}
@@ -149,12 +201,53 @@ type SubmissionResult struct {
 // SubmitGradeDraft snapshots the complete active roster and updates the ledger
 // in the same transaction while holding the class lock.
 func SubmitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, expected ...uint64) (SubmissionResult, error) {
+	return submitGradeDraft(ctx, db, a, assignmentID, nil, expected...)
+}
+
+func SubmitGradeDraftOnce(ctx context.Context, db *sql.DB, a models.Account, assignmentID, revision uint64, key string) (SubmissionResult, error) {
+	payload, err := json.Marshal(struct {
+		Assignment uint64 `json:"penugasan_id"`
+		Revision   uint64 `json:"revisi"`
+	}{assignmentID, revision})
+	if err != nil {
+		return SubmissionResult{}, err
+	}
+	op := &IdempotentOperation{AccountID: a.ID, Key: key, Kind: "nilai.kirim", Payload: payload}
+	if op.validate() != nil {
+		return SubmissionResult{}, studentInputError("Identitas proses tidak valid.")
+	}
+	return submitGradeDraft(ctx, db, a, assignmentID, op, revision)
+}
+
+func submitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, operation *IdempotentOperation, expected ...uint64) (SubmissionResult, error) {
 	var result SubmissionResult
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return result, err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		if err = authorizeGradeOperation(ctx, tx, a, assignmentID); err != nil {
+			return result, err
+		}
+		previous, replay, err := BeginIdempotentOperation(ctx, tx, *operation)
+		if err != nil {
+			return result, err
+		}
+		if replay {
+			var saved struct {
+				Assignment uint64           `json:"penugasan_id"`
+				Result     SubmissionResult `json:"hasil"`
+			}
+			if err = json.Unmarshal(previous, &saved); err != nil {
+				return result, err
+			}
+			if saved.Assignment != assignmentID {
+				return result, ErrGradeForbidden
+			}
+			return saved.Result, tx.Commit()
+		}
+	}
 	ref, err := assignmentForUpdate(ctx, tx, a, assignmentID)
 	if err != nil {
 		return result, err
@@ -224,6 +317,9 @@ func SubmitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignm
 			return result, err
 		}
 		result.Existing = true
+		if err = completeGradeOperation(ctx, tx, operation, assignmentID, result); err != nil {
+			return result, err
+		}
 		return result, tx.Commit()
 	}
 	insert, err := tx.ExecContext(ctx, "INSERT INTO setoran_nilai (penugasan_id,revisi,dikirim_pada) VALUES (?,?,UTC_TIMESTAMP(6))", assignmentID, result.Revision)
@@ -246,7 +342,70 @@ func SubmitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignm
 	if _, err = tx.ExecContext(ctx, "UPDATE draft_penilaian SET revisi_terkirim=? WHERE penugasan_id=?", result.Revision, assignmentID); err != nil {
 		return result, err
 	}
+	if err = completeGradeOperation(ctx, tx, operation, assignmentID, result); err != nil {
+		return result, err
+	}
 	return result, tx.Commit()
+}
+
+func authorizeGradeOperation(ctx context.Context, tx *sql.Tx, a models.Account, assignmentID uint64) error {
+	var valid bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM akun a JOIN penugasan_guru_mapel p ON p.guru_id=a.guru_id WHERE a.id=? AND a.aktif=TRUE AND a.is_admin=FALSE AND p.id=? AND p.aktif=TRUE)`, a.ID, assignmentID).Scan(&valid)
+	if err != nil {
+		return err
+	}
+	if !valid || !a.GuruID.Valid {
+		return ErrGradeForbidden
+	}
+	return nil
+}
+
+func completeGradeOperation(ctx context.Context, tx *sql.Tx, operation *IdempotentOperation, assignmentID uint64, result SubmissionResult) error {
+	if operation == nil {
+		return nil
+	}
+	raw, err := json.Marshal(struct {
+		Assignment uint64           `json:"penugasan_id"`
+		Result     SubmissionResult `json:"hasil"`
+	}{assignmentID, result})
+	if err != nil {
+		return err
+	}
+	return CompleteIdempotentOperation(ctx, tx, *operation, raw)
+}
+
+// ReadGradeOperation discloses only the calling teacher's result for their
+// currently active assignment; a missing result does not prove cancellation.
+func ReadGradeOperation(ctx context.Context, db *sql.DB, a models.Account, assignmentID uint64, key string) (string, json.RawMessage, error) {
+	if assignmentID == 0 || !operationKeyPattern.MatchString(key) {
+		return "", nil, studentInputError("Identitas proses tidak valid.")
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback()
+	if err = authorizeGradeOperation(ctx, tx, a, assignmentID); err != nil {
+		return "", nil, err
+	}
+	var kind string
+	var raw []byte
+	if err = tx.QueryRowContext(ctx, `SELECT jenis,hasil_json FROM operasi_idempoten WHERE akun_id=? AND kunci=? AND jenis IN ('nilai.draft','nilai.kirim')`, a.ID, key).Scan(&kind, &raw); err != nil {
+		return "", nil, err
+	}
+	var envelope struct {
+		Assignment uint64 `json:"penugasan_id"`
+	}
+	if !json.Valid(raw) || json.Unmarshal(raw, &envelope) != nil {
+		return "", nil, errors.New("hasil proses tidak valid")
+	}
+	if envelope.Assignment != assignmentID {
+		return "", nil, ErrGradeForbidden
+	}
+	if err = tx.Commit(); err != nil {
+		return "", nil, err
+	}
+	return kind, json.RawMessage(raw), nil
 }
 
 type LedgerCorrection struct {
@@ -262,6 +421,27 @@ func CorrectLedger(ctx context.Context, db *sql.DB, a models.Account, periodID, 
 }
 
 func CorrectLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, periodID, classID uint64, changes []LedgerCorrection) error {
+	return correctLedgerBatch(ctx, db, a, periodID, classID, changes, nil)
+}
+
+// CorrectLedgerBatchOnce commits the correction and its replay record together.
+func CorrectLedgerBatchOnce(ctx context.Context, db *sql.DB, a models.Account, periodID, classID uint64, changes []LedgerCorrection, key string) error {
+	payload, err := json.Marshal(struct {
+		Period  uint64             `json:"periode_id"`
+		Class   uint64             `json:"rombel_id"`
+		Changes []LedgerCorrection `json:"nilai"`
+	}{periodID, classID, changes})
+	if err != nil {
+		return err
+	}
+	op := &IdempotentOperation{AccountID: a.ID, Key: key, Kind: "leger.impor_dkn", Payload: payload}
+	if err = op.validate(); err != nil {
+		return studentInputError("Identitas proses tidak valid.")
+	}
+	return correctLedgerBatch(ctx, db, a, periodID, classID, changes, op)
+}
+
+func correctLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, periodID, classID uint64, changes []LedgerCorrection, operation *IdempotentOperation) error {
 	if len(changes) == 0 || len(changes) > 1000 {
 		return studentInputError("Jumlah nilai tidak valid.")
 	}
@@ -284,6 +464,28 @@ func CorrectLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, perio
 		return err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		var admin, active bool
+		if err = tx.QueryRowContext(ctx, `SELECT is_admin,aktif FROM akun WHERE id=? FOR UPDATE`, a.ID).Scan(&admin, &active); errors.Is(err, sql.ErrNoRows) {
+			return ErrGradeForbidden
+		}
+		if err != nil {
+			return err
+		}
+		if !admin || !active {
+			return ErrGradeForbidden
+		}
+		_, replay, opErr := BeginIdempotentOperation(ctx, tx, *operation)
+		if errors.Is(opErr, ErrOperationMismatch) {
+			return studentInputError("Identitas proses sudah digunakan untuk permintaan lain.")
+		}
+		if opErr != nil {
+			return opErr
+		}
+		if replay {
+			return tx.Commit()
+		}
+	}
 	if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
 		return err
 	}
@@ -313,6 +515,11 @@ func CorrectLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, perio
 			score = &rounded
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO nilai_leger (periode_id,rombel_id,siswa_id,mapel_kode,nilai,setoran_id) VALUES (?,?,?,?,?,NULL) ON DUPLICATE KEY UPDATE nilai=VALUES(nilai),setoran_id=NULL,revisi=revisi+1`, periodID, classID, change.StudentID, change.Subject, score); err != nil {
+			return err
+		}
+	}
+	if operation != nil {
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, json.RawMessage(`{"ok":true}`)); err != nil {
 			return err
 		}
 	}

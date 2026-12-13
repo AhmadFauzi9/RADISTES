@@ -8,6 +8,7 @@ import (
 
 	"radistes/backend/helper"
 	"radistes/backend/models"
+	"radistes/backend/services"
 	"radistes/backend/third_party/mysql"
 )
 
@@ -65,14 +66,18 @@ func (c Controller) AddMasterClass(w http.ResponseWriter, r *http.Request, accou
 		helper.Problem(w, http.StatusUnprocessableEntity, "Tahun ajaran atau kelas tidak valid.")
 		return
 	}
-	_, err := c.DB.ExecContext(r.Context(), `INSERT INTO master_kelas (kode) VALUES (?)`, input.Code)
+	if r.Header.Get("Idempotency-Key") == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	err := services.AddMasterClassOnce(r.Context(), c.DB, account.ID, r.Header.Get("Idempotency-Key"), input.Year, input.Code)
 	var duplicate *mysql.MySQLError
 	if errors.As(err, &duplicate) && duplicate.Number == 1062 {
 		helper.Problem(w, http.StatusConflict, "Kelas sudah ada dalam master kelas.")
 		return
 	}
 	if err != nil {
-		helper.InternalError(w, "tambah kelas", err)
+		studentFailure(w, err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -84,23 +89,22 @@ func (c Controller) DeleteMasterClass(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	id := r.PathValue("id")
-	result, err := c.DB.ExecContext(r.Context(), `DELETE FROM master_kelas WHERE id=? AND NOT EXISTS (SELECT 1 FROM rombel WHERE rombel.kode=master_kelas.kode)`, id)
+	if r.Header.Get("Idempotency-Key") == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	err := services.DeleteMasterClassOnce(r.Context(), c.DB, account.ID, r.Header.Get("Idempotency-Key"), id)
+	if errors.Is(err, services.ErrMasterClassUnavailable) {
+		helper.Problem(w, http.StatusConflict, "Kelas tidak ditemukan atau sudah digunakan pada tahun ajaran tertentu.")
+		return
+	}
 	if err != nil {
 		var dbErr *mysql.MySQLError
 		if errors.As(err, &dbErr) && dbErr.Number == 1451 {
 			helper.Problem(w, http.StatusConflict, "Kelas masih digunakan dan tidak dapat dihapus.")
 			return
 		}
-		helper.InternalError(w, "hapus kelas", err)
-		return
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		helper.InternalError(w, "hapus kelas", err)
-		return
-	}
-	if n == 0 {
-		helper.Problem(w, http.StatusConflict, "Kelas tidak ditemukan atau sudah digunakan pada tahun ajaran tertentu.")
+		studentFailure(w, err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})

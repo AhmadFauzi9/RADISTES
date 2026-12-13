@@ -25,7 +25,17 @@ func RequireSession(db *sql.DB, next func(http.ResponseWriter, *http.Request, mo
 		if hash, ok := RequestSessionHash(r); ok {
 			account, err := models.SessionAccount(r.Context(), db, hash)
 			if err == nil {
-				next(w, r, account)
+				if account.Admin {
+					recorded := &activityResponse{ResponseWriter: w}
+					next(recorded, r, account)
+					status := recorded.status
+					if status == 0 {
+						status = http.StatusOK
+					}
+					recordAdminActivity(db, r, account, status)
+				} else {
+					next(w, r, account)
+				}
 				return
 			}
 			if !errors.Is(err, sql.ErrNoRows) {

@@ -13,6 +13,10 @@ import (
 )
 
 func gradeFailure(w http.ResponseWriter, err error) {
+	if errors.Is(err, services.ErrOperationMismatch) {
+		helper.Problem(w, http.StatusConflict, "Identitas proses sudah digunakan untuk permintaan lain.")
+		return
+	}
 	if errors.Is(err, services.ErrGradeForbidden) {
 		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses ke penilaian ini.")
 		return
@@ -103,7 +107,12 @@ func (c Controller) SaveGradeDraft(w http.ResponseWriter, r *http.Request, a mod
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
-	revision, err := services.SaveGradeDraft(r.Context(), c.DB, a, id, input.Rows, *input.Revision)
+	var revision uint64
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		revision, err = services.SaveGradeDraftOnce(r.Context(), c.DB, a, id, input.Rows, *input.Revision, key)
+	} else {
+		revision, err = services.SaveGradeDraft(r.Context(), c.DB, a, id, input.Rows, *input.Revision)
+	}
 	if err != nil {
 		gradeFailure(w, err)
 		return
@@ -128,11 +137,50 @@ func (c Controller) SubmitGradeDraft(w http.ResponseWriter, r *http.Request, a m
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
-	result, err := services.SubmitGradeDraft(r.Context(), c.DB, a, id, *input.Revision)
+	var result services.SubmissionResult
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		result, err = services.SubmitGradeDraftOnce(r.Context(), c.DB, a, id, *input.Revision, key)
+	} else {
+		result, err = services.SubmitGradeDraft(r.Context(), c.DB, a, id, *input.Revision)
+	}
 	if err != nil {
 		gradeFailure(w, err)
 		return
 	}
+	helper.JSON(w, http.StatusOK, result)
+}
+
+func (c Controller) ReadGradeOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	id, err := assignmentID(r)
+	if err != nil || id == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
+		return
+	}
+	kind, result, err := services.ReadGradeOperation(r.Context(), c.DB, a, id, r.PathValue("proses"))
+	if errors.Is(err, sql.ErrNoRows) {
+		helper.Problem(w, http.StatusNotFound, "Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima.")
+		return
+	}
+	if err != nil {
+		gradeFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, http.StatusOK, map[string]any{"jenis": kind, "status": "selesai", "hasil": result})
+}
+
+func (c Controller) CloseGradeOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	id, err := assignmentID(r)
+	if err != nil || id == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
+		return
+	}
+	result, err := services.CloseGradeOperation(r.Context(), c.DB, a, id, r.PathValue("proses"))
+	if err != nil {
+		gradeFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	helper.JSON(w, http.StatusOK, result)
 }
 
@@ -142,7 +190,7 @@ func (c Controller) ReadSubmissionStatuses(w http.ResponseWriter, r *http.Reques
 		helper.Problem(w, http.StatusBadRequest, "ID periode tidak valid.")
 		return
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.kode,g.nama,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim,s.id,DATE_FORMAT(s.dikirim_pada,'%Y-%m-%dT%H:%i:%s.%fZ'),(SELECT COUNT(*) FROM detail_setoran_nilai detail WHERE detail.setoran_id=s.id) FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id LEFT JOIN setoran_nilai s ON s.penugasan_id=p.id AND s.revisi=d.revisi_terkirim WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=?)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.kode,g.nama,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim,s.id,DATE_FORMAT(s.dikirim_pada,'%Y-%m-%dT%H:%i:%s.%fZ'),(SELECT COUNT(*) FROM detail_setoran_nilai detail WHERE detail.setoran_id=s.id) FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id LEFT JOIN setoran_nilai s ON s.penugasan_id=p.id AND s.revisi=d.revisi_terkirim WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		gradeFailure(w, err)
 		return

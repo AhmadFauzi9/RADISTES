@@ -34,11 +34,18 @@ func (c Controller) UpdateBiodata(w http.ResponseWriter, r *http.Request, a mode
 		return
 	}
 
-	err = services.SaveBiodata(r.Context(), c.DB, a, studentID, rombelID, periodeID, fields)
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	err = services.SaveBiodataOnce(r.Context(), c.DB, a.ID, key, studentID, rombelID, periodeID, fields)
 	var inputErr services.StudentInputError
 	switch {
 	case errors.As(err, &inputErr):
 		helper.Problem(w, http.StatusUnprocessableEntity, inputErr.Error())
+	case errors.Is(err, services.ErrGradeForbidden):
+		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses untuk mengubah biodata siswa ini.")
 	case errors.Is(err, sql.ErrNoRows) && !a.Admin:
 		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses untuk mengubah biodata siswa ini.")
 	case errors.Is(err, sql.ErrNoRows):
@@ -71,11 +78,21 @@ func (c Controller) ImportBiodata(w http.ResponseWriter, r *http.Request, a mode
 		helper.Problem(w, http.StatusBadRequest, "Isi baris biodata sebelum mengimpor.")
 		return
 	}
-	count, err := services.ImportBiodata(r.Context(), c.DB, a, periodeID, input.Rows)
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" {
+		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	count, err := services.ImportBiodataOnce(r.Context(), c.DB, a.ID, key, periodeID, input.Rows)
 	var rowError *services.BiodataRowError
+	var inputError services.StudentInputError
 	switch {
 	case errors.As(err, &rowError):
 		helper.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": rowError.Error(), "row_number": rowError.Row})
+	case errors.Is(err, services.ErrGradeForbidden):
+		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses untuk mengimpor biodata.")
+	case errors.As(err, &inputError):
+		studentFailure(w, err)
 	case err != nil:
 		helper.InternalError(w, "impor biodata", err)
 	default:

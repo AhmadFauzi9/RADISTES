@@ -11,8 +11,11 @@ import { downloadStudents } from '@/lib/studentExport';
 import useAppDialog from '@/components/common/useAppDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { trackMutation } from '@/lib/pendingMutations.mjs';
 import { formatStudentBirth, STUDENT_BIODATA_FIELDS } from '@/lib/studentBiodata';
-import { readWaliPeriods, readWaliClasses, readClassStudents, addStudent, editStudent, endStudentMembership, importStudentBiodataApi, importStudents, readStudentMembershipHistory } from '@/lib/authApi';
+import { studentEditExpectation } from '@/lib/studentEditExpectation.mjs';
+import { readWaliPeriods, readWaliClasses, readClassStudents, readStudentMembershipHistory, readWaliPresence, recordBrowserActivity } from '@/lib/authApi';
+import { startStudentOperation, readPendingStudentOperation, retryPendingStudentOperation, checkPendingStudentOperation, cancelPendingStudentOperation, subscribeStudentOperations } from '@/lib/studentPendingOperation.mjs';
 
 export default function DataSiswaPage() {
   const dialog = useAppDialog();
@@ -26,6 +29,8 @@ export default function DataSiswaPage() {
     masterClassError,
     academicYearsError,
     classStatus,
+    waliPresence,
+    waliPresenceError,
     refreshStudentRoster,
     showToast
   } = useApp();
@@ -40,6 +45,8 @@ export default function DataSiswaPage() {
   const [deletingKey, setDeletingKey] = useState(null);
   const [roster, setRoster] = useState([]);
   const [periodId, setPeriodId] = useState(null);
+  const actionScope = useRef('');
+  actionScope.current = `${currentUser?.id || ''}:${periodId || ''}:${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [rosterVersion, setRosterVersion] = useState(0);
@@ -51,16 +58,83 @@ export default function DataSiswaPage() {
   const [historyError, setHistoryError] = useState('');
   const historyRequest = useRef(null);
   const [saving, setSaving] = useState(false);
-  const [writeUncertain, setWriteUncertain] = useState(false);
+  const [writeUncertain, setWriteUncertain] = useState(true);
+  const [pendingStudent, setPendingStudent] = useState(null);
+  const accountIdRef = useRef(currentUser?.id);
+  accountIdRef.current = currentUser?.id;
   const [selected, setSelected] = useState([]);
   const [bulkEdit, setBulkEdit] = useState(false);
   const [detail, setDetail] = useState(null);
   const reportWriteFailure = error => {
-    if (!error.status || error.status === 408 || error.status >= 500) {
+    if (error.pendingStudent || !error.status || error.status === 408 || error.status >= 500) {
       setWriteUncertain(true);
+      if (currentUser?.id) { const id = currentUser.id; readPendingStudentOperation(id).then(record => { if (accountIdRef.current === id) setPendingStudent(record); }).catch(() => {}); }
       showToast('Hasil penyimpanan belum pasti. Muat ulang dan periksa data siswa sebelum mencoba lagi.', 'warning');
     } else showToast(error.message, 'warning');
   };
+  useEffect(() => {
+    let active = true;
+    let request = 0;
+    setWriteUncertain(true); setPendingStudent(null);
+    const refresh = () => {
+      const version = ++request;
+      if (currentUser?.id) readPendingStudentOperation(currentUser.id).then(record => { if (active && version === request) { setPendingStudent(record); setWriteUncertain(Boolean(record)); } }).catch(() => { if (active && version === request) setWriteUncertain(true); });
+    };
+    refresh();
+    const unsubscribe = subscribeStudentOperations(currentUser?.id, refresh);
+    window.addEventListener('focus', refresh);
+    return () => { active = false; unsubscribe(); window.removeEventListener('focus', refresh); };
+  }, [currentUser?.id]);
+
+  async function recoverStudentOperation(checkOnly) {
+    if (!pendingStudent || saving) return;
+    const accountId = currentUser.id;
+    if (!checkOnly && isSuperAdmin) {
+      try {
+        const {kind,args} = pendingStudent;
+        let processPeriod = kind === 'impor-biodata' ? args[0] : args[2];
+        let classes;
+        if (kind === 'tambah') {
+          const result = await readWaliPeriods();
+          processPeriod = result.periode.find(item => item.tahun_ajaran === args[0].tahun_ajaran && item.semester === args[0].semester && item.jenis === 'STS')?.id;
+          classes = [args[0].rombel];
+        } else if (kind === 'impor-biodata') classes = args[1].map(row => row.rombel);
+        else {
+          const result = await readWaliClasses(processPeriod);
+          const target = result.rombel.find(item => item.id === args[1]);
+          if (!target) throw new Error('Kelas proses sebelumnya tidak tersedia. Periksa hasil atau tutup proses.');
+          classes = [target.kode];
+        }
+        if (accountIdRef.current !== accountId || !await confirmActiveWali(classes, processPeriod)) return;
+      } catch (error) { showToast(error.message || 'Status Wali untuk proses sebelumnya belum tersedia.', 'warning'); return; }
+    }
+    setSaving(true);
+    try {
+      if (checkOnly) await checkPendingStudentOperation(accountId);
+      else await retryPendingStudentOperation(accountId);
+      const remaining = await readPendingStudentOperation(accountId);
+      if (accountIdRef.current !== accountId) return;
+      setPendingStudent(remaining); setWriteUncertain(Boolean(remaining)); setEditing(null); setAddOpen(false); setBulkEdit(false);
+      setRosterVersion(value => value + 1); refreshStudentRoster(); showToast('Proses siswa selesai. Data dimuat ulang.', 'success');
+    } catch (error) { showToast(error.status === 404 ? 'Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima.' : error.message, 'warning'); }
+    finally { setSaving(false); }
+  }
+  async function cancelStudentRecovery() {
+    if (!pendingStudent || saving) return;
+    const accountId = currentUser.id;
+    if (!await dialog.open({ title:'Batalkan Proses Siswa', message:'Server akan memeriksa proses terlebih dahulu. Jika sudah tersimpan, perubahan tetap berlaku. Jika belum tersimpan, proses dibatalkan dan permintaan lama tidak akan diterapkan.', confirmLabel:'Periksa dan Batalkan' })) return;
+    if (accountIdRef.current !== accountId) return;
+    setSaving(true);
+    try {
+      const result = await cancelPendingStudentOperation(accountId);
+      const remaining = await readPendingStudentOperation(accountId);
+      if (accountIdRef.current !== accountId) return;
+      setPendingStudent(remaining); setWriteUncertain(Boolean(remaining)); setEditing(null); setAddOpen(false); setBulkEdit(false);
+      setRosterVersion(value => value + 1); refreshStudentRoster();
+      showToast(result.status === 'ditutup' ? 'Proses ditutup tanpa melihat hasil. Hubungi Admin untuk memeriksa apakah perubahan tersimpan.' : result.status === 'selesai' ? 'Proses ternyata sudah tersimpan. Data dimuat ulang.' : 'Proses dibatalkan. Data dimuat ulang.', result.status === 'ditutup' ? 'warning' : 'success');
+    } catch (error) { showToast(error.message || 'Hasil pembatalan belum pasti. Periksa atau coba lagi.', 'warning'); }
+    finally { setSaving(false); }
+  }
   const [newStudent, setNewStudent] = useState({ nis: '', nisn: '', nama: '', lp: 'L', rombel: '', keterangan: '' });
 
   useEffect(() => {
@@ -133,21 +207,34 @@ export default function DataSiswaPage() {
   const activeClassId = isWaliKelas ? currentUser.kelasWali : levelFilter && sectionFilter ? `${levelFilter}${sectionFilter}` : '';
   const activeClassInfo = activeClassId ? allClasses.find(c => c.id === activeClassId) : null;
   const titleSuffix = activeClassId ? `Kelas ${activeClassId}` : levelFilter ? `Kelas ${levelFilter}` : sectionFilter ? `Bagian ${sectionFilter}` : 'Semua Kelas';
-  const identityLocked = Boolean(classStatus[editing?.classId]?.isLocked);
   const dataUnavailable = loading || Boolean(loadError || academicYearsError || masterClassError) || !masterClassesLoaded || !periodId;
   const unavailableMessage = loading ? 'Memuat data siswa...' : loadError ? `Gagal memuat data: ${loadError}` : academicYearsError || masterClassError ? 'Tahun ajaran atau master kelas tidak dapat dimuat.' : !masterClassesLoaded ? 'Master kelas belum tersedia.' : !periodId ? 'Periode STS belum tersedia.' : '';
+
+  const confirmActiveWali = async (classes, targetPeriod = periodId) => {
+    if (!isSuperAdmin) return true;
+    const scope = actionScope.current;
+    const targets = [...new Set(classes.filter(Boolean))];
+    let active = [], unavailable = false;
+    try { const result = await readWaliPresence(targetPeriod); if (!Array.isArray(result.rombel)) throw new Error('Status tidak lengkap'); active = targets.filter(code => result.rombel.includes(code)); }
+    catch { unavailable = true; }
+    if (scope !== actionScope.current) { showToast('Akun atau periode berubah. Periksa kembali data siswa.', 'warning'); return false; }
+    if (!active.length && !unavailable) return true;
+    const message = unavailable ? 'Status aktif Wali tidak dapat diperiksa. Periksa kembali dengan Wali sebelum melanjutkan.' : `Wali kelas ${active.join(', ')} sedang aktif dan mungkin sedang mengerjakan data kelas tersebut. Status ini tidak memastikan Wali sedang mengedit.`;
+    const confirmed = await dialog.open({ title:'Periksa Aktivitas Wali Kelas', message, confirmLabel:'Tetap Lanjutkan' });
+    return Boolean(confirmed && scope === actionScope.current);
+  };
 
   const handleSaveEdit = async (event) => {
     event.preventDefault();
     if (!editing) return;
-    if (identityLocked) { showToast('Buka kunci Leger sebelum mengubah data siswa.', 'warning'); return; }
-    if (isSuperAdmin && !identityLocked && !editing.nama.trim()) return;
+    if (isSuperAdmin && !editing.nama.trim()) return;
     if (saving || writeUncertain) return;
+    if (!await confirmActiveWali([editing.classId])) return;
     setSaving(true);
     try {
       const biodata = { tempat_lahir: editing.biodata.tempatLahir, tanggal_lahir: editing.biodata.tanggalLahir, nama_orang_tua: editing.biodata.namaOrangTua };
-      const identitas = isSuperAdmin && !identityLocked ? { nama: editing.nama.trim(), lp: editing.lp, keterangan: editing.keterangan.trim() } : undefined;
-      await editStudent(editing.id, editing.classDbId, periodId, { biodata, ...(identitas && { identitas }) });
+      const identitas = isSuperAdmin ? { nama: editing.nama.trim(), lp: editing.lp, keterangan: editing.keterangan.trim() } : undefined;
+      await startStudentOperation(currentUser.id, 'edit', [editing.id, editing.classDbId, periodId, { biodata, ...(identitas && { identitas }), data_awal: editing.dataAwal }]);
       setEditing(null); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast('Data siswa berhasil diperbarui.', 'success');
     } catch (error) { reportWriteFailure(error); } finally { setSaving(false); }
   };
@@ -155,28 +242,32 @@ export default function DataSiswaPage() {
   const handleDeleteStudent = async (student) => {
     if (saving || writeUncertain) return;
     if (classStatus[student.studentClassId]?.isLocked) { showToast('Keanggotaan tidak dapat diubah saat Leger terkunci.', 'warning'); return; }
+    if (!await confirmActiveWali([student.studentClassId])) return;
     setSaving(true);
-    try { await endStudentMembership(student.id, student.classDbId, periodId); setDeletingKey(null); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast(`Keanggotaan ${student.nama} pada periode ini diakhiri.`, 'info'); }
+    try { await startStudentOperation(currentUser.id, 'akhiri', [student.id, student.classDbId, periodId]); setDeletingKey(null); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast(`Keanggotaan ${student.nama} pada periode ini diakhiri.`, 'info'); }
     catch (error) { reportWriteFailure(error); } finally { setSaving(false); }
   };
 
   const saveSelectedStudents = async rows => {
     if (saving || writeUncertain) return;
+    if (!await confirmActiveWali(rows.map(row => row.studentClassId))) return rows.map(row => row.id);
+    return trackMutation(async () => {
     setSaving(true);
     const remaining = [];
     let completed = 0;
     let stopped = false;
     for (const row of rows) {
-      if (stopped || classStatus[row.studentClassId]?.isLocked) { remaining.push(row.id); continue; }
+      if (stopped) { remaining.push(row.id); continue; }
       try {
-        await editStudent(row.id, row.classDbId, periodId, {
+        await startStudentOperation(currentUser.id, 'edit', [row.id, row.classDbId, periodId, {
           biodata: { tempat_lahir: row.biodata.tempatLahir, tanggal_lahir: row.biodata.tanggalLahir, nama_orang_tua: row.biodata.namaOrangTua },
           ...(isSuperAdmin && { identitas: { nama: row.nama.trim(), lp: row.lp || '', keterangan: (row.keterangan || '').trim() } }),
-        });
+          data_awal: row.dataAwal,
+        }]);
         completed++;
       } catch (error) {
         remaining.push(row.id);
-        if (!error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); }
+        if (error.pendingStudent || !error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); }
         else showToast(`${row.nama}: ${error.message}`, 'warning');
       }
     }
@@ -184,41 +275,46 @@ export default function DataSiswaPage() {
     if (completed) { setRosterVersion(value => value + 1); refreshStudentRoster(); }
     showToast(`${completed} siswa diperbarui; ${remaining.length} belum diperbarui.`, remaining.length ? 'warning' : 'success');
     return remaining;
+    });
   };
 
   const deleteSelectedStudents = async () => {
     if (saving || writeUncertain || !selectedStudents.length) return;
     if (!await dialog.open({ title: 'Hapus Siswa Terpilih', message: `Akhiri keanggotaan ${selectedStudents.length} siswa pada periode ini? Riwayat tetap disimpan.`, confirmLabel: 'Akhiri Keanggotaan' })) return;
+    if (!await confirmActiveWali(selectedStudents.map(student => student.studentClassId))) return;
+    return trackMutation(async () => {
     setSaving(true);
     const remaining = []; let completed = 0; let stopped = false;
     for (const student of selectedStudents) {
       if (stopped || classStatus[student.studentClassId]?.isLocked) { remaining.push(student.id); continue; }
-      try { await endStudentMembership(student.id, student.classDbId, periodId); completed++; }
-      catch (error) { remaining.push(student.id); if (!error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); } else showToast(`${student.nama}: ${error.message}`, 'warning'); }
+      try { await startStudentOperation(currentUser.id, 'akhiri', [student.id, student.classDbId, periodId]); completed++; }
+      catch (error) { remaining.push(student.id); if (error.pendingStudent || !error.status || error.status === 408 || error.status >= 500) { stopped = true; reportWriteFailure(error); } else showToast(`${student.nama}: ${error.message}`, 'warning'); }
     }
     setSelected(remaining); setSaving(false);
     if (completed) { setRosterVersion(value => value + 1); refreshStudentRoster(); }
     showToast(`${completed} keanggotaan diakhiri; ${remaining.length} belum diubah.`, remaining.length ? 'warning' : 'success');
+    });
   };
 
   const importStudentBiodata = async entries => {
     if (writeUncertain) return false;
     if (!periodId) { showToast('Periode belum tersedia.', 'warning'); return false; }
+    if (!await confirmActiveWali(entries.map(entry => entry.classId))) return false;
     const rows = entries.map(entry => ({ row_number: entry.rowNumber, nis: entry.nis, rombel: entry.classId, biodata: { ...(entry.details.tempatLahir !== undefined && { tempat_lahir: entry.details.tempatLahir }), ...(entry.details.tanggalLahir !== undefined && { tanggal_lahir: entry.details.tanggalLahir }), ...(entry.details.namaOrangTua !== undefined && { nama_orang_tua: entry.details.namaOrangTua }) } }));
-    try { await importStudentBiodataApi(periodId, rows); setRosterVersion(value => value + 1); refreshStudentRoster(); return true; } catch (error) { reportWriteFailure(error); return false; }
+    try { await startStudentOperation(currentUser.id, 'impor-biodata', [periodId, rows]); setRosterVersion(value => value + 1); refreshStudentRoster(); return true; } catch (error) { reportWriteFailure(error); return false; }
   };
 
   const handleAddStudent = async event => {
-    event.preventDefault(); if (saving || writeUncertain) return; setSaving(true);
-    try { await addStudent({ ...newStudent, tahun_ajaran: schoolSettings.tahunAjaran, semester: schoolSettings.semester }); setAddOpen(false); setNewStudent({ nis: '', nisn: '', nama: '', lp: 'L', rombel: '', keterangan: '' }); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast('Siswa berhasil ditambahkan.', 'success'); }
+    event.preventDefault(); if (saving || writeUncertain) return;
+    if (!await confirmActiveWali([newStudent.rombel])) return;
+    setSaving(true);
+    try { await startStudentOperation(currentUser.id, 'tambah', [{ ...newStudent, tahun_ajaran: schoolSettings.tahunAjaran, semester: schoolSettings.semester }]); setAddOpen(false); setNewStudent({ nis: '', nisn: '', nama: '', lp: 'L', rombel: '', keterangan: '' }); setRosterVersion(value => value + 1); refreshStudentRoster(); showToast('Siswa berhasil ditambahkan.', 'success'); }
     catch (error) { reportWriteFailure(error); } finally { setSaving(false); }
   };
 
-  const handleImportStudents = async rows => {
-    const result = await importStudents(schoolSettings.tahunAjaran, schoolSettings.semester, rows);
+  const handleImportedStudents = () => {
     setRosterVersion(value => value + 1);
     refreshStudentRoster();
-    return result;
   };
 
   const openHistory = async () => {
@@ -237,7 +333,8 @@ export default function DataSiswaPage() {
 
   return (
     <div className="space-y-4">
-      {writeUncertain && <p role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900">Hasil perubahan belum pasti. Tutup formulir, muat ulang halaman, dan periksa data siswa sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
+      {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum perubahan siswa.</p>}
+      {writeUncertain && <div role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900 space-y-2"><p>Perubahan siswa ditahan sampai proses sebelumnya diperiksa atau penyimpanan browser tersedia.</p>{pendingStudent && <><p>ID proses: <code className="select-all break-all">{pendingStudent.key}</code>. Data sementara pada profil browser dihapus setelah hasil pasti.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={saving} className="module-control" onClick={() => recoverStudentOperation(true)}>Periksa hasil proses</button><button type="button" disabled={saving} className="module-control" onClick={() => recoverStudentOperation(false)}>Ulangi proses yang sama</button><button type="button" disabled={saving} className="module-control" onClick={cancelStudentRecovery}>Batalkan proses</button></div></>}</div>}
       {/* Header Info */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -329,12 +426,41 @@ export default function DataSiswaPage() {
         </div>
 
         <div aria-label="Aksi data siswa" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          <button type="button" className="module-control font-bold" disabled={dataUnavailable || !filteredStudents.length} onClick={() => downloadStudents(selectedStudents.length ? selectedStudents : filteredStudents, showToast)}>Unduh Excel</button>
-          <button type="button" className="module-control font-bold" disabled={!selectedStudents.length || saving || writeUncertain} onClick={() => setBulkEdit(true)}>Edit Terpilih ({selectedStudents.length})</button>
-          {isSuperAdmin && <button type="button" className="module-control font-bold text-rose-700" disabled={!selectedStudents.length || saving || writeUncertain} onClick={deleteSelectedStudents}>Hapus Terpilih</button>}
+          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button"
+            disabled={dataUnavailable || !filteredStudents.length}
+            onClick={async () => { const ok = await downloadStudents(selectedStudents.length ? selectedStudents : filteredStudents, showToast); if (ok && isSuperAdmin) recordBrowserActivity('unduh_siswa').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }}
+            data-tooltip="Unduh Excel" aria-label="Unduh Excel">
+            <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
+          </button>
+          <button data-module-action data-action-variant="soft" data-action-tone="info" type="button"
+            disabled={!selectedStudents.length || saving || writeUncertain}
+            onClick={() => setBulkEdit(true)}
+            data-tooltip={selectedStudents.length ? `Edit Terpilih (${selectedStudents.length})` : 'Edit Terpilih'}
+            aria-label={`Edit Terpilih (${selectedStudents.length})`}>
+            <i aria-hidden="true" className="fa-solid fa-pen-to-square" />
+          </button>
+          {isSuperAdmin && (
+            <button data-module-action data-action-variant="soft" data-action-tone="danger" type="button"
+              disabled={!selectedStudents.length || saving || writeUncertain}
+              onClick={deleteSelectedStudents}
+              data-tooltip={selectedStudents.length ? `Hapus Terpilih (${selectedStudents.length})` : 'Hapus Terpilih'}
+              aria-label="Hapus Terpilih">
+              <i aria-hidden="true" className="fa-solid fa-trash" />
+            </button>
+          )}
           {isSuperAdmin && <>
-          <button type="button" disabled={loading || saving} className="module-control inline-flex items-center gap-1.5 font-bold text-slate-700" onClick={openHistory}><i aria-hidden="true" className="fa-solid fa-clock-rotate-left" /><span>Riwayat</span></button>
-          <button type="button" disabled={writeUncertain} className="module-control inline-flex items-center gap-1.5 font-bold text-brand-700" onClick={() => setStudentImportOpen(true)} aria-label="Impor Data Siswa"><i aria-hidden="true" className="fa-solid fa-user-plus" /><span>Impor Siswa</span></button>
+          <button data-module-action data-action-variant="soft" data-action-tone="neutral" type="button"
+            disabled={loading || saving}
+            onClick={openHistory}
+            data-tooltip="Riwayat Keanggotaan" aria-label="Riwayat Keanggotaan">
+            <i aria-hidden="true" className="fa-solid fa-clock-rotate-left" />
+          </button>
+          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
+            disabled={writeUncertain}
+            onClick={() => setStudentImportOpen(true)}
+            data-tooltip="Impor Data Siswa" aria-label="Impor Data Siswa">
+            <i aria-hidden="true" className="fa-solid fa-user-plus" />
+          </button>
           <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={writeUncertain} onClick={() => setImportOpen(true)}
             data-tooltip="Impor Biodata Excel" aria-label="Impor Biodata Excel">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
@@ -403,6 +529,7 @@ export default function DataSiswaPage() {
                     <td className="text-center text-slate-500 font-mono text-[11px]">{student.lp || '—'}</td>
                     <td className="text-center font-black text-brand-700 bg-brand-50/50 text-[11px]">
                       {student.studentClassId}
+                      {isSuperAdmin && waliPresence.includes(student.studentClassId) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800" title="Wali terdeteksi aktif">Wali aktif</span>}
                     </td>
                     <td>{formatStudentBirth(student.biodata) || '–'}</td>
                     <td>{student.biodata.namaOrangTua || '–'}</td>
@@ -435,7 +562,7 @@ export default function DataSiswaPage() {
                       ) : (
                         <div className="flex items-center justify-center gap-1.5">
                           <button type="button" data-module-action data-action-tone="info" aria-label={`Lihat biodata ${student.nama}`} data-tooltip="Lihat Biodata" onClick={() => setDetail(student)}><i className="fa-solid fa-eye" aria-hidden="true" /></button>
-                          <button type="button" data-module-action data-action-tone="info" aria-label={`Cetak biodata ${student.nama}`} data-tooltip="Cetak Biodata" onClick={() => printStudentBiodata(student, schoolSettings, showToast)}><i className="fa-solid fa-print" aria-hidden="true" /></button>
+                          <button type="button" data-module-action data-action-tone="info" aria-label={`Cetak biodata ${student.nama}`} data-tooltip="Cetak Biodata" onClick={() => printStudentBiodata(student, schoolSettings, showToast, isSuperAdmin)}><i className="fa-solid fa-print" aria-hidden="true" /></button>
                           <button
                             type="button"
                             disabled={writeUncertain}
@@ -448,8 +575,9 @@ export default function DataSiswaPage() {
                                 nis: student.nis,
                                 nama: student.nama,
                                 lp: student.lp,
-                                keterangan: student.keterangan || 'Aktif',
+                                keterangan: student.keterangan || '',
                                 biodata: { tempatLahir: '', tanggalLahir: '', namaOrangTua: '', ...student.biodata },
+                                dataAwal: studentEditExpectation(student, isSuperAdmin),
                               });
                             }}
                             data-tooltip={isWaliKelas ? 'Edit Biodata' : 'Edit Siswa'}
@@ -493,10 +621,10 @@ export default function DataSiswaPage() {
 
       {/* Modal Edit Siswa */}
       {dialog.modal}
-      {detail && <StudentDetails student={detail} settings={schoolSettings} showToast={showToast} onClose={() => setDetail(null)} />}
+      {detail && <StudentDetails student={detail} settings={schoolSettings} showToast={showToast} isAdmin={isSuperAdmin} onClose={() => setDetail(null)} />}
       {bulkEdit && <BulkStudentEditModal students={selectedStudents} isAdmin={isSuperAdmin} classStatus={classStatus} onSave={saveSelectedStudents} onClose={() => setBulkEdit(false)} busy={saving} uncertain={writeUncertain} />}
       {isSuperAdmin && historyOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-label="Riwayat Keanggotaan" className="module-panel flex max-h-[85vh] w-full max-w-3xl flex-col gap-3 text-xs"><ModuleHeading title="Riwayat Keanggotaan" label="Data Siswa" description={`${schoolSettings.tahunAjaran} · ${schoolSettings.semester} STS`} /><p className="text-slate-500">Riwayat mencatat pengakhiran keanggotaan dan pengaktifan kembali pada periode ini.</p>{historyError && <p role="alert" className="text-rose-700">{historyError}</p>}<div className="min-h-0 overflow-auto rounded-xl border border-slate-200"><table className="module-table-compact w-full text-left"><thead className="sticky top-0 bg-slate-100"><tr><th>NIS</th><th>Nama</th><th>Kelas</th><th>Diakhiri</th><th>Status</th></tr></thead><tbody>{history.map(item => <tr key={item.id}><td>{item.nis}</td><td>{item.nama}</td><td>{item.rombel}</td><td>{item.diakhiri_pada ? new Date(item.diakhiri_pada).toLocaleString('id-ID') : 'Tidak tercatat'}</td><td>{item.diaktifkan_pada ? 'Diaktifkan kembali' : 'Tidak aktif'}</td></tr>)}{!history.length && <tr><td colSpan={5} className="py-6 text-center text-slate-400">{historyLoading ? 'Memuat riwayat...' : historyError ? 'Riwayat tidak tersedia.' : 'Belum ada riwayat keanggotaan.'}</td></tr>}</tbody></table></div><div className="flex justify-end border-t border-slate-100 pt-3"><button type="button" className="module-control" onClick={closeHistory}>Tutup</button></div></section></div>}
-      {isSuperAdmin && studentImportOpen && <ImportStudentsModal classes={allClasses} year={schoolSettings.tahunAjaran} semester={schoolSettings.semester} onImport={handleImportStudents} onClose={() => setStudentImportOpen(false)} showToast={showToast} />}
+      {isSuperAdmin && studentImportOpen && <ImportStudentsModal classes={allClasses} year={schoolSettings.tahunAjaran} semester={schoolSettings.semester} onBeforeImport={rows => confirmActiveWali(rows.map(row => row.rombel))} onImported={handleImportedStudents} onClose={() => setStudentImportOpen(false)} showToast={showToast} />}
 
       {isSuperAdmin && addOpen && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4">
@@ -540,9 +668,8 @@ export default function DataSiswaPage() {
             <form className="space-y-3 text-xs" onSubmit={handleSaveEdit}>
               {writeUncertain && <p role="alert" className="text-amber-800">Hasil belum pasti. Tutup formulir, muat ulang, dan periksa data siswa sebelum mencoba lagi.</p>}
               {saving && <p role="status" className="text-slate-600">Menyimpan data siswa...</p>}
-              {identityLocked && <p className="text-slate-600">Data siswa dikunci bersama Leger. Buka kunci Leger untuk melakukan perubahan.</p>}
               {isSuperAdmin && (
-                <fieldset disabled={identityLocked || saving} className="space-y-3 disabled:opacity-60">
+                <fieldset disabled={saving} className="space-y-3 disabled:opacity-60">
                   <label className="block space-y-1 text-[11px] font-bold text-slate-600">
                     <span>Nama Lengkap Siswa</span>
                     <input required className="module-control w-full" value={editing.nama}
@@ -564,7 +691,7 @@ export default function DataSiswaPage() {
                   </label>
                 </fieldset>
               )}
-              <fieldset disabled={identityLocked || saving} className="space-y-3 disabled:opacity-60">
+              <fieldset disabled={saving} className="space-y-3 disabled:opacity-60">
               {STUDENT_BIODATA_FIELDS.map(({ key, label, type }) => (
                 <label key={key} className="block space-y-1 font-bold text-slate-600">
                   <span className="text-[11px]">{label}</span>
@@ -588,7 +715,7 @@ export default function DataSiswaPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || writeUncertain || identityLocked}
+                  disabled={saving || writeUncertain}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />

@@ -1,12 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { readStudentImportRows, validateStudentImportRows } from '../src/lib/studentImportWorkbook.js';
 
 const require = createRequire(import.meta.url);
 const XLSX = require('xlsx');
-const source = (await readFile(new URL('../src/lib/studentImportWorkbook.js', import.meta.url), 'utf8')).replace("import { createExcelTemplate, downloadExcelWorkbook } from './excelTemplate';", '');
-const { readStudentImportRows, validateStudentImportRows } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 test('membaca NIS sebagai teks dan mempertahankan nomor baris', () => {
   const workbook = XLSX.utils.book_new();

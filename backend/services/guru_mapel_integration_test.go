@@ -69,6 +69,51 @@ func TestGuruMapelMariaDB(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO master_kelas (kode) VALUES ('7A'),('8A'),('8B')"); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("edit identitas dan penugasan atomik", func(t *testing.T) {
+		result, err := db.ExecContext(ctx, "INSERT INTO guru(kode,nama,kode_kurikulum) VALUES ('bulk-edit-test','Guru Uji Bulk','991')")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []uint64{}
+		input := services.TeacherEditInput{Year: "2026/2027", Semester: "GANJIL", Name: "Guru Uji Baru", SchoolCode: "992", OriginalName: "Guru Uji Bulk", OriginalSchoolCode: "991", OriginalAssignmentIDs: &ids, Assignments: []services.TeacherEditAssignment{{Class: "8A", Subject: "ipa"}}}
+		if err := services.EditTeacherWithAssignments(ctx, db, uint64(id), input); err != nil {
+			t.Fatal(err)
+		}
+		var name, code string
+		var assignment uint64
+		if err := db.QueryRowContext(ctx, "SELECT nama,kode_kurikulum FROM guru WHERE id=?", id).Scan(&name, &code); err != nil || name != "Guru Uji Baru" || code != "992" {
+			t.Fatalf("identity: %s %s %v", name, code, err)
+		}
+		if err := db.QueryRowContext(ctx, "SELECT id FROM penugasan_guru_mapel WHERE guru_id=? AND aktif=TRUE", id).Scan(&assignment); err != nil {
+			t.Fatal(err)
+		}
+		if err := services.EditTeacherWithAssignments(ctx, db, uint64(id), input); err == nil {
+			t.Fatal("stale identity accepted")
+		}
+		input.OriginalName, input.OriginalSchoolCode = name, code
+		if err := services.EditTeacherWithAssignments(ctx, db, uint64(id), input); err == nil {
+			t.Fatal("stale assignments accepted")
+		}
+		ids = []uint64{assignment}
+		input.Assignments = nil
+		if err := services.EditTeacherWithAssignments(ctx, db, uint64(id), input); err != nil {
+			t.Fatal(err)
+		}
+		var active bool
+		if err := db.QueryRowContext(ctx, "SELECT aktif FROM penugasan_guru_mapel WHERE id=?", assignment).Scan(&active); err != nil || active {
+			t.Fatalf("history not retained: %v %v", active, err)
+		}
+		if _, err := db.ExecContext(ctx, "DELETE FROM penugasan_guru_mapel WHERE guru_id=?", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, "DELETE FROM guru WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	})
 	issued, err := services.SaveWaliAssignments(ctx, db, 0, "2026/2027", "GANJIL", []services.WaliAssignmentInput{{Rombel: "7A", Nama: "Guru Bersama, S.Pd."}})
 	if err != nil || len(issued) != 1 {
 		t.Fatalf("create wali: %v", err)

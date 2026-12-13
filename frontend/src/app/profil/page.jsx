@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { removeProfilePhoto, updateProfile, updateProfilePassword, updateProfilePhoto } from '@/lib/authApi';
+import { readSession } from '@/lib/authApi';
+import {startProfileOperation,readPendingProfile,subscribeProfileOperations,retryPendingProfile,checkPendingProfile,closePendingProfile} from '@/lib/profilePendingOperation.mjs';
 import { newPasswordError, passwordMinLength } from '@/lib/passwordPolicy';
 import styles from './profile.module.css';
+import { trackMutation } from '@/lib/pendingMutations.mjs';
 
 const roleLabels = {
   admin: 'Admin',
@@ -48,11 +50,24 @@ function ProfileEditor({ currentUser }) {
   const [feedback, setFeedback] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveUncertain, setSaveUncertain] = useState(false);
+  const [pendingProfile, setPendingProfile] = useState(null);
+  const [recoveryReady, setRecoveryReady] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    async function load() {
+      try { const record=await readPendingProfile(id);if(alive.current){setPendingProfile(record);setRecoveryReady(true);setRecoveryError('');} }
+      catch(error){if(alive.current){setRecoveryReady(false);setRecoveryError(error.message || 'Catatan pemulihan Profil belum dapat dibaca.');}}
+    }
+    load(); const unsubscribe=subscribeProfileOperations(id,load);
+    return () => {alive.current=false;unsubscribe();};
+  },[id]);
   const editedName = draftName.trim();
   const editedUsername = draftUsername.trim().toLowerCase();
   const changePassword = Object.values(passwords).some(Boolean);
   const hasChanges = editedName !== accountName || editedUsername !== username || photo !== null || removePhoto || changePassword;
-  const canSave = hasChanges && !isSaving && !saveUncertain && !photoError && (!photo || photoReady);
+  const canSave = hasChanges && recoveryReady && !pendingProfile && !isSaving && !saveUncertain && !photoError && (!photo || photoReady);
   const avatarUrl = removePhoto ? null : (photo && photoUrl) || savedPhotoUrl;
   const previewName = draftName.trim() || accountName;
   const initials = previewName.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
@@ -111,6 +126,25 @@ function ProfileEditor({ currentUser }) {
     setFeedback(null);
   }
 
+  async function recoverProfile(mode) {
+    if(isSaving||!pendingProfile)return;
+    return trackMutation(async () => {
+    setIsSaving(true);setFeedback(null);
+    try {
+      const result=await (mode==='close'?closePendingProfile(id):mode==='retry'?retryPendingProfile(id):checkPendingProfile(id));
+      if(!alive.current)return;
+      setPendingProfile(await readPendingProfile(id));setSaveUncertain(false);setPasswords(emptyPasswords);setVisiblePasswords({});setPhoto(null);setRemovePhoto(false);
+      let session;
+      try {session=await readSession();}
+      catch(error){if(alive.current){setRecoveryReady(false);setRecoveryError('Hasil proses sudah dipastikan, tetapi data akun terbaru belum dapat dimuat. Muat ulang Profil sebelum menyimpan lagi.');}return;}
+      if(!alive.current)return;
+      if(session?.id===id){updateCurrentProfile(id,session);setDraftName(session.nama||session.username);setDraftUsername(session.username);}
+      setFeedback({text:result?.status==='dibatalkan'?'Proses dibatalkan. Perubahan yang belum diterima tidak akan diterapkan.':'Hasil proses sudah dipastikan tersimpan. Periksa kembali bagian lain yang belum disimpan.'});
+    }catch(error){if(alive.current)setFeedback({error:true,text:error.message||'Hasil proses Profil belum dapat diperiksa.'});}
+    finally{if(alive.current)setIsSaving(false);}
+    });
+  }
+
   async function saveProfile(event) {
     event.preventDefault();
     if (!canSave) return;
@@ -143,6 +177,7 @@ function ProfileEditor({ currentUser }) {
       }
     }
     setFeedback(null);
+    return trackMutation(async () => {
     setIsSaving(true);
     const saved = [];
     let step = 'profil';
@@ -152,7 +187,8 @@ function ProfileEditor({ currentUser }) {
     };
     try {
       if (Object.keys(changes).length > 0) {
-        await updateProfile(changes);
+        await startProfileOperation(id,'identitas',[changes]);
+        if(!alive.current)return;
         updateCurrentProfile(id, changes);
         setDraftName(editedName);
         setDraftUsername(editedUsername);
@@ -160,26 +196,31 @@ function ProfileEditor({ currentUser }) {
       }
       if (photo) {
         step = 'foto';
-        const url = await updateProfilePhoto(photo);
+        const url = await startProfileOperation(id,'foto',[photo]);
+        if(!alive.current)return;
         updateCurrentProfile(id, { foto_url: url });
         setPhoto(null);
         saved.push('foto profil');
       }
       if (removePhoto) {
         step = 'foto';
-        await removeProfilePhoto();
+        await startProfileOperation(id,'hapus_foto',[]);
+        if(!alive.current)return;
         updateCurrentProfile(id, { foto_url: '' });
         setRemovePhoto(false);
         saved.push('penghapusan foto profil');
       }
       if (changePassword) {
         step = 'password';
-        await updateProfilePassword(passwords.passwordLama, passwords.passwordBaru);
+        await startProfileOperation(id,'password',[passwords.passwordLama,passwords.passwordBaru]);
+        if(!alive.current)return;
         setPasswords(emptyPasswords);
         setVisiblePasswords({});
       }
       setFeedback({ text: 'Perubahan berhasil disimpan.' });
     } catch (error) {
+      try { const record=await readPendingProfile(id);if(alive.current)setPendingProfile(record); }
+      catch(failure){if(alive.current){setRecoveryReady(false);setRecoveryError(failure.message);}}
       if (!error.status || error.status === 408 || error.status >= 500) {
         setSaveUncertain(true);
         setFeedback({ error: true, text: `${saved.length ? `Berhasil menyimpan ${saved.join(' dan ')}. ` : ''}Hasil penyimpanan ${step} belum pasti.` });
@@ -194,6 +235,7 @@ function ProfileEditor({ currentUser }) {
     } finally {
       setIsSaving(false);
     }
+    });
   }
 
   return (
@@ -232,6 +274,8 @@ function ProfileEditor({ currentUser }) {
 
         <form method="post" aria-labelledby="edit-profil-heading" onSubmit={saveProfile} className={formCard}>
           <ProfileCardHeading id="edit-profil-heading">Edit Profil</ProfileCardHeading>
+          {recoveryError && <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">{recoveryError} Perubahan belum dikirim; muat ulang setelah penyimpanan browser tersedia.</div>}
+          {pendingProfile && <section aria-label="Pemulihan perubahan Profil" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p className="font-bold">Hasil perubahan {({identitas:'nama / username',foto:'foto profil',hapus_foto:'penghapusan foto',password:'password'})[pendingProfile.kind]} perlu diperiksa.</p><p>Perubahan baru ditahan sampai hasil proses ini dipastikan. {pendingProfile.kind==='password'?'Password tidak disimpan dalam catatan pemulihan. Jika hasil belum ditemukan, tutup proses lalu isi kembali password.':'Periksa status, ulangi dengan identitas yang sama, atau tutup proses. Perubahan yang sudah tersimpan tetap berlaku.'}</p><div className="flex flex-wrap gap-2"><button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('check')}>Periksa Status</button>{pendingProfile.kind!=='password'&&<button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('retry')}>Ulangi Proses</button>}<button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('close')}>Periksa dan Tutup Proses</button></div></section>}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-700">
               <span className="block">Nama Lengkap</span>
@@ -313,7 +357,7 @@ function ProfileEditor({ currentUser }) {
               {feedback.text}
             </p>
           )}
-          {saveUncertain && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Hasil perubahan belum pasti. Muat ulang dan periksa informasi akun atau foto sebelum mengulangi. Jika mengganti password, password baru mungkin sudah berlaku; periksa saat masuk kembali. Permintaan sebelumnya mungkin masih diproses.</p>}
+          {saveUncertain && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Hasil perubahan belum pasti. Gunakan pemeriksaan proses di atas. Langkah lain yang belum dikirim tidak ikut tersimpan.</p>}
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
             {(draftName !== accountName || draftUsername !== username || hasChanges || photoError) && (
               <button type="button" onClick={resetProfile} disabled={isSaving} className={secondaryButton}>Batalkan perubahan</button>

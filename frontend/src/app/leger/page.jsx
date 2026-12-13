@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 import ImportDknModal from '@/components/import/ImportDknModal';
 import { downloadLegerExcel } from '@/lib/legerExcel';
+import { recordBrowserActivity } from '@/lib/authApi';
 import { hitungStatistikSiswa, predikatPengembanganDiri, subjectGrade } from '@/lib/masterData';
 
 
@@ -50,12 +51,20 @@ export default function LegerPage() {
     activeClassInfo, 
     allClasses,
     allMapel, 
+    subjectCatalogReady,
+    subjectCatalogSaving,
+    subjectCatalogUncertain,
+    subjectCatalogError,
     currentLeger, 
-    rosterError,
+    rosterError: generalRosterError,
+    rosterClassErrors,
     updateStudentGrade, 
     updateStudentMeta,
     flushGradeChanges,
     classStatus, 
+    waliPresence,
+    waliPresenceError,
+    archivePeriodId,
     toggleLockClass,
     openRaportModal, 
     showToast 
@@ -67,6 +76,7 @@ export default function LegerPage() {
   const [sectionFilter, setSectionFilter] = useState('');
   const [activeTab, setActiveTab] = useState('nilai');
   const [isDknModalOpen, setIsDknModalOpen] = useState(false);
+  const [presenceAcknowledged, setPresenceAcknowledged] = useState({});
 
   // PROTEKSI ROLE: Jika Guru Mapel murni, tolak akses dan tampilkan peringatan
   if (isGuruMapelOnly) {
@@ -104,7 +114,13 @@ export default function LegerPage() {
 
   // Jika Wali Kelas, pastikan kelas yang dikelola adalah kelasnya sendiri
   const effectiveClassId = isWaliKelas ? currentUser.kelasWali : selectedClassId;
-  const isLocked = classStatus[effectiveClassId]?.isLocked || false;
+  const rosterError = generalRosterError || rosterClassErrors[effectiveClassId];
+  const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
+  const actuallyLocked = Boolean(rosterError || classStatus[effectiveClassId]?.isLocked);
+  const presenceKey = `${archivePeriodId}:${effectiveClassId}`;
+  const waliIsActive = isSuperAdmin && waliPresence.includes(effectiveClassId);
+  const presenceNeedsReview = waliIsActive && !presenceAcknowledged[presenceKey];
+  const isLocked = actuallyLocked || catalogBlocked || presenceNeedsReview;
 
   // Filter siswa
   const filteredStudents = currentLeger.filter(student => {
@@ -134,17 +150,20 @@ export default function LegerPage() {
     .slice(0, 10);
 
   const handleSaveLeger = async () => {
+    if (catalogBlocked) return;
     if (await flushGradeChanges(effectiveClassId)) showToast(`Data Leger Kelas ${effectiveClassId} berhasil disimpan ke sistem!`, 'success');
   };
 
-  const handleExportExcel = () => downloadLegerExcel({
-    groups: [{ classId: effectiveClassId, students: currentLeger }],
-    subjects: allMapel,
-    schoolSettings,
-  }, showToast);
+  const handleExportExcel = async () => {
+    if (catalogBlocked) return;
+    const downloaded = await downloadLegerExcel({ groups:[{ classId:effectiveClassId, students:currentLeger }], subjects:allMapel, schoolSettings }, showToast);
+    if (downloaded && isSuperAdmin) recordBrowserActivity('unduh_leger').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
+  };
 
   return (
     <div className="space-y-4">
+      {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat. Periksa kembali sebelum mengubah data kelas.</p>}
+      {waliIsActive && <div role="status" className="module-panel flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50 text-xs text-amber-900"><p><strong>Wali Kelas {effectiveClassId} sedang aktif.</strong> Wali mungkin juga sedang mengerjakan kelas ini. Status aktif tidak membuktikan bahwa Wali sedang mengubah Leger.</p>{presenceNeedsReview && <button type="button" className="module-control" onClick={() => setPresenceAcknowledged(previous => ({...previous,[presenceKey]:true}))}>Saya mengerti, lanjutkan</button>}</div>}
       
       {/* Header Info Sheet Leger */}
       <div className="module-panel space-y-3">
@@ -224,21 +243,21 @@ export default function LegerPage() {
 
         <div aria-label="Aksi leger" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
           {!isWaliKelas && (
-            <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
+            <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceNeedsReview} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
               <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
             </button>
           )}
-          <button data-module-action data-action-variant="soft" data-action-tone={isLocked ? 'danger' : 'neutral'} type="button" onClick={() => toggleLockClass(effectiveClassId)}
-            data-tooltip={isLocked ? 'Buka kunci leger' : 'Kunci leger'} aria-label={isLocked ? 'Buka kunci leger' : 'Kunci leger'}>
-            <i aria-hidden="true" className={`fa-solid ${isLocked ? 'fa-lock' : 'fa-lock-open'}`} />
+          <button data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceNeedsReview} onClick={() => toggleLockClass(effectiveClassId)}
+            data-tooltip={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'} aria-label={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'}>
+            <i aria-hidden="true" className={`fa-solid ${actuallyLocked ? 'fa-lock' : 'fa-lock-open'}`} />
           </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
+          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </button>
           <Link data-module-action data-action-variant="soft" data-action-tone="print" href="/cetak-raport" data-tooltip={`Cetak raport PDF (${completeCount}/${currentLeger.length} lengkap)`} aria-label="Cetak raport PDF">
             <i aria-hidden="true" className="fa-solid fa-print" />
           </Link>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button" onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
+          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </button>
         </div>
@@ -252,7 +271,7 @@ export default function LegerPage() {
             <span>Tabel Leger Interaktif ({filteredStudents.length} siswa ditampilkan)</span>
             {isLocked && (
               <span className="bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] px-2 py-0.5 rounded-full font-bold">
-                Terkunci (Hanya Baca)
+                {actuallyLocked ? 'Terkunci (Hanya Baca)' : catalogBlocked ? 'Katalog belum pasti (Hanya Baca)' : 'Menunggu konfirmasi status Wali'}
               </span>
             )}
           </div>

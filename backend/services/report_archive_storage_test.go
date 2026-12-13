@@ -68,6 +68,8 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	class := insert("INSERT INTO rombel(tahun_ajaran_id,kode) VALUES (?,'7A')", year)
 	student := insert("INSERT INTO siswa(nis,nama,lp,keterangan) VALUES ('001','Siswa Uji','L','Aktif')")
 	actor := insert("INSERT INTO akun(username,nama,is_admin,salt,password_hash) VALUES ('admin-uji','Admin Uji',TRUE,?,?)", make([]byte, 16), make([]byte, 32))
+	unassignedTeacher := insert("INSERT INTO guru(kode,nama) VALUES ('tanpa-wali','Guru Tidak Bertugas')")
+	unassigned := insert("INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'tanpa-wali','Guru Tidak Bertugas',FALSE,?,?)", unassignedTeacher, make([]byte, 16), make([]byte, 32))
 	if _, err = db.ExecContext(ctx, "INSERT INTO keanggotaan_rombel(periode_id,rombel_id,siswa_id,urutan) VALUES (?,?,?,1)", period, class, student); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +130,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		snapshotTx.Rollback()
 		t.Fatalf("incomplete source: %+v", firstSnapshot)
 	}
-	if _, err = SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sekolah Baru Uji", "semester": "GANJIL", "judulRaport": "Raport Uji", "tglRaport": "1 Januari 2027", "kepalaMadrasah": "Kepala Uji"}, 1); err != nil {
+	if _, err = SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sekolah Baru Uji", "semester": "GANJIL", "logoKop": image, "judulRaport": "Raport Uji", "tglRaport": "1 Januari 2027", "kepalaMadrasah": "Kepala Uji"}, 1); err != nil {
 		snapshotTx.Rollback()
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		tx.Rollback()
 		t.Fatal("stale source accepted")
 	}
-	if tx, _, err := beginVerifiedReportArchive(ctx, db, models.Account{ID: actor}, period, class, newHash); err == nil {
+	if tx, _, err := beginVerifiedReportArchive(ctx, db, models.Account{ID: unassigned}, period, class, newHash); err == nil {
 		tx.Rollback()
 		t.Fatal("non-admin verified source accepted")
 	}
@@ -185,11 +187,11 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		}
 		t.Fatalf("valid source rejected: %v", err)
 	}
-	started := make(chan struct{}, 5)
-	completed := make(chan error, 5)
+	started := make(chan struct{}, 6)
+	completed := make(chan error, 6)
 	go func() {
 		started <- struct{}{}
-		_, e := SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sesudah Uji", "semester": "GANJIL", "judulRaport": "Raport Uji", "tglRaport": "1 Januari 2027", "kepalaMadrasah": "Kepala Uji"}, 2)
+		_, e := SaveReportSettings(ctx, db, map[string]string{"namaMadrasah": "Sesudah Uji", "semester": "GANJIL", "logoKop": image, "judulRaport": "Raport Uji", "tglRaport": "1 Januari 2027", "kepalaMadrasah": "Kepala Uji"}, 2)
 		completed <- e
 	}()
 	go func() {
@@ -211,7 +213,12 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		started <- struct{}{}
 		completed <- SetLegerLock(ctx, db, adminAccount, period, class, false)
 	}()
-	for i := 0; i < 5; i++ {
+	go func() {
+		started <- struct{}{}
+		birthplace := "Kota Bersamaan"
+		completed <- EditStudent(ctx, db, adminAccount, student, class, period, models.Biodata{TempatLahir: &birthplace}, nil)
+	}()
+	for i := 0; i < 6; i++ {
 		<-started
 	}
 	select {
@@ -223,7 +230,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if err = verifiedTx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 6; i++ {
 		select {
 		case e := <-completed:
 			if e != nil {
@@ -248,15 +255,46 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if _, _, err = publishReportArchive(ctx, db, adminAccount, period, class, publishHash, "", nil); err == nil {
 		t.Fatal("incomplete documents accepted")
 	}
-	if _, _, err = publishReportArchive(ctx, db, models.Account{ID: actor}, period, class, publishHash, "", uploads); err == nil {
+	if _, _, err = publishReportArchive(ctx, db, models.Account{ID: unassigned}, period, class, publishHash, "", uploads); err == nil {
 		t.Fatal("non-admin publication accepted")
 	}
 	if _, _, err = publishReportArchive(ctx, db, adminAccount, period, class, oldHash, "", uploads); err == nil {
 		t.Fatal("stale publication accepted")
 	}
-	publication1, version, err := publishReportArchive(ctx, db, adminAccount, period, class, publishHash, "", uploads)
-	if err != nil || version != 1 {
-		t.Fatalf("first publication: %d %v", version, err)
+	onceKey := "arsip-penerbitan-uji-001"
+	onceUploads := []ReportArchiveUpload{{StudentID: student, PDF: uploads[0].PDF}}
+	type onceResult struct {
+		id      uint64
+		version uint32
+		err     error
+	}
+	onceResults := make(chan onceResult, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			id, v, e := PublishReportArchiveOnce(ctx, db, adminAccount, period, class, publishHash, "", reportArchiveTemplateVersion, onceKey, onceUploads)
+			onceResults <- onceResult{id, v, e}
+		}()
+	}
+	first, second := <-onceResults, <-onceResults
+	if first.err != nil || second.err != nil || first.id == 0 || first.id != second.id || first.version != 1 || second.version != 1 {
+		t.Fatalf("concurrent same operation: %+v %+v", first, second)
+	}
+	publication1, version := first.id, first.version
+	for i := 0; i < 2; i++ {
+		id, v, e := PublishReportArchiveOnce(ctx, db, adminAccount, period, class, publishHash, "", reportArchiveTemplateVersion, onceKey, onceUploads)
+		if e != nil || id != publication1 || v != 1 {
+			t.Fatalf("replay: %d %d %v", id, v, e)
+		}
+	}
+	stored, err := ReadReportArchiveOperation(ctx, db, adminAccount, onceKey)
+	if err != nil || !bytes.Contains(stored, []byte(`"versi":1`)) {
+		t.Fatalf("operation status: %s %v", stored, err)
+	}
+	if _, err = ReadReportArchiveOperation(ctx, db, models.Account{ID: unassigned}, onceKey); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("operation leaked: %v", err)
+	}
+	if _, _, err = PublishReportArchiveOnce(ctx, db, adminAccount, period, class, publishHash, "", reportArchiveTemplateVersion, onceKey, []ReportArchiveUpload{{StudentID: student, PDF: []byte("different PDF")}}); err == nil {
+		t.Fatal("same operation accepted different PDF")
 	}
 	if _, _, err = publishReportArchive(ctx, db, adminAccount, period, class, publishHash, "", uploads); err == nil {
 		t.Fatal("republication without reason accepted")
@@ -299,6 +337,21 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	otherAccountID := insert("INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'wali-baru-akun','Wali Baru Uji',FALSE,?,?)", otherTeacher, make([]byte, 16), make([]byte, 32))
 	waliAccount := models.Account{ID: waliAccountID}
 	otherAccount := models.Account{ID: otherAccountID, Admin: true} // A forged role flag must not grant access.
+	_, waliHash, err := captureReportArchiveSource(ctx, db, waliAccount, period, class)
+	if err != nil {
+		t.Fatalf("assigned wali prepare: %v", err)
+	}
+	if _, _, err := captureReportArchiveSource(ctx, db, otherAccount, period, class); !errors.Is(err, ErrGradeForbidden) {
+		t.Fatalf("unassigned teacher prepare: %v", err)
+	}
+	verified, _, err := beginVerifiedReportArchive(ctx, db, waliAccount, period, class, waliHash)
+	if err != nil {
+		t.Fatalf("assigned wali publish authorization: %v", err)
+	}
+	verified.Rollback()
+	if _, _, err := beginVerifiedReportArchive(ctx, db, otherAccount, period, class, waliHash); !errors.Is(err, ErrGradeForbidden) {
+		t.Fatalf("unassigned teacher publish: %v", err)
+	}
 	for _, account := range []models.Account{adminAccount, waliAccount} {
 		items, e := listReportArchiveVersions(ctx, db, account, period, class)
 		if e != nil || len(items) != 4 || items[0].Version != 4 || items[3].Version != 1 || items[3].Students != 1 || !strings.HasSuffix(items[3].PublishedAt, "Z") {
@@ -347,8 +400,75 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if _, e := readReportArchivePDF(ctx, db, adminAccount, publication1, student+99999); !errors.Is(e, sql.ErrNoRows) {
 		t.Fatalf("unknown student: %v", e)
 	}
-	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", otherTeacher, period, class); err != nil {
-		t.Fatal(err)
+	waliOperationKey := "arsip-wali-akses-uji-001"
+	// Once Wali's publication has locked and verified the source, a concurrent
+	// reassignment must wait for that publication to commit.
+	{
+		insert("INSERT INTO master_kelas(kode) VALUES ('7A')")
+		verifiedTx, verifiedSource, err := beginVerifiedReportArchive(ctx, db, waliAccount, period, class, waliHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reassignment := make(chan error, 1)
+		started := make(chan struct{})
+		go func() {
+			close(started)
+			_, e := SaveWaliAssignments(ctx, db, period, "", "", []WaliAssignmentInput{{Rombel: "7A", Nama: "Wali Baru Uji", GuruID: otherTeacher}})
+			reassignment <- e
+		}()
+		<-started
+		select {
+		case e := <-reassignment:
+			verifiedTx.Rollback()
+			t.Fatalf("reassignment completed before publication commit: %v", e)
+		case <-time.After(250 * time.Millisecond):
+		}
+		concurrentPublication, err := storeReportArchiveTx(ctx, verifiedTx, reportArchiveDraft{PeriodID: period, ClassID: class, ActorID: waliAccountID, ActorName: "Wali Uji", Version: 5, Reason: "Uji bersamaan", TemplateVersion: reportArchiveTemplateVersion, SourceVersion: 1, Source: verifiedSource, Documents: []reportArchiveDocument{{StudentID: student, NIS: "001", Name: "Siswa Uji", PDF: uploads[0].PDF}}})
+		if err != nil {
+			verifiedTx.Rollback()
+			t.Fatal(err)
+		}
+		payload, err := archiveOperationPayload(period, class, waliHash, "Uji bersamaan", reportArchiveTemplateVersion+":"+ReportArchiveTemplateFingerprint, uploads)
+		if err != nil {
+			verifiedTx.Rollback()
+			t.Fatal(err)
+		}
+		operation := IdempotentOperation{AccountID: waliAccountID, Key: waliOperationKey, Kind: "arsip_raport.terbit", Payload: payload}
+		if _, replay, err := BeginIdempotentOperation(ctx, verifiedTx, operation); err != nil || replay {
+			verifiedTx.Rollback()
+			t.Fatalf("reserve wali: %v", err)
+		}
+		result, _ := json.Marshal(struct {
+			ID      uint64 `json:"id"`
+			Version uint32 `json:"versi"`
+		}{concurrentPublication, 5})
+		if err = CompleteIdempotentOperation(ctx, verifiedTx, operation, result); err != nil {
+			verifiedTx.Rollback()
+			t.Fatal(err)
+		}
+		if err = verifiedTx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case e := <-reassignment:
+			if e != nil {
+				t.Fatalf("reassignment after commit: %v", e)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("reassignment did not finish")
+		}
+		if _, e := readReportArchivePDF(ctx, db, adminAccount, concurrentPublication, student); e != nil {
+			t.Fatalf("publication not preserved: %v", e)
+		}
+	}
+	if _, err := ReadReportArchiveOperation(ctx, db, waliAccount, waliOperationKey); !errors.Is(err, ErrGradeForbidden) {
+		t.Fatalf("former wali saw operation: %v", err)
+	}
+	if _, _, err := PublishReportArchiveOnce(ctx, db, waliAccount, period, class, waliHash, "Uji bersamaan", reportArchiveTemplateVersion, waliOperationKey, onceUploads); !errors.Is(err, ErrGradeForbidden) {
+		t.Fatalf("former wali replayed publication: %v", err)
+	}
+	if _, _, e := beginVerifiedReportArchive(ctx, db, waliAccount, period, class, waliHash); !errors.Is(e, ErrGradeForbidden) {
+		t.Fatalf("former wali retained publication access: %v", e)
 	}
 	if _, e := readReportArchivePDF(ctx, db, waliAccount, publication1, student); e == nil {
 		t.Fatal("former wali retained archive access")
@@ -379,9 +499,12 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if e != nil || bytes.Equal(correctedSource, publishedSource) {
 		t.Fatalf("corrected source was not updated: %v", e)
 	}
+	if id, v, replayErr := PublishReportArchiveOnce(ctx, db, adminAccount, period, class, publishHash, "", reportArchiveTemplateVersion, onceKey, onceUploads); replayErr != nil || id != publication1 || v != 1 {
+		t.Fatalf("replay after source change: %d %d %v", id, v, replayErr)
+	}
 	correctedPDF := []byte("%PDF-1.4\nraport koreksi sintetis\n%%EOF\n")
 	publication5, version, e := publishReportArchive(ctx, db, adminAccount, period, class, correctedHash, "Koreksi nilai uji", []archiveUpload{{StudentID: student, PDF: correctedPDF}})
-	if e != nil || version != 5 {
+	if e != nil || version != 6 {
 		t.Fatalf("publish correction: %d %v", version, e)
 	}
 	newFile, e := readReportArchivePDF(ctx, db, adminAccount, publication5, student)

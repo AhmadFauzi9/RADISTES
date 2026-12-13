@@ -145,7 +145,7 @@ func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput) error {
 	if err = tx.QueryRowContext(ctx, "SELECT id FROM rombel WHERE tahun_ajaran_id=? AND kode=? FOR UPDATE", yearID, input.Class).Scan(&classID); err != nil {
 		return err
 	}
-	if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
+	if err := ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
 		return err
 	}
 	var studentID uint64
@@ -206,6 +206,43 @@ func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput) error {
 }
 
 func EditStudent(ctx context.Context, db *sql.DB, account models.Account, studentID, classID, periodID uint64, biodata models.Biodata, identity *StudentInput) error {
+	return editStudent(ctx, db, account, studentID, classID, periodID, biodata, identity, nil)
+}
+
+var ErrStudentEditConflict = errors.New("data siswa telah berubah")
+
+type StudentEditExpectation struct {
+	Biodata  models.Biodata `json:"biodata"`
+	Identity *StudentInput  `json:"identitas"`
+}
+
+func EditStudentIfUnchanged(ctx context.Context, db *sql.DB, account models.Account, studentID, classID, periodID uint64, biodata models.Biodata, identity *StudentInput, expected StudentEditExpectation) error {
+	if err := validateStudentEditExpectation(biodata, identity, expected); err != nil {
+		return err
+	}
+	return editStudent(ctx, db, account, studentID, classID, periodID, biodata, identity, &expected)
+}
+
+func validateStudentEditExpectation(biodata models.Biodata, identity *StudentInput, expected StudentEditExpectation) error {
+	if (biodata.TempatLahir != nil && expected.Biodata.TempatLahir == nil) || (biodata.TanggalLahir != nil && expected.Biodata.TanggalLahir == nil) || (biodata.NamaOrangTua != nil && expected.Biodata.NamaOrangTua == nil) || (identity != nil && expected.Identity == nil) {
+		return studentInputError("Data awal penyuntingan tidak lengkap. Muat ulang data siswa.")
+	}
+	return nil
+}
+
+func editStudent(ctx context.Context, db *sql.DB, account models.Account, studentID, classID, periodID uint64, biodata models.Biodata, identity *StudentInput, expected *StudentEditExpectation) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = editStudentTx(ctx, tx, account, studentID, classID, periodID, biodata, identity, expected); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func editStudentTx(ctx context.Context, tx *sql.Tx, account models.Account, studentID, classID, periodID uint64, biodata models.Biodata, identity *StudentInput, expected *StudentEditExpectation) error {
 	fields, err := NormalizeBiodata(biodata, false)
 	if err != nil {
 		return studentInputError(err.Error())
@@ -221,18 +258,28 @@ func EditStudent(ctx context.Context, db *sql.DB, account models.Account, studen
 			return studentInputError("Nama, jenis kelamin, atau keterangan tidak valid.")
 		}
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	if identity != nil || !fields.Empty() {
-		if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
+		if err = lockStudentIdentityScopes(ctx, tx, studentID, classID); err != nil {
 			return err
 		}
 	}
 	if err = models.LockMembership(ctx, tx, account, studentID, classID, periodID); err != nil {
 		return err
+	}
+	if expected != nil {
+		var name, gender, note, birthPlace, birthDate, parent string
+		err = tx.QueryRowContext(ctx, `SELECT nama,COALESCE(lp,''),COALESCE(keterangan,''),COALESCE(tempat_lahir,''),COALESCE(DATE_FORMAT(tanggal_lahir,'%Y-%m-%d'),''),COALESCE(nama_orang_tua,'') FROM siswa WHERE id=? FOR UPDATE`, studentID).Scan(&name, &gender, &note, &birthPlace, &birthDate, &parent)
+		if err != nil {
+			return err
+		}
+		if (identity != nil && (expected.Identity.Name != name || expected.Identity.Gender != gender || expected.Identity.Note != note)) || (fields.TempatLahir != nil && *expected.Biodata.TempatLahir != birthPlace) || (fields.TanggalLahir != nil && *expected.Biodata.TanggalLahir != birthDate) || (fields.NamaOrangTua != nil && *expected.Biodata.NamaOrangTua != parent) {
+			return ErrStudentEditConflict
+		}
+	}
+	if identity != nil || !fields.Empty() {
+		if err = ensureLockedIdentityPresent(ctx, tx, studentID); err != nil {
+			return err
+		}
 	}
 	if identity != nil {
 		if _, err = tx.ExecContext(ctx, "UPDATE siswa SET nama=?,lp=NULLIF(?,''),keterangan=? WHERE id=?", identity.Name, identity.Gender, identity.Note, studentID); err != nil {
@@ -244,7 +291,12 @@ func EditStudent(ctx context.Context, db *sql.DB, account models.Account, studen
 			return err
 		}
 	}
-	return tx.Commit()
+	if identity != nil || !fields.Empty() {
+		if err = syncLockedStudentIdentity(ctx, tx, studentID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func EndStudentMembership(ctx context.Context, db *sql.DB, studentID, classID, periodID uint64) (bool, error) {
@@ -253,7 +305,15 @@ func EndStudentMembership(ctx context.Context, db *sql.DB, studentID, classID, p
 		return false, err
 	}
 	defer tx.Rollback()
-	if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
+	ok, err := endStudentMembershipTx(ctx, tx, studentID, classID, periodID)
+	if err != nil || !ok {
+		return ok, err
+	}
+	return true, tx.Commit()
+}
+
+func endStudentMembershipTx(ctx context.Context, tx *sql.Tx, studentID, classID, periodID uint64) (bool, error) {
+	if err := ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
 		return false, err
 	}
 	result, err := tx.ExecContext(ctx, "UPDATE keanggotaan_rombel SET aktif=FALSE WHERE siswa_id=? AND rombel_id=? AND periode_id=? AND aktif=TRUE", studentID, classID, periodID)
@@ -265,9 +325,6 @@ func EndStudentMembership(ctx context.Context, db *sql.DB, studentID, classID, p
 		return false, err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO riwayat_keanggotaan (periode_id,rombel_id,siswa_id,diakhiri_pada) VALUES (?,?,?,UTC_TIMESTAMP(6))", periodID, classID, studentID); err != nil {
-		return false, err
-	}
-	if err = tx.Commit(); err != nil {
 		return false, err
 	}
 	return true, nil

@@ -77,14 +77,19 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
-	err := services.SaveMapelAssignmentsChecked(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs)
+	op, err := teacherOperation(r, account, "guru.penugasan", input)
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
+	err = services.SaveMapelAssignmentsChecked(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs, op)
 	var invalid *services.WaliInputError
 	if errors.As(err, &invalid) {
 		helper.JSON(w, http.StatusUnprocessableEntity, invalid)
 		return
 	}
 	if err != nil {
-		helper.InternalError(w, "simpan penugasan guru mapel", err)
+		studentFailure(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -101,13 +106,18 @@ func (c Controller) DeleteSubjectTeacherAssignment(w http.ResponseWriter, r *htt
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
 		return
 	}
-	err = services.EndMapelAssignment(r.Context(), c.DB, id)
+	op, err := teacherOperation(r, account, "guru.akhiri_penugasan", id)
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
+	err = services.EndMapelAssignment(r.Context(), c.DB, id, op)
 	if errors.Is(err, sql.ErrNoRows) {
 		helper.Problem(w, http.StatusNotFound, "Penugasan tidak ditemukan.")
 		return
 	}
 	if err != nil {
-		helper.InternalError(w, "akhiri penugasan guru mapel", err)
+		studentFailure(w, err)
 		return
 	}
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})

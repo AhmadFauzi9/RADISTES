@@ -5,7 +5,8 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { downloadExcelTemplate } from '@/lib/excelTemplate';
 import { useApp } from '@/context/AppContext';
-import { readWaliImportRows } from '@/lib/waliImport';
+import { readWaliImportRows, waliTemplateRows } from '@/lib/waliImport';
+import { recordBrowserActivity } from '@/lib/authApi';
 
 export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSaving, busy = false, uncertain = false, conflict = false, stale = false, classes }) {
   const { showToast } = useApp();
@@ -60,7 +61,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
         const result = readWaliImportRows(rows, { start:startRow, kelas:colClass, wali:colWali, telp:colTelp }, classes.map(item => item.id));
         setPreviewAssignments(result.items);
         setInvalidRows(result.errors);
-        if (result.errors.length) showToast('Perbaiki kelas yang tidak dikenali sebelum mengimpor.', 'warning');
+        if (result.errors.length) showToast('Baris yang valid dapat diimpor; periksa baris yang gagal.', 'warning');
         else showToast(`Berhasil membaca ${result.items.length} penugasan wali kelas dari Excel!`, 'success');
       } catch (err) {
         console.error(err);
@@ -73,20 +74,24 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
   };
 
   const handleApply = async () => {
-    if (previewAssignments.length === 0 || invalidRows.length > 0) {
+    if (previewAssignments.length === 0) {
       showToast('Tidak ada data penugasan untuk diimpor.', 'warning');
       return;
     }
 
-    if (await onApply(previewAssignments)) onClose();
+    const result = await onApply(previewAssignments, invalidRows);
+    if (result) {
+      setPreviewAssignments([]);
+      const serverErrors = result.errors || [];
+      setInvalidRows(previous => [...previous, ...serverErrors].sort((a, b) => a.row - b.row));
+      if (invalidRows.length || serverErrors.length) showToast('Impor selesai. Periksa baris yang gagal di bawah.', 'warning');
+      else onClose();
+    }
   };
 
   // Unduh Template Excel SK Penugasan Wali Kelas
   const handleDownloadTemplate = async () => {
-    const wsData = [
-      ['KELAS', 'WALI KELAS', 'NO TELPON'],
-      ...classes.map(c => [c.nama, c.wali, c.telp])
-    ];
+    const wsData = waliTemplateRows(classes);
 
     const downloaded = await downloadExcelTemplate({
       rows: wsData,
@@ -96,7 +101,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
       textColumns: [0, 2],
       inputColumns: [1, 2],
     }, showToast);
-    if (downloaded) showToast('Template penugasan wali kelas berhasil diunduh!', 'info');
+    if (downloaded) { showToast('Template penugasan wali kelas berhasil diunduh!', 'info'); recordBrowserActivity('unduh_template_wali').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }
   };
 
   return (
@@ -161,7 +166,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
         </div>
 
         {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-          <p className="font-bold">Perbaiki file sebelum menerapkan penugasan:</p>
+          <p className="font-bold">Baris ini tidak diimpor dan perlu diperbaiki:</p>
           <ul className="mt-2 max-h-32 overflow-y-auto space-y-1">{invalidRows.map(item => <li key={item.row}>Baris {item.row}: {item.message}</li>)}</ul>
         </div>}
 
@@ -208,7 +213,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={previewAssignments.length === 0 || invalidRows.length > 0 || isProcessing || isSaving}
+            disabled={previewAssignments.length === 0 || isProcessing || isSaving}
             onClick={handleApply}
           data-tooltip="Terapkan Penugasan Wali Kelas"
           aria-label="Terapkan Penugasan Wali Kelas"

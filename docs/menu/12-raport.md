@@ -1,5 +1,7 @@
 # Raport
 
+Jika katalog mata pelajaran yang pernah dimuat belum dapat dipastikan terbaru, daftar siswa dan pratinjau Raport tetap dapat dilihat dengan peringatan. Cetak, unduh, dan penerbitan Raport baru ditahan sampai katalog diperiksa dan dimuat ulang. Arsip yang sudah terbit tetap dapat dibuka; pembacaan arsip tidak berarti katalog terbaru sudah tersedia.
+
 ## Fungsi tombol dan alur kerja
 
 | Tombol | Perilaku |
@@ -10,7 +12,8 @@
 | **Unduh Leger Excel / Cetak Leger (PDF)** | Membuat rekap leger untuk data yang dipilih halaman. |
 | **Edit Siswa / Hapus Siswa** | Khusus Admin: edit identitas atau konfirmasi pengakhiran keanggotaan periode. Wali mengelola biodata melalui Data Siswa. |
 | **Arsip Raport** | Membuka daftar versi. **Muat ulang** membaca ulang, **Lihat siswa** membuka daftar siswa versi, dan **Unduh PDF** mengunduh arsip siswa. |
-| **Siapkan penerbitan** | Admin membuka pemeriksaan pratinjau; **Sebelumnya / Berikutnya** berpindah siswa, **Batal** membatalkan, dan **Terbitkan dan arsipkan** mengirim setelah syarat dan pemeriksaan terpenuhi. |
+| **Hapus arsip** | Khusus Admin: pilih menghapus PDF siswa pada versi tersebut atau semua PDF siswa di seluruh kelas dan periode. Konfirmasi menjelaskan bahwa snapshot bersama tetap tersimpan. |
+| **Siapkan penerbitan** | Wali yang bertugas atau Admin membuka pemeriksaan pratinjau; **Sebelumnya / Berikutnya** berpindah siswa, **Batal** membatalkan, dan **Terbitkan dan arsipkan** mengirim setelah syarat dan pemeriksaan terpenuhi. |
 | **Saya sudah memeriksa daftar** | Pada status penerbitan yang belum pasti, menghapus penanda sesi setelah Admin memuat ulang dan memeriksa daftar versi. |
 
 Pada pratinjau dan cetakan baru, jumlah dan rata-rata memakai tanda `-` jika belum ada nilai mapel aktif. Nilai nol yang tersimpan ditampilkan sebagai `0` dengan terbilang “Nol”. Peringkat tidak diisi dengan angka tebakan jika belum ada nilai atau peringkat. Arsip PDF yang sudah diterbitkan tetap mempertahankan isi saat penerbitannya.
@@ -23,7 +26,27 @@ Peringkat dihitung dari siswa yang sudah memiliki setidaknya satu nilai pada map
 
 **Cakupan:** Pratinjau dan keluaran raport oleh Admin dan Wali Kelas.
 
+**Keputusan pemilik:** pengujian yang membutuhkan perangkat fisik, termasuk printer sekolah, dilakukan sendiri oleh pemilik. Hasil yang belum diperiksa tidak dianggap selesai.
+
+**Keputusan pemilik:** pembuatan PDF unduhan maupun arsip dihentikan jika pemeriksaan struktur dasar gagal. Pemeriksaan otomatis tidak menggantikan pemeriksaan visual oleh petugas.
+
+Modal Arsip menampilkan status template sinkron, tidak sinkron, atau belum dapat diperiksa, serta versi template yang berbeda dari nomor versi arsip. Status sinkron hanya membandingkan berkas yang ditentukan dan tidak menggantikan pemeriksaan visual oleh petugas.
+
+**Keputusan pemilik:** pada tabel daftar Raport, siswa tanpa nilai mapel aktif menampilkan `–` pada total, rata-rata, dan peringkat tanpa ikon atau warna peringkat. Nilai nol yang benar-benar tercatat tetap ditampilkan sebagai `0` pada total dan rata-rata.
+
+**Keputusan pemilik:** jika siswa belum memiliki nilai mapel aktif, jumlah dan rata-rata beserta terbilangnya ditampilkan `–` dan peringkat tidak ditebak. Nilai nol yang benar-benar diisi tetap ditampilkan sebagai `0` dan “Nol”. Arsip PDF yang sudah diterbitkan tidak berubah.
+
+**Keputusan pemilik:** jumlah nilai ditulis dalam angka dan terbilang bahasa Indonesia tanpa mengubah perhitungan. Nilai di bawah KKM diminta berwarna merah pada angka nilai, terbilang, dan ketercapaian; penerapan serta pengujiannya belum selesai dan dicatat dalam daftar pekerjaan.
+
+**Keputusan pemilik:** jika sumber siswa, tahun ajaran, master kelas, atau periode belum siap, tampilkan status tidak tersedia dan tahan cetak serta unduh. Jumlah nol hanya ditampilkan ketika sumber berhasil dimuat dan daftar memang kosong.
+
+**Keputusan pemilik:** gunakan teks langsung dalam PDF jika memungkinkan dan upayakan ukuran sekitar 150–500 KB per siswa tanpa mengorbankan keterbacaan. Ukuran tersebut adalah target, bukan batas wajib. Kode saat ini masih memasukkan gambar halaman ke PDF; implementasi dan pengujiannya belum selesai.
+
+**Keputusan pemilik:** sediakan pengaturan on/off untuk menentukan apakah data pendukung raport wajib diisi. Sebelum cetak, unduh, atau penerbitan, modal perlu menunjukkan siswa dan bagian yang belum lengkap; jika diwajibkan proses ditahan, jika tidak diwajibkan petugas dapat melanjutkan. Pengaturan dan modal ini belum tersedia dan dicatat dalam daftar pekerjaan.
+
 **Batas:** Identitas, nilai, data pendukung, pengaturan dan tanda tangan dibaca dari server. KKM pada template adalah angka tetap 70; total dan peringkat dihitung frontend. Pratinjau atau tombol cetak belum membuktikan hasil A4 dan cetak massal sesuai pada printer tertentu.
+
+**Keputusan pemilik:** halaman Raport awalnya menampilkan 10 siswa per halaman; pengguna dapat memilih jumlah baris lain. Cetak atau unduh semua tetap menggunakan seluruh hasil filter, termasuk halaman berikutnya.
 
 **Status.** Kode frontend menyediakan pratinjau, cetak, dan unduhan menggunakan data dan pengaturan dari server.
 
@@ -36,20 +59,28 @@ Jika data siswa dan nilai gagal dimuat, halaman menampilkan pesan kegagalan, buk
 3. Admin dapat memilih **Unduh Raport PDF**. Wali dapat memilih **Simpan PDF**, lalu pilih printer atau **Save as PDF** pada dialog cetak.
 4. Sebelum cetak atau unduh massal, periksa filter. Aksi massal menyertakan seluruh hasil filter, termasuk halaman tabel lain. Gunakan **Unduh Leger Excel** atau **Cetak Leger (PDF)** untuk rekap.
 
-Admin dapat mengubah nama dan jenis kelamin siswa melalui **Edit Siswa** ketika Leger tidak terkunci. Tombol **Hapus Siswa** mengakhiri keanggotaan siswa pada rombel dan periode tersebut; nilai dan riwayatnya tetap disimpan. Wali Kelas tidak dapat mengubah identitas atau mengakhiri keanggotaan dari halaman ini; biodata yang menjadi kewenangannya dikelola di Data Siswa.
+Admin dapat mengubah nama dan jenis kelamin siswa melalui **Edit Siswa**, termasuk ketika Leger terkunci. Jika data yang diedit telah berubah sejak modal dibuka, penyimpanan ditolak; tutup modal, muat ulang dan periksa data terbaru. Tombol **Hapus Siswa** mengakhiri keanggotaan siswa pada rombel dan periode tersebut hanya saat Leger tidak terkunci; nilai dan riwayatnya tetap disimpan. Wali Kelas tidak dapat mengubah identitas atau mengakhiri keanggotaan dari halaman ini; biodata yang menjadi kewenangannya dikelola di Data Siswa.
+
+**Keputusan pemilik:** perubahan identitas dan pengakhiran keanggotaan melalui halaman Raport tetap menjadi wewenang Admin; Wali Kelas mengelola biodata sesuai haknya melalui Data Siswa.
 
 **Contoh.** Untuk satu siswa, cari NIS-nya, cek nama pada pratinjau, lalu unduh atau cetak. Untuk seluruh `7A`, kosongkan pencarian nama dan pastikan filter menunjukkan `7A` sebelum memilih aksi massal.
 
 Halaman menyiapkan pilihan siswa, lalu komponen raport membentuk dokumen A4. [Halaman Raport](../../frontend/src/app/cetak-raport/page.jsx) · [Pratinjau](../../frontend/src/components/raport/RaportPreviewModal.jsx) · [Template cetak](../../frontend/src/components/raport/PrintableRaport.jsx) · [Unduhan PDF](../../frontend/src/lib/downloadRaportPdf.js)
 
-**Periksa data pendukung sebelum cetak.** Pengembangan diri, akhlak, atau absensi yang belum diisi ditampilkan dengan tanda kosong pada raport biasa maupun arsip. Angka nol yang tersimpan tetap ditampilkan sebagai nol. Data yang tersimpan oleh versi lama mungkin sudah mengandung nol bawaan; sistem tidak dapat memastikan apakah nol tersebut pernah dikonfirmasi, sehingga wali perlu memeriksanya kembali.
+**Periksa data pendukung sebelum cetak.** Modal kelengkapan menunjukkan siswa dan isian yang kosong sebelum cetak, unduh, atau penerbitan. Bagian yang ditetapkan wajib oleh Admin menahan proses; jika bagian yang kosong tidak diwajibkan, petugas dapat melanjutkan. Jika pemeriksaan ke server menemukan aturan atau data pendukung berubah, muat ulang data dan periksa kembali. Angka nol yang tersimpan dihitung terisi dan tetap ditampilkan sebagai nol. Data versi lama mungkin sudah mengandung nol bawaan; sistem tidak dapat memastikan apakah nol tersebut pernah dikonfirmasi, sehingga Wali perlu memeriksanya kembali. Uji terhubung menggunakan data sintetis memeriksa peringatan, pemanggilan cetak, unduh PDF, dan penerbitan; hasil printer fisik belum diuji.
 
 Jika logo atau tanda tangan yang terpasang gagal dimuat, cetak atau unduhan dihentikan dan aplikasi menampilkan pesan. Periksa gambar pada Pengaturan, simpan ulang jika diperlukan, lalu coba lagi. Gambar yang memang belum dipasang tidak dianggap gagal dimuat; periksa kelengkapan dokumen sebelum dibagikan.
 
+Jika data NIPY atau tanda tangan Wali lama berbeda antarperiode, pratinjau tetap dapat diperiksa, tetapi cetak, unduh, dan penerbitan baru ditahan sampai Wali memeriksa dan menyimpan pilihan pada Pengaturan. Jika pengaturan Wali gagal dimuat, keluaran baru juga ditahan; muat ulang data terlebih dahulu. Arsip yang sudah diterbitkan tetap dapat dibaca sesuai hak akses dan tidak berubah.
+
 Jika unduhan atau pembuatan PDF arsip gagal karena gambar raport tidak berhasil dibentuk, periksa pratinjau dan coba kembali. Sistem menolak hasil render dengan dimensi nol atau tidak valid; ukuran gambar yang valid saja belum menjamin isi PDF sesuai, sehingga hasilnya tetap perlu diperiksa.
 
-**Arsip Raport.** Pilih satu kelas dan bagian, lalu klik ikon **Arsip Raport** pada toolbar. Admin dapat memilih **Siapkan penerbitan**, memeriksa setiap pratinjau, mencentang pemeriksaan, lalu memilih **Terbitkan dan arsipkan**. Leger harus terkunci dan data wajib harus lengkap. Penerbitan versi berikutnya memerlukan alasan. Daftar menandai versi rombel terbaru dan versi lama; periksa daftar siswa masing-masing versi karena siswa dapat berpindah. Wali bertugas dapat memilih **Lihat siswa** dan mengunduh PDF siswa; hanya Admin dapat menerbitkan.
+**Arsip Raport.** Pilih satu kelas dan bagian, lalu klik ikon **Arsip Raport** pada toolbar. Wali yang bertugas sebagai pelaksana utama atau Admin dapat memilih **Siapkan penerbitan**, memeriksa setiap pratinjau, mencentang pemeriksaan, lalu memilih **Terbitkan dan arsipkan**. Leger harus terkunci dan data wajib harus lengkap. Penerbitan versi berikutnya memerlukan alasan. Daftar menandai versi rombel dan status tiap siswa dalam rombel tersebut; arsip di rombel lain tidak otomatis dianggap sebagai pengganti. Wali hanya dapat mengakses rombel dan periode yang sedang ditugaskan. Penerbitan oleh Wali telah diuji pada browser dan database sintetis; pemeriksaan hasil pada perangkat sekolah tetap diperlukan.
 
-Jika muncul pesan hasil penerbitan belum dapat dipastikan, muat ulang dan periksa daftar versi sebelum mencoba lagi; permintaan sebelumnya mungkin masih diproses. Peringatan disimpan pada sesi tab yang sama, bukan pada tab atau perangkat lain. Jika versi template berubah setelah pratinjau disiapkan, penerbitan ditolak; batalkan pratinjau dan siapkan kembali. PDF dibuat browser; server memeriksa integritas berkas tetapi tidak memverifikasi kesesuaian isi visual dengan snapshot. Periksa data dan dokumen sebelum dibagikan. [Aturan dan batas arsip](../aturan-penerbitan-dan-arsip-raport.md)
+Logo kop wajib tersedia dan valid sebelum penerbitan. Jika belum ada atau tidak valid, Admin perlu mengunggahnya melalui Pengaturan Raport, lalu petugas menyiapkan kembali pratinjau. Persyaratan ini tidak dengan sendirinya membuktikan hasil visual PDF sudah benar.
+
+**Keputusan pemilik:** hentikan cetak atau unduh jika logo atau tanda tangan yang telah dipasang gagal dimuat, dan tampilkan alasan agar petugas dapat memperbaikinya. Logo wajib untuk penerbitan arsip; tanda tangan yang belum dipasang masih opsional sesuai aturan penerbitan saat ini.
+
+Jika hasil penerbitan belum pasti, pilih **Periksa hasil proses** atau **Ulangi proses yang sama**. Catat ID yang ditampilkan jika perlu memeriksa status dari perangkat lain dengan akun yang sama. PDF yang belum diterima server hanya dapat diulang dari profil browser asal; hasil belum tersedia tidak membuktikan proses berhenti. PDF sementara dapat diakses pengguna profil browser dan dihapus setelah hasil pasti. Jika versi template berubah setelah pratinjau disiapkan, penerbitan ditolak; batalkan pratinjau dan siapkan kembali. Server tidak memverifikasi kesesuaian visual PDF dengan snapshot. Periksa data dan dokumen sebelum dibagikan. [Aturan dan batas arsip](../aturan-penerbitan-dan-arsip-raport.md)
 
 **Cek hasil.** Periksa satu halaman A4 per siswa. Uji satu raport dan keluaran massal, termasuk catatan panjang serta tanda tangan. [Rincian kontrol](../perilaku-frontend-radistes.md#raport-dan-pratinjau)

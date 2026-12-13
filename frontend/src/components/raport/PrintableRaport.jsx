@@ -5,6 +5,7 @@ import { terbilangNilai } from '@/lib/terbilang';
 import { hitungStatistikSiswa, MATA_PELAJARAN, predikatPengembanganDiri, subjectGrade } from '@/lib/masterData';
 import { fitRaportSignature } from '@/lib/raportPrint';
 import { getWaliReportSettings } from '@/lib/waliReportSettings';
+import { belowReportKKM } from '@/lib/reportGradeColor.mjs';
 
 function RaportSignature({ title, name, identifier, signature, signatureAlt }) {
   return (
@@ -27,7 +28,7 @@ function RaportSignature({ title, name, identifier, signature, signatureAlt }) {
   );
 }
 
-export default function PrintableRaport({ student, schoolSettings, classInfo, parentName, subjects = MATA_PELAJARAN, waliReportSettings = {}, totalStudents = 29, archiveMode = false }) {
+export default function PrintableRaport({ student, schoolSettings, classInfo, parentName, subjects = MATA_PELAJARAN, waliReportSettings = {}, totalStudents = null, archiveMode = false }) {
   if (!student) return null;
 
   const grades = student.grades || {};
@@ -50,15 +51,17 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
     const kata = hasVal ? terbilangNilai(numVal) : '-';
     const isTuntas = numVal >= 70;
     const statusText = hasVal ? (isTuntas ? 'Tercapai' : 'Tidak Tercapai') : '-';
+    const belowKKM = belowReportKKM(val);
+    const gradeColor = belowKKM ? { color: '#b91c1c' } : undefined;
 
     return (
       <tr key={key} className="border-b border-black text-[11px] leading-tight">
         <td className="border-r border-black text-center py-1 px-1 font-mono w-7">{noStr}</td>
         <td className={`border-r border-black py-1 px-2 ${isSub ? 'pl-5' : 'font-medium'}`}>{mapelName}</td>
         <td className="border-r border-black text-center py-1 px-1 font-mono w-10">70</td>
-        <td className="border-r border-black text-center py-1 px-1 font-mono font-bold w-12">{hasVal ? numVal : '-'}</td>
-        <td className="border-r border-black text-left py-1 px-2 text-[10px] italic capitalize w-32">{kata}</td>
-        <td className={`text-center py-1 px-1.5 text-[10.5px] font-semibold w-24 ${hasVal && !isTuntas ? 'text-red-700' : ''}`}>
+        <td style={gradeColor} className="border-r border-black text-center py-1 px-1 font-mono font-bold w-12">{hasVal ? numVal : '-'}</td>
+        <td style={gradeColor} className="border-r border-black text-left py-1 px-2 text-[10px] italic capitalize w-32">{kata}</td>
+        <td style={gradeColor} className="text-center py-1 px-1.5 text-[10.5px] font-semibold w-24">
           {statusText}
         </td>
       </tr>
@@ -189,7 +192,7 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
           <tr className="border-b border-black font-bold text-[11px]">
             <td colSpan="2" className="border-r border-black py-1 px-2">Peringkat Kelas Ke-</td>
             <td colSpan="4" className="py-1 px-2">
-              <span className="font-mono text-[12px] font-extrabold underline">{countFilled && student.ranking ? student.ranking : '-'}</span> dari <span className="font-mono">{totalStudents}</span> siswa
+              <span className="font-mono text-[12px] font-extrabold underline">{countFilled && student.ranking ? student.ranking : '-'}</span> dari <span className="font-mono">{totalStudents ?? '-'}</span> siswa
             </td>
           </tr>
         </tbody>

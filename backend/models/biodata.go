@@ -26,7 +26,7 @@ func LockMembership(ctx context.Context, tx *sql.Tx, a Account, studentID, rombe
 		JOIN periode_penilaian p ON p.id = k.periode_id AND p.tahun_ajaran_id = r.tahun_ajaran_id
 		LEFT JOIN penugasan_wali pw ON pw.rombel_id = k.rombel_id AND pw.periode_id = k.periode_id
 		WHERE k.siswa_id = ? AND k.rombel_id = ? AND k.periode_id = ? AND k.aktif = TRUE
-		  AND (? OR pw.guru_id = ?)
+		  AND (? OR (pw.guru_id = ? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=pw.periode_id AND w2.guru_id=pw.guru_id)=1))
 		FOR UPDATE
 	`, studentID, rombelID, periodeID, a.Admin, a.GuruID).Scan(&id)
 }

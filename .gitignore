@@ -21,6 +21,12 @@ yarn-error.log*
 .env*.local
 backend/.radistes-teacher-key
 .radistes-teacher-key
+data-uji/*.key
+data-uji/**/*.key
+data-uji/operasional/
+data-uji/*.sql
+backend/.audit-go-cache/
+kode_sekali_pakai.txt
 
 # OS files
 .DS_Store

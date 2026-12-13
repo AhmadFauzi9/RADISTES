@@ -1,5 +1,7 @@
 # Backend Go RADISTES
 
+Dataset manual satu rombel yang lengkap tersedia melalui `go run ./cmd/seed-dummy`. Perintah ini membuat database uji terpisah dan menolak data pokok yang sudah ada; tidak berjalan pada startup normal. Lihat [isi dataset, akun dan cara menjalankan aplikasi dummy](../data-uji/README.md).
+
 **Cakupan:** konfigurasi, operasi, dan pengujian backend pengembangan. Perintah yang ditampilkan adalah petunjuk, bukan catatan bahwa perintah telah dijalankan pada lingkungan saat ini. Startup menjalankan migrasi dan dapat membuat akun awal; periksa database sasaran sebelum menjalankannya.
 
 Backend dibangun mengikuti [Master Plan Backend Go](../master%20plan.md), dengan target awal satu rombel dan satu periode STS. Kode fondasi mencakup sesi server, daftar periode dan rombel, baca siswa, edit biodata, dan impor biodata. Ketersediaan API tidak berarti semua halaman sudah terhubung; lihat [status per menu](../docs/menu/README.md) dan [panduan perilaku frontend](../docs/perilaku-frontend-radistes.md).

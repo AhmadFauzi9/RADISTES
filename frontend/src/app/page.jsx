@@ -9,6 +9,7 @@ import SubjectRankingCard from '@/components/grades/SubjectRankingCard';
 import { activeTeacherAssignments, gradeSummary, teachingAssignments } from '@/lib/teaching';
 import { hitungStatistikSiswa } from '@/lib/masterData';
 import { dashboardClassStatistics, dashboardTaughtTotals } from '@/lib/dashboardStatistics';
+import DataLoadAlert from '@/components/common/DataLoadAlert';
 
 export default function DashboardPage() {
   const { 
@@ -24,11 +25,14 @@ export default function DashboardPage() {
     allMapel,
     legerByClass,
     rosterError,
+    rosterClassErrors,
+    refreshStudentRoster,
     academicYearsLoaded,
     academicYearsError,
     masterClassesLoaded,
     masterClassError,
     subjectCatalogReady,
+    subjectCatalogError,
     subjectCatalogSaving,
     subjectCatalogUncertain,
     archivePeriodId,
@@ -36,8 +40,8 @@ export default function DashboardPage() {
     teachersLoaded,
     teachersError,
     submissionRecords,
-    submissionNoticeError,
-    submissionNoticeLoading,
+    submissionStatusError: submissionNoticeError,
+    submissionStatusLoading: submissionNoticeLoading,
     classStatus,
     openRaportModal
   } = useApp();
@@ -61,6 +65,7 @@ export default function DashboardPage() {
     ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(deadline)
     : 'Belum ditetapkan';
   const assignments = teachingAssignments(currentUser, allMapel).filter(item => allClasses.some(cls => cls.id === item.classId));
+  const availableAssignments = assignments.filter(item => !rosterClassErrors[item.classId]);
   const taughtSubjectNames = allMapel
     .filter(subject => assignments.some(item => item.subjectKey === subject.key))
     .map(subject => subject.name)
@@ -79,7 +84,8 @@ export default function DashboardPage() {
   const masterUnavailable = Boolean(academicYearsError || masterClassError || teachersError || subjectCatalogSaving || subjectCatalogUncertain) || !academicYearsLoaded || !masterClassesLoaded || !teachersLoaded || !subjectCatalogReady;
   const periodUnavailable = !archivePeriodId;
   const noWaliClass = isWaliKelas && !currentUser?.kelasWali;
-  const dashboardUnavailable = Boolean(rosterError) || masterUnavailable || periodUnavailable || noWaliClass;
+  const dashboardBaseUnavailable = Boolean(rosterError) || masterUnavailable || periodUnavailable || noWaliClass;
+  const dashboardUnavailable = dashboardBaseUnavailable || Object.keys(rosterClassErrors).length > 0;
 
   return (
     <div className="space-y-4">
@@ -143,8 +149,10 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {rosterError && <p role="alert" className="module-panel text-xs text-rose-700">Data siswa dan nilai tidak dapat dimuat: {rosterError}. Muat ulang untuk mencoba kembali.</p>}
-      {masterUnavailable && <p role="status" className="module-panel text-xs text-slate-600">Data tahun ajaran, kelas, guru, atau mata pelajaran belum tersedia. Periksa tahun aktif dan koneksi, lalu muat ulang jika diperlukan.</p>}
+      {rosterError && <DataLoadAlert onRetry={refreshStudentRoster}>Data siswa dan nilai tidak dapat dimuat: {rosterError}.</DataLoadAlert>}
+      {Object.entries(rosterClassErrors).map(([classId, error]) => <DataLoadAlert key={classId} onRetry={refreshStudentRoster}>Kelas {classId} tidak tersedia: {error}.</DataLoadAlert>)}
+      {(academicYearsError || masterClassError || teachersError || subjectCatalogError) ? <DataLoadAlert>Data tahun ajaran, kelas, guru, atau mata pelajaran gagal dimuat. Periksa koneksi lalu muat ulang halaman.</DataLoadAlert> : masterUnavailable && <p role="status" className="module-panel text-xs text-slate-600">Data tahun ajaran, kelas, guru, atau mata pelajaran belum tersedia.</p>}
+      {submissionNoticeError && <DataLoadAlert>Status setoran nilai tidak dapat dimuat: {submissionNoticeError}</DataLoadAlert>}
       {!masterUnavailable && !rosterError && periodUnavailable && <p role="status" className="module-panel text-xs text-slate-600">Data periode STS belum tersedia atau masih dimuat.</p>}
       {!masterUnavailable && !rosterError && !periodUnavailable && noWaliClass && <p role="status" className="module-panel text-xs text-slate-600">Tidak ada penugasan wali kelas pada periode aktif. Periksa tahun dan semester atau hubungi Admin.</p>}
       {isSuperAdmin && <section aria-label="Ringkasan Madrasah" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -212,8 +220,8 @@ export default function DashboardPage() {
         />
       </div>}
 
-      {!isSuperAdmin && !dashboardUnavailable && (() => {
-        const assignmentStats = assignments.map(({ classId, subjectKey }) => {
+      {!isSuperAdmin && !dashboardBaseUnavailable && (() => {
+        const assignmentStats = availableAssignments.map(({ classId, subjectKey }) => {
           const students = legerByClass[classId] || [];
           const summary = gradeSummary(students, [subjectKey]);
           const subjectName = allMapel.find(item => item.key === subjectKey)?.name || subjectKey;
@@ -237,6 +245,7 @@ export default function DashboardPage() {
                   <span>Statistik Kelas yang Diampu</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">Kelengkapan nilai di Leger per penugasan, bukan status draft atau pengiriman.</p>
+                {availableAssignments.length < assignments.length && <p className="mt-1 text-xs font-semibold text-rose-700">Ringkasan hanya mencakup kelas yang berhasil dimuat.</p>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                 {taughtSubjectNames && (
@@ -256,7 +265,9 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            {!assignmentStats.length ? (
+            {!assignmentStats.length && assignments.length ? (
+              <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-800">Data kelas yang diampu belum tersedia. Gunakan Coba lagi pada pesan kegagalan.</p>
+            ) : !assignmentStats.length ? (
               <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">Belum ada penugasan mengajar.</p>
             ) : (
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
@@ -397,7 +408,7 @@ export default function DashboardPage() {
             </div>
           </div>
           {isWaliKelas && !dashboardUnavailable && <ClassRankingCard classId={selectedClassId} students={topStudents} onPreview={openRaportModal} />}
-          {isGuruMapelOnly && !dashboardUnavailable && <SubjectRankingCard assignments={assignments} subjects={allMapel} legerByClass={legerByClass} />}
+          {isGuruMapelOnly && !dashboardBaseUnavailable && availableAssignments.length > 0 && <SubjectRankingCard assignments={availableAssignments} subjects={allMapel} legerByClass={legerByClass} />}
       </div>
     </div>
   );

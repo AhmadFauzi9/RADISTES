@@ -5,12 +5,24 @@ import ModulePagination from '@/components/common/ModulePagination';
 import ModuleSearch from '@/components/common/ModuleSearch';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { readWaliPeriods, readWaliClasses, saveWaliAssignments } from '@/lib/authApi';
+import { readWaliPeriods, readWaliClasses, saveWaliAssignments, importWaliAssignments, readAdminOperation, recordBrowserActivity } from '@/lib/authApi';
+import { newOperationKey } from '@/lib/retryOperation.mjs';
+import { readWaliPending, writeWaliPending, clearWaliPending } from '@/lib/waliPendingOperation.mjs';
 import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
 import * as XLSX from 'xlsx';
 import useAppDialog from '@/components/common/useAppDialog';
+import { confirmWaliPresence } from '@/lib/confirmWaliPresence';
+import { compareWaliAssignments, comparisonIsCurrent } from '@/lib/waliComparison.mjs';
+import { duplicateWaliAssignments } from '@/lib/waliAssignmentIntegrity.mjs';
+
+function waliImportErrors(result) {
+  return result.hasil.filter(item => item.error).map(item => {
+    const candidates = item.error.candidates?.map(candidate => `${candidate.nama} (${candidate.kode})`).join(', ');
+    return { row: item.row, message: `Kelas ${item.kelas}: ${item.error.error}${candidates ? ` Kandidat: ${candidates}. Gunakan edit penugasan untuk memilih guru.` : ''}` };
+  });
+}
 
 export default function WaliKelasPage() {
   const {
@@ -22,6 +34,8 @@ export default function WaliKelasPage() {
     updateSingleWaliKelas,
     bulkImportWaliKelas,
     refreshTeachers,
+    waliPresence,
+    waliPresenceError,
     showToast
   } = useApp();
   const { accounts, status: accountStatus, rememberNewAccounts } = useTeacherAccounts(isSuperAdmin, false);
@@ -42,12 +56,24 @@ export default function WaliKelasPage() {
   const bulkBaseline = useRef(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [savingWali, setSavingWali] = useState(false);
+  const [choosingTeacher, setChoosingTeacher] = useState(false);
+  const savingDialogRef = useRef(null);
   const savingWaliRef = useRef(false);
   const [serverClasses, setServerClasses] = useState([]);
   const [waliReady, setWaliReady] = useState(false);
   const [waliLoadError, setWaliLoadError] = useState(false);
   const [uncertainScopes, setUncertainScopes] = useState({});
   const [conflictScopes, setConflictScopes] = useState({});
+  const [recoveryScope, setRecoveryScope] = useState('');
+  const [pendingWaliKey, setPendingWaliKey] = useState(null);
+  const [pendingWaliRequest, setPendingWaliRequest] = useState(null);
+  const [checkingWali, setCheckingWali] = useState(false);
+  const [importRecoveryErrors, setImportRecoveryErrors] = useState([]);
+  const [comparison, setComparison] = useState(null);
+  const [comparisonLoading, setComparisonLoading] = useState(false);
+  const skipConflictReload = useRef(false);
+  const editContentsRef = useRef('');
+  editContentsRef.current = JSON.stringify({ editingClass, bulkRows, addingWali });
   const scopeKey = `${currentUser?.id ?? ''}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
   const waliUncertain = Boolean(uncertainScopes[scopeKey]);
   const waliConflict = Boolean(conflictScopes[scopeKey]);
@@ -59,12 +85,54 @@ export default function WaliKelasPage() {
   const importBaseline = useRef(null);
   const mountedRef = useRef(false);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => {
+    if (!savingWali || choosingTeacher) return;
+    const previousFocus = document.activeElement;
+    savingDialogRef.current?.focus();
+    const preventNavigation = event => { event.preventDefault(); event.stopPropagation(); };
+    document.addEventListener('keydown', preventNavigation, true);
+    return () => { document.removeEventListener('keydown', preventNavigation, true); previousFocus?.focus?.(); };
+  }, [savingWali, choosingTeacher]);
+  useEffect(() => {
+    if (!isSuperAdmin || !currentUser?.id) return;
+    setRecoveryScope('');
+    try {
+      const saved = readWaliPending(window.localStorage, scopeKey);
+      setPendingWaliKey(saved?.key || null);
+      setPendingWaliRequest(saved?.request || null);
+      setUncertainScopes(previous => ({ ...previous, [scopeKey]: Boolean(saved) }));
+    } catch {
+      setPendingWaliKey(null);
+      setPendingWaliRequest(null);
+      setUncertainScopes(previous => ({ ...previous, [scopeKey]: true }));
+      showToast('Catatan proses Wali tidak dapat dibaca. Periksa penyimpanan browser.', 'warning');
+    }
+    setRecoveryScope(scopeKey);
+  }, [scopeKey, isSuperAdmin, currentUser?.id]);
+  const previousScope = useRef(scopeKey);
+  useEffect(() => {
+    if (previousScope.current === scopeKey) return;
+    previousScope.current = scopeKey;
+    setEditingClass(null);
+    setAddingWali(false);
+    setBulkRows(null);
+    setSelectedIds([]);
+    setIsImportModalOpen(false);
+    setDeletingId(null);
+    setConfirmBulkDelete(false);
+    setComparison(null);
+    editBaseline.current = null;
+    bulkBaseline.current = null;
+    importBaseline.current = null;
+    setImportRecoveryErrors([]);
+  }, [scopeKey]);
   const editStale = Boolean(editingClass && (editBaseline.current?.classes !== serverClasses || editBaseline.current?.scope !== scopeKey));
   const importStale = Boolean(isImportModalOpen && (importBaseline.current?.classes !== serverClasses || importBaseline.current?.scope !== scopeKey));
   const allClasses = contextClasses.map(item => {
     const saved = serverClasses.find(row => row.kode === item.id);
     return { ...item, wali: saved?.wali || '', telp: saved?.telepon || '', waliKode: saved?.kode_guru || '' };
   });
+  const duplicates = duplicateWaliAssignments(serverClasses);
 
   function applyServerClasses(result) {
     setServerClasses(result.rombel);
@@ -86,7 +154,9 @@ export default function WaliKelasPage() {
 
   useEffect(() => {
     if (!isSuperAdmin) return;
+    if (recoveryScope !== scopeKey) { setWaliReady(false); return; }
     if (waliUncertain || waliConflict) { setWaliReady(false); return; }
+    if (skipConflictReload.current) { skipConflictReload.current = false; return; }
     const controller = new AbortController();
     setWaliReady(false);
     setWaliLoadError(false);
@@ -107,7 +177,85 @@ export default function WaliKelasPage() {
     return () => controller.abort();
   // The period is selected by the existing report settings.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuperAdmin, currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList, waliUncertain, waliConflict]);
+  }, [isSuperAdmin, currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester, setClassesList, waliUncertain, waliConflict, recoveryScope, scopeKey]);
+
+  async function checkPendingWali(retry = false) {
+    if (!pendingWaliKey || checkingWali || recoveryScope !== scopeKey) return;
+    if (retry && !pendingWaliRequest) return;
+    const scope = scopeKey;
+    setCheckingWali(true);
+    try {
+      const isImport = pendingWaliRequest?.kind === 'impor';
+      if (isImport && !retry) throw new Error('Ulangi proses impor yang sama untuk memeriksa hasil setiap baris.');
+      if (retry && !await confirmWaliPresence({classes:pendingWaliRequest.rows.map(row => isImport ? row.assignment?.rombel : row.rombel),periodId:pendingWaliRequest.periodId,scope,currentScope:() => scopeRef.current,dialog,showToast})) return;
+      if (!mountedRef.current || scopeRef.current !== scope) return;
+      const result = retry
+        ? await (isImport ? importWaliAssignments : saveWaliAssignments)(pendingWaliRequest.periodId, pendingWaliRequest.year, pendingWaliRequest.semester, pendingWaliRequest.rows, pendingWaliKey)
+        : await readAdminOperation(pendingWaliKey);
+      if (!mountedRef.current || scopeRef.current !== scope) return;
+      if (!retry && (result?.jenis !== 'wali.penugasan' || result.status !== 'selesai')) throw new Error('Hasil proses tidak cocok.');
+      if (!retry && pendingWaliRequest && result?.hasil?.updated !== pendingWaliRequest.rows.length) throw new Error('Jumlah hasil proses tidak cocok.');
+      if (retry) await rememberNewAccounts(result.baru || []);
+      if (!mountedRef.current || scopeRef.current !== scope) return;
+      clearWaliPending(window.localStorage, scope);
+      setPendingWaliKey(null);
+      setPendingWaliRequest(null);
+      setUncertainScopes(previous => ({ ...previous, [scope]: false }));
+      if (isImport) {
+        setImportRecoveryErrors([...(pendingWaliRequest.localErrors || []), ...waliImportErrors(result)].sort((a, b) => a.row - b.row));
+        setIsImportModalOpen(false);
+      }
+      refreshTeachers();
+      showToast(isImport && (pendingWaliRequest.localErrors?.length || waliImportErrors(result).length) ? 'Impor selesai; periksa baris yang gagal.' : 'Penyimpanan selesai. Daftar penugasan akan dimuat ulang.', isImport && (pendingWaliRequest.localErrors?.length || waliImportErrors(result).length) ? 'warning' : 'success');
+    } catch (error) {
+      if (mountedRef.current && scopeRef.current === scope) showToast(error.status === 404 ? 'Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima. Periksa kembali nanti.' : (error.message || 'Status proses belum dapat diperiksa.'), 'warning');
+    } finally { if (mountedRef.current) setCheckingWali(false); }
+  }
+
+  async function inspectLatestWali() {
+    const scope = scopeKey;
+    const contents = editContentsRef.current;
+    const proposed = bulkRows || (editingClass ? [
+      { rombel: editingClass.targetClassId, nama: editingClass.wali, telepon: editingClass.telp },
+      ...(!addingWali && editingClass.id !== editingClass.targetClassId ? [{ rombel: editingClass.id, nama: targetClass?.wali || '', telepon: targetClass?.telp || '' }] : []),
+    ] : []);
+    if (!proposed.length || proposed.some(row => !row.rombel)) { showToast('Pilih kelas terlebih dahulu.', 'warning'); return; }
+    setComparisonLoading(true);
+    try {
+      const periodId = await currentPeriod();
+      if (!periodId) throw new Error('Periode tidak ditemukan.');
+      const result = await readWaliClasses(periodId);
+      if (!mountedRef.current || scopeRef.current !== scope || editContentsRef.current !== contents) return;
+      const rows = proposed.map(row => {
+        if (bulkRows || addingWali || !editingClass || editingClass.id === editingClass.targetClassId || row.rombel !== editingClass.id) return row;
+        const destination = result.rombel.find(item => item.kode === editingClass.targetClassId);
+        return { ...row, nama: destination?.wali || '', telepon: destination?.telepon || '' };
+      });
+      setComparison({ scope, contents, classes: result.rombel, listAtFetch: serverClassesRef.current, rows: compareWaliAssignments(rows, result.rombel), mode: bulkRows ? 'bulk' : 'edit' });
+    } catch (error) {
+      if (mountedRef.current && scopeRef.current === scope) showToast(error.message || 'Data terbaru belum dapat dimuat.', 'warning');
+    } finally {
+      if (mountedRef.current) setComparisonLoading(false);
+    }
+  }
+
+  function acceptLatestWali() {
+    if (!comparisonIsCurrent(comparison, scopeRef.current, editContentsRef.current, serverClassesRef.current)) {
+      setComparison(null);
+      showToast('Isian atau daftar penugasan berubah. Bandingkan kembali data terbaru.', 'warning');
+      return;
+    }
+    const baseline = { classes: comparison.classes, scope: comparison.scope };
+    if (comparison.mode === 'bulk') bulkBaseline.current = baseline;
+    else editBaseline.current = baseline;
+    applyServerClasses({ rombel: comparison.classes });
+    setWaliReady(true);
+    if (waliConflict) {
+      skipConflictReload.current = true;
+      setConflictScopes(previous => ({ ...previous, [comparison.scope]: false }));
+    }
+    setComparison(null);
+  }
 
   async function saveToServer(rows, baseline = { classes: serverClasses, scope: scopeKey }) {
     if (savingWaliRef.current || !waliReady || waliUncertain || waliConflict) return false;
@@ -118,13 +266,25 @@ export default function WaliKelasPage() {
       const periodId = await currentPeriod();
       if (!mountedRef.current) return false;
       if (baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) { showToast('Data wali atau periode berubah. Buka kembali formulir sebelum menyimpan.', 'warning'); return false; }
+      setChoosingTeacher(true);
+      let allowed;
+      try { allowed = await confirmWaliPresence({classes:rows.map(row => row.rombel),periodId,scope:baseline.scope,currentScope:() => scopeRef.current,dialog,showToast}); }
+      finally { if (mountedRef.current) setChoosingTeacher(false); }
+      if (!allowed || !mountedRef.current || baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) return false;
       const pending = rows.map(row => {
         const current = baseline.classes.find(item => item.kode === row.rombel);
         return { ...row, kode_wali_asal: current?.kode_guru || '', nama_wali_asal: current?.wali || '', telepon_asal: current?.telepon || '' };
       });
       for (;;) {
+        const operationKey = newOperationKey();
+        const request = { periodId, year: schoolSettings.tahunAjaran, semester: schoolSettings.semester, rows: pending.map(row => ({ ...row })) };
+        writeWaliPending(window.localStorage, baseline.scope, operationKey, request);
+        setPendingWaliKey(operationKey);
+        setPendingWaliRequest(request);
         try {
-          const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending);
+          const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending, operationKey);
+          clearWaliPending(window.localStorage, baseline.scope);
+          if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
           if (!mountedRef.current) return false;
           if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
           if (baseline.scope !== scopeRef.current) { showToast('Penugasan tersimpan pada periode sebelumnya. Periksa kembali data periode tersebut.', 'warning'); return false; }
@@ -150,6 +310,10 @@ export default function WaliKelasPage() {
             return { classes: null, pending };
           }
         } catch (error) {
+          if (error.status && error.status !== 408 && error.status < 500) {
+            clearWaliPending(window.localStorage, baseline.scope);
+            if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
+          }
           if (!mountedRef.current) return false;
           if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
           if (baseline.scope !== scopeRef.current) {
@@ -171,7 +335,13 @@ export default function WaliKelasPage() {
           const { candidates, row } = error.details || {};
           if (!Array.isArray(candidates) || !candidates.length || !pending[row - 1]) throw error;
           const choices = candidates.map((item, index) => `${index + 1}. ${item.nama} (kode: ${item.kode})`).join('\n');
-          const answer = await dialog.open({ title: 'Pilih Guru', message: `Nama wali pada baris ${row} cocok dengan beberapa guru.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+          let answer;
+          setChoosingTeacher(true);
+          try {
+            answer = await dialog.open({ title: 'Pilih Guru', message: `Nama wali pada baris ${row} cocok dengan beberapa guru.\n${choices}`, input: 'Nomor guru', confirmLabel: 'Pilih Guru' });
+          } finally {
+            if (mountedRef.current) setChoosingTeacher(false);
+          }
           if (!mountedRef.current || baseline.scope !== scopeRef.current) return false;
           if (answer === null) return false;
           const index = Number(answer) - 1;
@@ -221,7 +391,7 @@ export default function WaliKelasPage() {
   const pageClasses = filteredClasses.slice(startIndex, startIndex + pageSize);
   const targetClass = allClasses.find(c => c.id === editingClass?.targetClassId);
   const targetLevels = [...new Set(allClasses.map(c => c.tingkat))].sort();
-  const targetSections = allClasses.filter(c => c.tingkat === editingClass?.targetLevel && (!addingWali || !c.wali));
+  const targetSections = allClasses.filter(c => c.tingkat === editingClass?.targetLevel && (!addingWali || !c.wali || c.id === editingClass?.targetClassId));
   const isMovingAssignment = !addingWali && targetClass && targetClass.id !== editingClass.id;
 
   function changePage(page) {
@@ -258,17 +428,68 @@ export default function WaliKelasPage() {
     }
   };
 
-  const handleImportWali = async (items) => {
-    if (importStale) return false;
-    if (items.some(item => !allClasses.some(cls => cls.id === item.kelas))) { showToast('Ada kelas yang tidak tersedia di master kelas. Periksa file sebelum mengimpor.', 'warning'); return false; }
-    const rows = items.map(item => ({ rombel: item.kelas, nama: item.wali, telepon: item.telp }));
-    if (!rows.length) { showToast('Tidak ada rombel yang cocok untuk diimpor.', 'warning'); return false; }
-    const saved = await saveToServer(rows, importBaseline.current);
-    if (!saved) return false;
-    bulkImportWaliKelas(items);
-    if (saved.classes) applyServerClasses(saved.classes);
-    else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
-    return true;
+  const handleImportWali = async (items, localErrors = []) => {
+    const baseline = importBaseline.current;
+    if (importStale || savingWaliRef.current || !waliReady || waliUncertain || waliConflict || !items.length) return false;
+    if (!baseline || baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) return false;
+    savingWaliRef.current = true;
+    setSavingWali(true);
+    try {
+      const periodId = await currentPeriod();
+      if (!mountedRef.current || baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) return false;
+      setChoosingTeacher(true);
+      let allowed;
+      try { allowed = await confirmWaliPresence({classes:items.map(item => item.kelas),periodId,scope:baseline.scope,currentScope:() => scopeRef.current,dialog,showToast}); }
+      finally { if (mountedRef.current) setChoosingTeacher(false); }
+      if (!allowed || !mountedRef.current || baseline.classes !== serverClassesRef.current || baseline.scope !== scopeRef.current) return false;
+      const rows = items.map(item => {
+        const current = baseline.classes.find(entry => entry.kode === item.kelas);
+        return { row: item.row, assignment: { rombel: item.kelas, nama: item.wali, telepon: item.telp, kode_wali_asal: current?.kode_guru || '', nama_wali_asal: current?.wali || '', telepon_asal: current?.telepon || '' } };
+      });
+      const operationKey = newOperationKey();
+      const request = { kind: 'impor', periodId, year: schoolSettings.tahunAjaran, semester: schoolSettings.semester, rows, localErrors };
+      writeWaliPending(window.localStorage, baseline.scope, operationKey, request);
+      setPendingWaliKey(operationKey);
+      setPendingWaliRequest(request);
+      let result;
+      try {
+        result = await importWaliAssignments(periodId, request.year, request.semester, rows, operationKey);
+      } catch (error) {
+        if (error.status && error.status !== 408 && error.status < 500) {
+          clearWaliPending(window.localStorage, baseline.scope);
+          if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
+        } else {
+          setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
+          if (mountedRef.current && scopeRef.current === baseline.scope) setWaliReady(false);
+        }
+        throw error;
+      }
+      clearWaliPending(window.localStorage, baseline.scope);
+      if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
+      if (!mountedRef.current || scopeRef.current !== baseline.scope) return false;
+      refreshTeachers();
+      await rememberNewAccounts(result.baru);
+      if (!mountedRef.current || scopeRef.current !== baseline.scope) return false;
+      const errors = waliImportErrors(result);
+      try {
+        const savedPeriodId = periodId || await currentPeriod();
+        const classes = savedPeriodId ? await readWaliClasses(savedPeriodId) : { rombel: [] };
+        if (!mountedRef.current || scopeRef.current !== baseline.scope) return false;
+        importBaseline.current = { classes: classes.rombel, scope: baseline.scope };
+        applyServerClasses(classes);
+      } catch {
+        setWaliReady(false);
+        setWaliLoadError(true);
+        showToast('Impor selesai, tetapi daftar belum dapat dimuat ulang.', 'warning');
+      }
+      return { errors };
+    } catch (error) {
+      if (mountedRef.current && scopeRef.current === baseline.scope) showToast(error.message || 'Hasil impor belum dapat dipastikan. Ulangi proses yang sama.', 'warning');
+      return false;
+    } finally {
+      savingWaliRef.current = false;
+      if (mountedRef.current) setSavingWali(false);
+    }
   };
 
   const openBulkEdit = () => {
@@ -341,14 +562,19 @@ export default function WaliKelasPage() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'PENUGASAN WALI KELAS');
     XLSX.writeFile(wb, 'DAFTAR_PENUGASAN_WALI_KELAS.xlsx');
+    recordBrowserActivity('unduh_wali').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
     showToast('File penugasan wali kelas berhasil diexport ke Excel!', 'success');
   };
 
   return (
     <div className="space-y-4">
       {dialog.modal}
-      {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Hasil penyimpanan belum dapat dipastikan. Muat ulang halaman dan periksa penugasan sebelum mencoba lagi.</p>}
+      {isSuperAdmin && waliPresenceError && <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">Status aktif Wali tidak dapat dimuat; status diperiksa kembali sebelum perubahan.</p>}
+      {savingWali && !choosingTeacher && <div ref={savingDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-live="polite" aria-label="Menyimpan penugasan wali" className="fixed inset-0 z-[100000] grid place-items-center bg-slate-950/60 p-4"><div className="rounded-2xl bg-white px-8 py-6 text-center text-slate-800 shadow-2xl"><strong>Menyimpan penugasan wali</strong><p className="mt-2 text-sm">Mohon tunggu sampai penyimpanan selesai.</p></div></div>}
+      {waliUncertain && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><p>Hasil penyimpanan belum dapat dipastikan. {pendingWaliRequest?.kind === 'impor' ? 'Ulangi proses yang sama untuk memperoleh hasil setiap baris.' : 'Periksa status atau ulangi proses yang sama sebelum mengubah penugasan lagi.'}</p>{pendingWaliKey && <div className="mt-2 flex gap-2">{pendingWaliRequest?.kind !== 'impor' && <button type="button" className="module-control" disabled={checkingWali || savingWali} onClick={() => checkPendingWali(false)}>{checkingWali ? 'Memeriksa...' : 'Periksa Status'}</button>}{pendingWaliRequest && <button type="button" className="module-control" disabled={checkingWali || savingWali} onClick={() => checkPendingWali(true)}>{checkingWali ? 'Memeriksa...' : 'Ulangi Proses'}</button>}</div>}</div>}
+      {importRecoveryErrors.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><p className="font-bold">Baris impor yang gagal setelah pemulihan:</p><ul className="mt-2 max-h-32 overflow-y-auto space-y-1">{importRecoveryErrors.map(item => <li key={item.row}>Baris {item.row}: {item.message}</li>)}</ul><button type="button" className="module-control mt-2" onClick={() => setImportRecoveryErrors([])}>Tutup</button></div>}
       {waliConflict && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Penugasan wali telah berubah. Muat ulang halaman dan periksa data sebelum mencoba lagi.</p>}
+      {duplicates.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><p className="font-bold">Penugasan wali ganda pada periode ini perlu diperiksa:</p><ul className="mt-2 space-y-1">{duplicates.map(item => <li key={item.kode}>{item.nama || item.kode}: kelas {item.kelas.join(', ')}</li>)}</ul><p className="mt-2">Periksa dan ubah penugasan secara manual; sistem tidak memilih kelas secara otomatis.</p></div>}
       {/* Header Info */}
       <div className="module-panel space-y-3">
         <ModuleHeading
@@ -472,7 +698,7 @@ export default function WaliKelasPage() {
       </div>
 
       {/* Konfirmasi Hapus Massal */}
-      {bulkRows && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form onSubmit={saveBulkEdit} role="dialog" aria-modal="true" aria-labelledby="bulk-wali-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs"><h2 id="bulk-wali-title" className="text-base font-black">Edit Wali Kelas Terpilih</h2><div className="min-h-0 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Nama Wali Kelas</th><th>No. Telepon</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td><input required maxLength={160} aria-label={`Nama wali ${row.rombel}`} className="module-control w-full" value={row.nama} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama: event.target.value } : item))} /></td><td><input aria-label={`Telepon wali ${row.rombel}`} className="module-control w-full" value={row.telepon} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, telepon: event.target.value } : item))} /></td></tr>)}</tbody></table></div><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={savingWali} onClick={() => setBulkRows(null)}>Batal</button><button type="submit" disabled={savingWali || waliUncertain || waliConflict} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Simpan Perubahan</button></div></form></div>}
+      {bulkRows && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form onSubmit={saveBulkEdit} role="dialog" aria-modal="true" aria-labelledby="bulk-wali-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs"><h2 id="bulk-wali-title" className="text-base font-black">Edit Wali Kelas Terpilih</h2>{(waliConflict || bulkBaseline.current?.classes !== serverClasses) && <div role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">Penugasan berubah. <button type="button" disabled={comparisonLoading || savingWali} onClick={inspectLatestWali} className="font-bold underline">{comparisonLoading ? "Memuat..." : "Lihat Data Terbaru"}</button></div>}<div className="min-h-0 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Nama Wali Kelas</th><th>No. Telepon</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td><input required maxLength={160} aria-label={`Nama wali ${row.rombel}`} className="module-control w-full" value={row.nama} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama: event.target.value } : item))} /></td><td><input aria-label={`Telepon wali ${row.rombel}`} className="module-control w-full" value={row.telepon} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, telepon: event.target.value } : item))} /></td></tr>)}</tbody></table></div><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={savingWali} onClick={() => setBulkRows(null)}>Batal</button><button type="submit" disabled={savingWali || waliUncertain || waliConflict} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Simpan Perubahan</button></div></form></div>}
       {confirmBulkDelete && selectedIds.length > 0 && (
         <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 font-semibold text-rose-800">
@@ -557,7 +783,7 @@ export default function WaliKelasPage() {
                     />
                   </td>
                   <td className="text-center font-mono font-semibold text-slate-500">{startIndex + idx + 1}</td>
-                  <td className="text-center font-black text-brand-700 bg-brand-50/50">{cls.nama}</td>
+                  <td className="text-center font-black text-brand-700 bg-brand-50/50">{cls.nama}{isSuperAdmin && waliPresence.includes(cls.id) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">Wali aktif</span>}</td>
                   <td className="font-bold text-slate-800">
                     <div className="flex items-center gap-1.5">
                       <i className="fa-solid fa-chalkboard-user text-slate-400 text-xs"></i>
@@ -646,6 +872,17 @@ export default function WaliKelasPage() {
         />
       </div>
 
+      {comparison && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/80 p-4">
+        <section role="dialog" aria-modal="true" aria-labelledby="wali-comparison-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs">
+          <h2 id="wali-comparison-title" className="text-base font-black">Bandingkan Penugasan Wali</h2>
+          <p>Periksa data terbaru dan isian Anda. Setelah diterapkan, periksa kembali isian sebelum menyimpan.</p>
+          <div className="overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Data terbaru</th><th>Isian Anda</th></tr></thead><tbody>
+            {comparison.rows.map(row => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td>{row.missing ? 'Kelas tidak tersedia' : <>{row.currentName || 'Belum ditugaskan'}<br />{row.currentPhone || '—'}</>}</td><td>{row.proposedName || 'Belum ditugaskan'}<br />{row.proposedPhone || '—'}</td></tr>)}
+          </tbody></table></div>
+          <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={() => setComparison(null)}>Kembali</button><button type="button" disabled={comparison.rows.some(row => row.missing)} onClick={acceptLatestWali} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Gunakan Data Terbaru</button></div>
+        </section>
+      </div>}
+
       {/* Modal Edit Penugasan Wali Kelas */}
       {editingClass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
@@ -665,8 +902,7 @@ export default function WaliKelasPage() {
 
             <form onSubmit={handleSaveEditWali} className="space-y-3 text-xs">
               {waliUncertain && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Hasil penyimpanan belum dapat dipastikan. Tutup formulir, muat ulang halaman, dan periksa penugasan sebelum mencoba lagi.</p>}
-              {waliConflict && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Penugasan wali telah berubah. Catat isian, tutup formulir, lalu muat ulang halaman sebelum mencoba lagi.</p>}
-              {editStale && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Data wali atau periode berubah. Catat isian, tutup dan buka kembali formulir sebelum menyimpan.</p>}
+              {(waliConflict || editStale) && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">Penugasan berubah. Bandingkan data terbaru dengan isian Anda sebelum menyimpan. <button type="button" disabled={comparisonLoading || savingWali} onClick={inspectLatestWali} className="ml-2 font-bold underline">{comparisonLoading ? 'Memuat...' : 'Lihat Data Terbaru'}</button></div>}
               {savingWali && <p role="status" className="text-brand-700">Menyimpan penugasan wali...</p>}
               <fieldset disabled={savingWali}>
                 <legend className="text-[11px] font-bold text-slate-600 mb-2">

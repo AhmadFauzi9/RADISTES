@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDknAverage, dknAverageFormula, dknLegacySubjectKey, dknTemplateColumns, isDknSummaryRow, readDknTemplateValues, readDknRows, validateDknStudentIdentities } from '../src/lib/dknScores.js';
+import { calculateDknAverage, dknAverageFormula, dknLegacySubjectKey, dknTemplateColumns, findDknIdentityErrors, isDknExample, isDknSummaryRow, readDknTemplateValues, readDknRows, validateDknStudentIdentities } from '../src/lib/dknScores.js';
 import { createRequire } from 'node:module';
 const XLSX = createRequire(import.meta.url)('xlsx');
+
+test('penanda file contoh dikenali tanpa menolak file biasa', () => {
+  assert.equal(isDknExample([['DAFTAR NILAI'], ['Data Contoh - Jangan Diimpor']]), true);
+  assert.equal(isDknExample([['DAFTAR NILAI'], ['NIS', 'NAMA'], ['001', 'SISWA CONTOH']]), false);
+});
 
 test('rata-rata DKN menerima nol dan mengabaikan UH kosong', () => {
   assert.equal(calculateDknAverage(0, [50, '', null, '', '']), 25);
@@ -98,4 +103,19 @@ test('identitas DKN menolak NIS tidak dikenal, ganda dan nama ambigu', () => {
   assert.equal(validateDknStudentIdentities([{nis:'999',sourceRow:8}], roster), 8);
   assert.equal(validateDknStudentIdentities([{nis:'00001',sourceRow:4},{nis:'00001',sourceRow:9}], roster), 9);
   assert.equal(validateDknStudentIdentities([{nama:'Siswa Uji',sourceRow:7}], roster, true), 7);
+});
+
+test('laporan identitas DKN memuat semua baris, NIS dan penyebab', () => {
+  const roster = [{ id: 1, nis: '00001', nama: 'Siswa Satu' }, { id: 2, nis: '00002', nama: 'Nama Sama' }, { id: 3, nis: '00003', nama: 'Nama Sama' }];
+  const rows = [{ nis: '00001', nama: 'Siswa Satu', sourceRow: 7 }, { nis: '99999', nama: 'Tidak Ada', sourceRow: 8 }, { nis: '00001', nama: 'Siswa Satu', sourceRow: 12 }, { nis: '', nama: 'Nama Sama', sourceRow: 15 }, { nis: '88888', nama: 'Lain', row: 18 }];
+  const errors = findDknIdentityErrors(rows, roster);
+  assert.deepEqual(errors.map(item => [item.row, item.nis]), [[8, '99999'], [12, '00001'], [15, ''], [18, '88888']]);
+  assert.match(errors[0].reason, /tidak ditemukan/);
+  assert.match(errors[1].reason, /baris 7/);
+  assert.match(errors[2].reason, /NIS kosong/);
+  assert.match(findDknIdentityErrors([{ nis: '', nama: 'Nama Sama', sourceRow: 15 }], roster, true)[0].reason, /lebih dari satu/);
+  assert.deepEqual(findDknIdentityErrors([{ nis: '', nama: 'Siswa Satu', sourceRow: 7 }], roster, true), []);
+  const unknownDuplicate = findDknIdentityErrors([{ nis: '99999', sourceRow: 8 }, { nis: '99999', sourceRow: 10 }], roster);
+  assert.match(unknownDuplicate[1].reason, /tidak ditemukan/);
+  assert.match(unknownDuplicate[1].reason, /baris 8/);
 });

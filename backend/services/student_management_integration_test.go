@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"radistes/backend/helper"
 	"radistes/backend/middleware"
@@ -52,6 +53,58 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if err = migrations.Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	idempotentSettings := map[string]string{"namaMadrasah": "Sekolah Sintetis"}
+	if _, err = db.ExecContext(ctx, `INSERT INTO akun(id,username,nama,is_admin,salt,password_hash) VALUES (1,'admin-master-uji-1','Admin Uji 1',TRUE,?,?),(2,'admin-master-uji-2','Admin Uji 2',TRUE,?,?)`, make([]byte, 16), make([]byte, 32), make([]byte, 16), make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	const processKey = "uji_pengaturan_123456"
+	savedRevision, err := services.SaveReportSettingsOnce(ctx, db, 1, processKey, idempotentSettings, 0)
+	if err != nil || savedRevision != 1 {
+		t.Fatalf("first settings save: revision=%d error=%v", savedRevision, err)
+	}
+	savedRevision, err = services.SaveReportSettingsOnce(ctx, db, 1, processKey, idempotentSettings, 0)
+	if err != nil || savedRevision != 1 {
+		t.Fatalf("settings replay: revision=%d error=%v", savedRevision, err)
+	}
+	if _, err = services.SaveReportSettingsOnce(ctx, db, 1, processKey, map[string]string{"namaMadrasah": "Lain"}, 0); err == nil {
+		t.Fatal("same process key accepted different settings")
+	}
+	if _, err = services.SaveReportSettingsOnce(ctx, db, 2, processKey, idempotentSettings, 0); err == nil {
+		t.Fatal("different account bypassed revision check")
+	}
+	var actualSettingsRevision uint64
+	if err = db.QueryRowContext(ctx, "SELECT revisi FROM pengaturan_raport WHERE id=1").Scan(&actualSettingsRevision); err != nil || actualSettingsRevision != 1 {
+		t.Fatalf("settings mutation repeated: revision=%d error=%v", actualSettingsRevision, err)
+	}
+	type settingsResult struct {
+		revision uint64
+		err      error
+	}
+	results := make(chan settingsResult, 2)
+	startConcurrent := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		go func() {
+			<-startConcurrent
+			revision, saveErr := services.SaveReportSettingsOnce(ctx, db, 1, "proses_bersamaan_123", idempotentSettings, 1)
+			results <- settingsResult{revision, saveErr}
+		}()
+	}
+	close(startConcurrent)
+	for i := 0; i < 2; i++ {
+		outcome := <-results
+		if outcome.err != nil || outcome.revision != 2 {
+			t.Fatalf("concurrent settings replay: %+v", outcome)
+		}
+	}
+	if err = db.QueryRowContext(ctx, "SELECT revisi FROM pengaturan_raport WHERE id=1").Scan(&actualSettingsRevision); err != nil || actualSettingsRevision != 2 {
+		t.Fatalf("concurrent settings applied twice: revision=%d error=%v", actualSettingsRevision, err)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM pengaturan_raport_bagian WHERE pengaturan_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE pengaturan_raport SET data_json='{}',revisi=0 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = services.SaveSubjectCatalog(ctx, db, []services.SubjectCatalogItem{{ID: "ipa", Name: "IPA", Code: "IPA", Active: true}}, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +119,139 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatalf("repeat migrations: %v", err)
 	}
 	if _, err = db.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES ('2026/2027');"); err != nil {
+		t.Fatal(err)
+	}
+	var firstYear uint64
+	if err = db.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama='2026/2027'").Scan(&firstYear); err != nil {
+		t.Fatal(err)
+	}
+	secondYearResult, err := db.ExecContext(ctx, "INSERT INTO tahun_ajaran (nama) VALUES ('2027/2028')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondYearID, err := secondYearResult.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = services.ActivateAcademicYear(ctx, db, 1, firstYear, "aktif_tahun_pertama_123"); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.ActivateAcademicYear(ctx, db, 2, uint64(secondYearID), "aktif_tahun_kedua_1234"); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.ActivateAcademicYear(ctx, db, 1, firstYear, "aktif_tahun_pertama_123"); err != nil {
+		t.Fatal(err)
+	}
+	var activeYear uint64
+	if err = db.QueryRowContext(ctx, "SELECT tahun_ajaran_id FROM pengaturan_tahun_ajaran WHERE id=1").Scan(&activeYear); err != nil || activeYear != uint64(secondYearID) {
+		t.Fatalf("replay changed active year: %d %v", activeYear, err)
+	}
+	if err = services.ActivateAcademicYear(ctx, db, 1, uint64(secondYearID), "aktif_tahun_pertama_123"); err == nil {
+		t.Fatal("activation accepted a reused key with different year")
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM pengaturan_tahun_ajaran WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM tahun_ajaran WHERE id=?", secondYearID); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.AddAcademicYearOnce(ctx, db, 1, "tambah_tahun_uji_1234", "2028/2029"); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.AddAcademicYearOnce(ctx, db, 1, "tambah_tahun_uji_1234", "2028/2029"); err != nil {
+		t.Fatalf("year replay: %v", err)
+	}
+	if err = services.AddAcademicYearOnce(ctx, db, 1, "tambah_tahun_uji_1234", "2029/2030"); err == nil {
+		t.Fatal("year key accepted different payload")
+	}
+	if result, e := services.CloseMasterOperation(ctx, db, 1, "tambah_tahun_uji_1234"); e != nil || result["status"] != "selesai" || result["jenis"] != "tahun_ajaran.tambah" {
+		t.Fatalf("close committed master: %#v %v", result, e)
+	}
+	const cancelledMasterKey = "master_dibatalkan_uji_001"
+	for i := 0; i < 2; i++ {
+		if result, e := services.CloseMasterOperation(ctx, db, 1, cancelledMasterKey); e != nil || result["status"] != "dibatalkan" {
+			t.Fatalf("close pending master: %#v %v", result, e)
+		}
+	}
+	if e := services.AddAcademicYearOnce(ctx, db, 1, cancelledMasterKey, "2091/2092"); e == nil {
+		t.Fatal("cancelled delayed master accepted")
+	}
+	const runningMasterKey = "master_berjalan_uji_001"
+	tx, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var lockedAccount uint64
+	if e = tx.QueryRowContext(ctx, `SELECT id FROM akun WHERE id=1 FOR UPDATE`).Scan(&lockedAccount); e != nil {
+		t.Fatal(e)
+	}
+	op := services.IdempotentOperation{AccountID: 1, Key: runningMasterKey, Kind: "tahun_ajaran.tambah", Payload: []byte(`"2092/2093"`)}
+	if _, _, e = services.BeginIdempotentOperation(ctx, tx, op); e != nil {
+		t.Fatal(e)
+	}
+	if e = services.CompleteIdempotentOperation(ctx, tx, op, json.RawMessage(`{"ok":true}`)); e != nil {
+		t.Fatal(e)
+	}
+	closed := make(chan map[string]any, 1)
+	closeErrors := make(chan error, 1)
+	go func() {
+		result, err := services.CloseMasterOperation(ctx, db, 1, runningMasterKey)
+		closed <- result
+		closeErrors <- err
+	}()
+	select {
+	case <-closed:
+		t.Fatal("master cancellation did not wait for running transaction")
+	case <-time.After(150 * time.Millisecond):
+	}
+	if e = tx.Commit(); e != nil {
+		t.Fatal(e)
+	}
+	if result, e := <-closed, <-closeErrors; e != nil || result["status"] != "selesai" {
+		t.Fatalf("close running master: %#v %v", result, e)
+	}
+	if _, e := services.CloseMasterOperation(ctx, db, 0, cancelledMasterKey); e == nil {
+		t.Fatal("invalid account closed master")
+	}
+	if _, e := db.ExecContext(ctx, `UPDATE akun SET aktif=FALSE WHERE id=2`); e != nil {
+		t.Fatal(e)
+	}
+	if e := services.ActivateAcademicYear(ctx, db, 2, uint64(secondYearID), "aktif_tahun_kedua_1234"); !errors.Is(e, services.ErrGradeForbidden) {
+		t.Fatalf("inactive admin replay: %v", e)
+	}
+	if _, e := db.ExecContext(ctx, `UPDATE akun SET aktif=TRUE WHERE id=2`); e != nil {
+		t.Fatal(e)
+	}
+	if err = services.AddMasterClassOnce(ctx, db, 1, "tambah_kelas_uji_1234", "2026/2027", "9Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.AddMasterClassOnce(ctx, db, 1, "tambah_kelas_uji_1234", "2026/2027", "9Z"); err != nil {
+		t.Fatalf("class add replay: %v", err)
+	}
+	var oldClassID uint64
+	if err = db.QueryRowContext(ctx, "SELECT id FROM master_kelas WHERE kode='9Z'").Scan(&oldClassID); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.DeleteMasterClassOnce(ctx, db, 1, "hapus_kelas_uji_12345", fmt.Sprint(oldClassID)); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.AddMasterClassOnce(ctx, db, 1, "tambah_kelas_baru_123", "2026/2027", "9Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err = services.DeleteMasterClassOnce(ctx, db, 1, "hapus_kelas_uji_12345", fmt.Sprint(oldClassID)); err != nil {
+		t.Fatalf("class deletion replay: %v", err)
+	}
+	var classCount int
+	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM master_kelas WHERE kode='9Z'").Scan(&classCount); err != nil || classCount != 1 {
+		t.Fatalf("replay affected new class: %d %v", classCount, err)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM master_kelas WHERE kode='9Z'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM tahun_ajaran WHERE nama='2028/2029'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `DELETE FROM akun WHERE id IN (1,2)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = db.ExecContext(ctx, "INSERT INTO master_kelas (kode) VALUES ('7A'),('7B'),('7C')"); err != nil {
@@ -174,14 +360,14 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldRoster, err := models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID)
-	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != "Siswa Uji" || oldRoster[0].NamaOrangTua != "" {
-		t.Fatalf("locked period identity changed: %+v %v", oldRoster, err)
+	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != "Nama Baru" || oldRoster[0].NamaOrangTua != newParent {
+		t.Fatalf("locked period identity not corrected: %+v %v", oldRoster, err)
 	}
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, true); err != nil {
 		t.Fatal(err)
 	}
 	oldRoster, err = models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID)
-	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != "Siswa Uji" {
+	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != "Nama Baru" {
 		t.Fatalf("repeated lock replaced snapshot: %+v %v", oldRoster, err)
 	}
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, false); err != nil {
@@ -200,8 +386,8 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldRoster, err = models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID)
-	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != "Nama Baru" || oldRoster[0].NamaOrangTua != newParent {
-		t.Fatalf("relock did not refresh snapshot: %+v %v", oldRoster, err)
+	if err != nil || len(oldRoster) != 1 || oldRoster[0].Nama != input.Name || oldRoster[0].NamaOrangTua != "" {
+		t.Fatalf("locked snapshot did not follow identity correction: %+v %v", oldRoster, err)
 	}
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, false); err != nil {
 		t.Fatal(err)
@@ -214,6 +400,14 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	}
 	if roster, e := models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID); e == nil || roster != nil {
 		t.Fatalf("missing locked identity returned current identity: %+v %v", roster, e)
+	}
+	missingCorrection := "Tidak Boleh Disimpan"
+	if e := services.EditStudent(ctx, db, models.Account{Admin: true}, studentID, classID, periodID, models.Biodata{TempatLahir: &missingCorrection}, nil); e == nil || !strings.Contains(e.Error(), "Salinan identitas") {
+		t.Fatalf("missing locked identity allowed correction: %v", e)
+	}
+	var currentBirthplace sql.NullString
+	if err = db.QueryRowContext(ctx, "SELECT tempat_lahir FROM siswa WHERE id=?", studentID).Scan(&currentBirthplace); err != nil || currentBirthplace.String == missingCorrection {
+		t.Fatalf("failed correction changed biodata: %+v %v", currentBirthplace, err)
 	}
 	if _, err = db.ExecContext(ctx, `INSERT INTO identitas_siswa_terkunci (periode_id,rombel_id,siswa_id,nis,nisn,nama,lp,keterangan,tempat_lahir,tanggal_lahir,nama_orang_tua)
 		SELECT k.periode_id,k.rombel_id,k.siswa_id,s.nis,s.nisn,s.nama,s.lp,s.keterangan,s.tempat_lahir,s.tanggal_lahir,s.nama_orang_tua
@@ -230,19 +424,37 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if ok, err := services.EndStudentMembership(ctx, db, studentID, classID, periodID); err == nil || ok {
 		t.Fatal("ended membership in locked class")
 	}
-	if err = services.EditStudent(ctx, db, models.Account{Admin: true}, studentID, classID, periodID, models.Biodata{}, &services.StudentInput{Name: "Ubah", Gender: "L"}); err == nil {
-		t.Fatal("edited identity in locked class")
+	if err = services.EditStudent(ctx, db, models.Account{Admin: true}, studentID, classID, periodID, models.Biodata{}, &services.StudentInput{Name: input.Name, Gender: "L"}); err != nil {
+		t.Fatalf("edit identity in locked class: %v", err)
 	}
 	lockedPlace := "Kota Uji"
 	lockedBiodata := models.Biodata{TempatLahir: &lockedPlace}
-	if err = services.EditStudent(ctx, db, account, studentID, classID, periodID, lockedBiodata, nil); err == nil {
-		t.Fatal("edited biodata in locked class")
+	if err = services.EditStudent(ctx, db, account, studentID, classID, periodID, lockedBiodata, nil); err != nil {
+		t.Fatalf("edit biodata in locked class: %v", err)
 	}
-	if err = services.SaveBiodata(ctx, db, account, studentID, classID, periodID, lockedBiodata); err == nil {
-		t.Fatal("saved biodata in locked class")
+	if err = services.SaveBiodata(ctx, db, account, studentID, classID, periodID, lockedBiodata); err != nil {
+		t.Fatalf("save biodata in locked class: %v", err)
 	}
-	if _, err = services.ImportBiodata(ctx, db, models.Account{Admin: true}, periodID, []services.BiodataRow{{NIS: "00001", Rombel: "7A", Biodata: lockedBiodata}}); err == nil {
-		t.Fatal("imported biodata in locked class")
+	if _, err = services.ImportBiodata(ctx, db, models.Account{Admin: true}, periodID, []services.BiodataRow{{NIS: "00001", Rombel: "7A", Biodata: lockedBiodata}}); err != nil {
+		t.Fatalf("import biodata in locked class: %v", err)
+	}
+	// Two open edit dialogs based on the same biodata must not silently overwrite one another.
+	editResults := make(chan error, 2)
+	for _, value := range []string{"Kota Pertama", "Kota Kedua"} {
+		go func(place string) {
+			editResults <- services.EditStudentIfUnchanged(ctx, db, account, studentID, classID, periodID, models.Biodata{TempatLahir: &place}, nil, services.StudentEditExpectation{Biodata: models.Biodata{TempatLahir: &lockedPlace}})
+		}(value)
+	}
+	firstEdit, secondEdit := <-editResults, <-editResults
+	if !((firstEdit == nil && errors.Is(secondEdit, services.ErrStudentEditConflict)) || (secondEdit == nil && errors.Is(firstEdit, services.ErrStudentEditConflict))) {
+		t.Fatalf("concurrent edits: %v / %v", firstEdit, secondEdit)
+	}
+	var savedPlace, snapshotPlace string
+	if err = db.QueryRowContext(ctx, `SELECT s.tempat_lahir,i.tempat_lahir FROM siswa s JOIN identitas_siswa_terkunci i ON i.siswa_id=s.id AND i.periode_id=? AND i.rombel_id=? WHERE s.id=?`, periodID, classID, studentID).Scan(&savedPlace, &snapshotPlace); err != nil || savedPlace != snapshotPlace {
+		t.Fatalf("snapshot mismatch: %q %q %v", savedPlace, snapshotPlace, err)
+	}
+	if err = services.SaveBiodata(ctx, db, account, studentID, classID, periodID, lockedBiodata); err != nil {
+		t.Fatal(err)
 	}
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, false); err != nil {
 		t.Fatal(err)
@@ -305,12 +517,141 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if err != nil || revision != 1 {
 		t.Fatalf("save draft: %d %v", revision, err)
 	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'mapel-nilai-uji','Guru Uji',FALSE,?,?) ON DUPLICATE KEY UPDATE guru_id=VALUES(guru_id)`, mapelID, make([]byte, 16), make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT id FROM akun WHERE guru_id=?`, mapelID).Scan(&mapelAccount.ID); err != nil {
+		t.Fatal(err)
+	}
+	const draftKey = "draft-nilai-uji-001"
+	if saved, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{grade}, 1, draftKey); e != nil || saved != 1 {
+		t.Fatalf("idempotent grade save: %d %v", saved, e)
+	}
+	if saved, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{grade}, 1, draftKey); e != nil || saved != 1 {
+		t.Fatalf("grade save replay: %d %v", saved, e)
+	}
+	if _, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{{StudentID: studentID, STS: &fifty}}, 1, draftKey); !errors.Is(e, services.ErrOperationMismatch) {
+		t.Fatalf("changed payload accepted: %v", e)
+	}
+	if kind, _, e := services.ReadGradeOperation(ctx, db, mapelAccount, assignmentID, draftKey); e != nil || kind != "nilai.draft" {
+		t.Fatalf("read grade operation: %s %v", kind, e)
+	}
+	var concurrent sync.WaitGroup
+	startGrade := make(chan struct{})
+	gradeErrors := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		concurrent.Add(1)
+		go func() {
+			defer concurrent.Done()
+			<-startGrade
+			_, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{grade}, 1, "draft-bersamaan-001")
+			gradeErrors <- e
+		}()
+	}
+	close(startGrade)
+	concurrent.Wait()
+	close(gradeErrors)
+	for e := range gradeErrors {
+		if e != nil {
+			t.Fatalf("concurrent grade save: %v", e)
+		}
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE penugasan_guru_mapel SET aktif=FALSE WHERE id=?`, assignmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, e := services.ReadGradeOperation(ctx, db, mapelAccount, assignmentID, draftKey); !errors.Is(e, services.ErrGradeForbidden) {
+		t.Fatalf("revoked grade status: %v", e)
+	}
+	if _, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{grade}, 1, draftKey); !errors.Is(e, services.ErrGradeForbidden) {
+		t.Fatalf("revoked grade replay: %v", e)
+	}
+	if closed, e := services.CloseGradeOperation(ctx, db, mapelAccount, assignmentID, draftKey); e != nil || closed["status"] != "ditutup" {
+		t.Fatalf("close revoked grade: %+v %v", closed, e)
+	}
+	if _, err = db.ExecContext(ctx, `UPDATE penugasan_guru_mapel SET aktif=TRUE WHERE id=?`, assignmentID); err != nil {
+		t.Fatal(err)
+	}
+	const canceledGrade = "draft-dibatalkan-001"
+	for i := 0; i < 2; i++ {
+		if closed, e := services.CloseGradeOperation(ctx, db, mapelAccount, assignmentID, canceledGrade); e != nil || closed["status"] != "dibatalkan" {
+			t.Fatalf("close pending grade: %+v %v", closed, e)
+		}
+	}
+	if _, e := services.SaveGradeDraftOnce(ctx, db, mapelAccount, assignmentID, []services.GradeLine{grade}, 1, canceledGrade); !errors.Is(e, services.ErrOperationMismatch) {
+		t.Fatalf("late grade write accepted: %v", e)
+	}
+	// Hold an operation row open to verify closing waits for its transaction.
+	writing, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer writing.Rollback()
+	gradeOp := services.IdempotentOperation{AccountID: mapelAccount.ID, Key: "draft-proses-berjalan-001", Kind: "nilai.draft", Payload: []byte(`{"uji":true}`)}
+	if _, replay, e := services.BeginIdempotentOperation(ctx, writing, gradeOp); e != nil || replay {
+		t.Fatalf("reserve grade operation: %v %v", replay, e)
+	}
+	type closeOutcome struct {
+		result map[string]any
+		err    error
+	}
+	closeResult := make(chan closeOutcome, 1)
+	go func() {
+		result, err := services.CloseGradeOperation(ctx, db, mapelAccount, assignmentID, gradeOp.Key)
+		closeResult <- closeOutcome{result, err}
+	}()
+	select {
+	case result := <-closeResult:
+		t.Fatalf("close returned before commit: %+v", result)
+	case <-time.After(150 * time.Millisecond):
+	}
+	raw, e := json.Marshal(map[string]uint64{"penugasan_id": assignmentID, "revisi": 1})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = services.CompleteIdempotentOperation(ctx, writing, gradeOp, raw); e != nil {
+		t.Fatal(e)
+	}
+	if e = writing.Commit(); e != nil {
+		t.Fatal(e)
+	}
+	select {
+	case result := <-closeResult:
+		if result.err != nil || result.result["status"] != "selesai" {
+			t.Fatalf("close after commit: %+v", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("close did not complete after commit")
+	}
 	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nilai_leger WHERE siswa_id=?", studentID).Scan(&n); err != nil || n != 0 {
 		t.Fatal("draft changed ledger")
 	}
-	submission, err := services.SubmitGradeDraft(ctx, db, mapelAccount, assignmentID)
-	if err != nil || submission.Existing {
-		t.Fatalf("submit grade: %+v %v", submission, err)
+	type sendOutcome struct {
+		result services.SubmissionResult
+		err    error
+	}
+	concurrentSend := make(chan sendOutcome, 2)
+	sendStart := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		go func() {
+			<-sendStart
+			result, e := services.SubmitGradeDraftOnce(ctx, db, mapelAccount, assignmentID, 1, "kirim-bersamaan-001")
+			concurrentSend <- sendOutcome{result, e}
+		}()
+	}
+	close(sendStart)
+	sendA, sendB := <-concurrentSend, <-concurrentSend
+	if sendA.err != nil || sendB.err != nil || sendA.result.ID == 0 || sendA.result.ID != sendB.result.ID {
+		t.Fatalf("concurrent submission: %+v %+v", sendA, sendB)
+	}
+	submission := sendA.result
+	const submitKey = "kirim-nilai-uji-001"
+	firstSend, e := services.SubmitGradeDraftOnce(ctx, db, mapelAccount, assignmentID, 1, submitKey)
+	if e != nil || firstSend.ID != submission.ID || !firstSend.Existing {
+		t.Fatalf("record existing submission: %+v %v", firstSend, e)
+	}
+	secondSend, e := services.SubmitGradeDraftOnce(ctx, db, mapelAccount, assignmentID, 1, submitKey)
+	if e != nil || secondSend.ID != firstSend.ID {
+		t.Fatalf("submission replay: %+v %v", secondSend, e)
 	}
 	var average float64
 	if err = db.QueryRowContext(ctx, "SELECT nilai FROM nilai_leger WHERE siswa_id=? AND mapel_kode='ipa'", studentID).Scan(&average); err != nil || average != 25 {
@@ -514,10 +855,15 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := routes.New(db, false)
+	operationCounter := 0
 	call := func(method, path, token, body string) int {
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
+		}
+		if strings.HasPrefix(path, "/api/v1/siswa") && !strings.HasPrefix(path, "/api/v1/siswa/impor") && (method == http.MethodPost || method == http.MethodPatch || method == http.MethodDelete) {
+			operationCounter++
+			req.Header.Set("Idempotency-Key", fmt.Sprintf("student-http-uji-%08d", operationCounter))
 		}
 		if token != "" {
 			req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
@@ -525,6 +871,98 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
 		return res.Code
+	}
+	callKey := func(method, path, token, body, key string) int {
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Idempotency-Key", key)
+		if token != "" {
+			req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res.Code
+	}
+	for _, token := range []string{adminToken, waliToken} {
+		if got := call(http.MethodGet, "/api/v1/kapabilitas-operasi-siswa", token, ""); got != http.StatusOK {
+			t.Fatalf("student capability: %d", got)
+		}
+	}
+	if got := call(http.MethodGet, "/api/v1/kapabilitas-operasi-siswa", "", ""); got != http.StatusUnauthorized {
+		t.Fatalf("anonymous student capability: %d", got)
+	}
+	statusKey := "status_master_uji_12345"
+	createMaster := httptest.NewRequest(http.MethodPost, "/api/v1/master-kelas", strings.NewReader(`{"tahun_ajaran":"2026/2027","kode":"9Y"}`))
+	createMaster.Header.Set("Content-Type", "application/json")
+	createMaster.Header.Set("Idempotency-Key", statusKey)
+	createMaster.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: adminToken})
+	createMasterResult := httptest.NewRecorder()
+	handler.ServeHTTP(createMasterResult, createMaster)
+	if createMasterResult.Code != http.StatusOK {
+		t.Fatalf("create master for status: %d %s", createMasterResult.Code, createMasterResult.Body.String())
+	}
+	statusPath := "/api/v1/admin/operasi/" + statusKey
+	opStatusRequest := httptest.NewRequest(http.MethodGet, statusPath, nil)
+	opStatusRequest.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: adminToken})
+	statusResult := httptest.NewRecorder()
+	handler.ServeHTTP(statusResult, opStatusRequest)
+	if statusResult.Code != http.StatusOK || !strings.Contains(statusResult.Body.String(), `"status":"selesai"`) {
+		t.Fatalf("read committed operation: %d %s", statusResult.Code, statusResult.Body.String())
+	}
+	closeMasterPath := "/api/v1/admin/operasi-master/" + statusKey + "/tutup"
+	if got := call(http.MethodPost, closeMasterPath, waliToken, ""); got != http.StatusForbidden {
+		t.Fatalf("wali closed master operation: %d", got)
+	}
+	if got := call(http.MethodPost, closeMasterPath, "", ""); got != http.StatusUnauthorized {
+		t.Fatalf("anonymous closed master operation: %d", got)
+	}
+	if got := call(http.MethodPost, closeMasterPath, adminToken, ""); got != http.StatusOK {
+		t.Fatalf("admin closed committed master operation: %d", got)
+	}
+	if got := call(http.MethodGet, statusPath, waliToken, ""); got != http.StatusForbidden {
+		t.Fatalf("wali read admin operation: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/admin/operasi/proses_tidak_ada_123", adminToken, ""); got != http.StatusNotFound {
+		t.Fatalf("unknown operation: %d", got)
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM master_kelas WHERE kode='9Y'"); err != nil {
+		t.Fatal(err)
+	}
+	var usedMasterClass uint64
+	if err = db.QueryRowContext(ctx, "SELECT id FROM master_kelas WHERE kode='7A'").Scan(&usedMasterClass); err != nil {
+		t.Fatal(err)
+	}
+	masterDeletePath := fmt.Sprintf("/api/v1/master-kelas/%d", usedMasterClass)
+	for _, test := range []struct {
+		token  string
+		status int
+	}{{"", http.StatusUnauthorized}, {waliToken, http.StatusForbidden}, {mapelToken, http.StatusForbidden}, {adminToken, http.StatusConflict}} {
+		req := httptest.NewRequest(http.MethodDelete, masterDeletePath, nil)
+		req.Header.Set("Idempotency-Key", "uji_hapus_terpakai_123")
+		if test.token != "" {
+			req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: test.token})
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != test.status {
+			t.Fatalf("used master class deletion status=%d want=%d", res.Code, test.status)
+		}
+	}
+	for _, test := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/v1/master-kelas", `{"tahun_ajaran":"2026/2027","kode":"9Z"}`},
+		{http.MethodPost, "/api/v1/tahun-ajaran", `{"nama":"2040/2041"}`},
+		{http.MethodPut, fmt.Sprintf("/api/v1/tahun-ajaran/%d/aktif", firstYear), ""},
+	} {
+		if got := call(test.method, test.path, adminToken, test.body); got != http.StatusPreconditionRequired {
+			t.Fatalf("master requires key %s %s: %d", test.method, test.path, got)
+		}
+		for _, token := range []string{waliToken, mapelToken} {
+			if got := call(test.method, test.path, token, test.body); got != http.StatusForbidden {
+				t.Fatalf("master permission %s %s: %d", test.method, test.path, got)
+			}
+		}
 	}
 	if err = services.SetLegerLock(ctx, db, account, periodID, classID, true); err != nil {
 		t.Fatal(err)
@@ -572,6 +1010,9 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := call(http.MethodGet, statusPath, otherAdminToken, ""); got != http.StatusNotFound {
+		t.Fatalf("other admin read operation belonging to another account: %d", got)
+	}
 	otherActivityRequest := httptest.NewRequest(http.MethodGet, activityPath, nil)
 	otherActivityRequest.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: otherAdminToken})
 	otherActivity := httptest.NewRecorder()
@@ -592,6 +1033,18 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	}
 	if got := call(http.MethodPut, "/api/v1/pengaturan-raport", adminToken, reportBody); got != http.StatusOK {
 		t.Fatalf("admin report settings: %d", got)
+	}
+	sharedPath := "/api/v1/admin/aktivitas-aplikasi"
+	if got := call(http.MethodGet, sharedPath, waliToken, ""); got != http.StatusForbidden {
+		t.Fatalf("teacher shared activity: %d", got)
+	}
+	sharedRequest := httptest.NewRequest(http.MethodGet, sharedPath, nil)
+	sharedRequest.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: otherAdminToken})
+	sharedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(sharedResponse, sharedRequest)
+	sharedBody := sharedResponse.Body.String()
+	if sharedResponse.Code != http.StatusOK || !strings.Contains(sharedBody, "PUT /api/v1/pengaturan-raport") || strings.Contains(sharedBody, "/me/password") || strings.Contains(sharedBody, "SandiBaru123") || strings.Contains(sharedBody, "Madrasah Uji") {
+		t.Fatalf("shared activity contents/status: %d %s", sharedResponse.Code, sharedBody)
 	}
 	if got := call(http.MethodPut, "/api/v1/pengaturan-raport", adminToken, reportBody); got != http.StatusUnprocessableEntity {
 		t.Fatalf("stale report settings: %d", got)
@@ -658,6 +1111,27 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	largeWali, err := services.ReadWaliReportSettings(ctx, db, periodID, true, sql.NullInt64{})
 	if err != nil || len(largeWali) != 1 || largeWali[0].Signature != largeImage {
 		t.Fatalf("large wali round trip: %v", err)
+	}
+	const waliProcessKey = "uji_wali_pengaturan_123"
+	replayRevision, err := services.SaveWaliReportSettingsOnce(ctx, db, 11, waliProcessKey, periodID, classID, account.GuruID, 2, "456", "")
+	if err != nil || replayRevision != 3 {
+		t.Fatalf("wali first save: revision=%d error=%v", replayRevision, err)
+	}
+	replayRevision, err = services.SaveWaliReportSettingsOnce(ctx, db, 11, waliProcessKey, periodID, classID, account.GuruID, 2, "456", "")
+	if err != nil || replayRevision != 3 {
+		t.Fatalf("wali replay: revision=%d error=%v", replayRevision, err)
+	}
+	if _, err = services.SaveWaliReportSettingsOnce(ctx, db, 11, waliProcessKey, periodID, classID, account.GuruID, 2, "999", ""); err == nil {
+		t.Fatal("wali operation accepted different payload")
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", mapelID, periodID, classID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = services.SaveWaliReportSettingsOnce(ctx, db, 11, waliProcessKey, periodID, classID, account.GuruID, 2, "456", ""); !errors.Is(err, services.ErrGradeForbidden) {
+		t.Fatalf("replay after assignment changed: %v", err)
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE penugasan_wali SET guru_id=? WHERE periode_id=? AND rombel_id=?", guruID, periodID, classID); err != nil {
+		t.Fatal(err)
 	}
 	if got := call(http.MethodGet, fmt.Sprintf("/api/v1/rombel/%d/siswa?periode_id=%d", classID, periodID), mapelToken, ""); got != http.StatusOK {
 		t.Fatalf("assigned teacher roster: %d", got)
@@ -816,11 +1290,71 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatalf("wali lock: %d", got)
 	}
 	lockedPath := fmt.Sprintf("/api/v1/siswa/%d?rombel_id=%d&periode_id=%d", studentID, classID, periodID)
-	if got := call(http.MethodPatch, lockedPath, adminToken, `{"identitas":{"nama":"Terkunci","lp":"L"}}`); got != http.StatusUnprocessableEntity {
+	beforeEdit, err := models.Roster(ctx, db, models.Account{Admin: true}, classID, periodID)
+	if err != nil || len(beforeEdit) != 1 {
+		t.Fatalf("roster before edit: %v", err)
+	}
+	identityPayload, err := json.Marshal(map[string]any{"identitas": map[string]any{"nama": "Nama Diperbaiki", "lp": "L"}, "data_awal": map[string]any{"identitas": map[string]any{"nama": beforeEdit[0].Nama, "lp": beforeEdit[0].LP, "keterangan": beforeEdit[0].Keterangan}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := call(http.MethodPatch, lockedPath, adminToken, string(identityPayload)); got != http.StatusNoContent {
 		t.Fatalf("locked identity: %d", got)
 	}
-	if got := call(http.MethodPatch, lockedPath, waliToken, `{"biodata":{"tempat_lahir":"Kota Uji"}}`); got != http.StatusUnprocessableEntity {
+	if got := call(http.MethodPatch, lockedPath, adminToken, string(identityPayload)); got != http.StatusConflict {
+		t.Fatalf("stale identity: %d", got)
+	}
+	biodataPayload, err := json.Marshal(map[string]any{"biodata": map[string]any{"tempat_lahir": "Kota Uji"}, "data_awal": map[string]any{"biodata": map[string]any{"tempat_lahir": beforeEdit[0].TempatLahir}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const editOnceKey = "edit-siswa-wali-http-001"
+	if got := callKey(http.MethodPatch, lockedPath, waliToken, string(biodataPayload), editOnceKey); got != http.StatusNoContent {
 		t.Fatalf("locked biodata: %d", got)
+	}
+	if got := callKey(http.MethodPatch, lockedPath, waliToken, string(biodataPayload), editOnceKey); got != http.StatusNoContent {
+		t.Fatalf("wali edit replay: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/operasi-edit-siswa/"+editOnceKey, waliToken, ""); got != http.StatusOK {
+		t.Fatalf("wali edit status: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/operasi-edit-siswa/"+editOnceKey, adminToken, ""); got != http.StatusNotFound {
+		t.Fatalf("other account edit status: %d", got)
+	}
+	if beforeEdit[0].TempatLahir != "Kota Uji" {
+		if got := call(http.MethodPatch, lockedPath, waliToken, string(biodataPayload)); got != http.StatusConflict {
+			t.Fatalf("stale biodata: %d", got)
+		}
+	}
+	directBiodataPath := fmt.Sprintf("/api/v1/siswa/%d/biodata?rombel_id=%d&periode_id=%d", studentID, classID, periodID)
+	const directBiodataKey = "biodata-wali-http-uji-001"
+	const directBiodataBody = `{"nama_orang_tua":"Orang Tua API"}`
+	if got := callKey(http.MethodPatch, directBiodataPath, waliToken, directBiodataBody, directBiodataKey); got != http.StatusNoContent {
+		t.Fatalf("direct biodata once: %d", got)
+	}
+	if got := callKey(http.MethodPatch, directBiodataPath, waliToken, directBiodataBody, directBiodataKey); got != http.StatusNoContent {
+		t.Fatalf("direct biodata replay: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/operasi-edit-siswa/"+directBiodataKey, waliToken, ""); got != http.StatusOK {
+		t.Fatalf("direct biodata status: %d", got)
+	}
+	closeRequest := httptest.NewRequest(http.MethodPost, "/api/v1/operasi-siswa/"+directBiodataKey+"/tutup", nil)
+	closeRequest.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: waliToken})
+	closeResponse := httptest.NewRecorder()
+	handler.ServeHTTP(closeResponse, closeRequest)
+	var closePayload map[string]any
+	if closeResponse.Code != http.StatusOK || json.Unmarshal(closeResponse.Body.Bytes(), &closePayload) != nil || len(closePayload) != 1 || closePayload["status"] != "ditutup" {
+		t.Fatalf("student operation closure exposes data: %d %s", closeResponse.Code, closeResponse.Body.String())
+	}
+	if got := call(http.MethodPost, "/api/v1/operasi-siswa/"+directBiodataKey+"/tutup", "", ""); got != http.StatusUnauthorized {
+		t.Fatalf("anonymous student operation closure: %d", got)
+	}
+	var lockedName, lockedBirthplace string
+	if err = db.QueryRowContext(ctx, `SELECT nama,tempat_lahir FROM identitas_siswa_terkunci WHERE periode_id=? AND rombel_id=? AND siswa_id=?`, periodID, classID, studentID).Scan(&lockedName, &lockedBirthplace); err != nil || lockedName != "Nama Diperbaiki" || lockedBirthplace != "Kota Uji" {
+		t.Fatalf("locked identity not updated: %q %q %v", lockedName, lockedBirthplace, err)
+	}
+	if got := call(http.MethodPut, ledgerPath, adminToken, correctBody); got != http.StatusUnprocessableEntity {
+		t.Fatalf("locked grades were editable: %d", got)
 	}
 	if got := call(http.MethodGet, fmt.Sprintf("/api/v1/kunci-leger?periode_id=%d", periodID), mapelToken, ""); got != http.StatusOK {
 		t.Fatalf("read lock: %d", got)
@@ -829,14 +1363,29 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatalf("admin unlock: %d", got)
 	}
 	payload := `{"nis":"00002","nama":"Siswa Dua","lp":"P","rombel":"7A","tahun_ajaran":"2026/2027","semester":"GANJIL"}`
+	withoutKey := httptest.NewRequest(http.MethodPost, "/api/v1/siswa", strings.NewReader(payload))
+	withoutKey.Header.Set("Content-Type", "application/json")
+	withoutKey.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: adminToken})
+	withoutKeyResult := httptest.NewRecorder()
+	handler.ServeHTTP(withoutKeyResult, withoutKey)
+	if withoutKeyResult.Code != http.StatusPreconditionRequired {
+		t.Fatalf("missing student key: %d", withoutKeyResult.Code)
+	}
 	if got := call(http.MethodPost, "/api/v1/siswa", "", payload); got != http.StatusUnauthorized {
 		t.Fatalf("anonymous add: %d", got)
 	}
 	if got := call(http.MethodPost, "/api/v1/siswa", waliToken, payload); got != http.StatusForbidden {
 		t.Fatalf("wali add: %d", got)
 	}
-	if got := call(http.MethodPost, "/api/v1/siswa", adminToken, payload); got != http.StatusOK {
+	const addKey = "tambah-siswa-http-uji-001"
+	if got := callKey(http.MethodPost, "/api/v1/siswa", adminToken, payload, addKey); got != http.StatusOK {
 		t.Fatalf("admin add: %d", got)
+	}
+	if got := callKey(http.MethodPost, "/api/v1/siswa", adminToken, payload, addKey); got != http.StatusOK {
+		t.Fatalf("admin add replay: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/admin/operasi/"+addKey, adminToken, ""); got != http.StatusOK {
+		t.Fatalf("student operation status: %d", got)
 	}
 	if err = db.QueryRowContext(ctx, "SELECT id FROM siswa WHERE nis='00002'").Scan(&studentID); err != nil {
 		t.Fatal(err)
@@ -845,18 +1394,34 @@ func TestStudentManagementMariaDB(t *testing.T) {
 	if got := call(http.MethodPatch, editPath, waliToken, `{"identitas":{"nama":"Tidak Boleh","lp":"L"}}`); got != http.StatusForbidden {
 		t.Fatalf("wali identity edit: %d", got)
 	}
-	if got := call(http.MethodPatch, editPath, waliToken, `{"biodata":{"tempat_lahir":"Kota Uji"}}`); got != http.StatusNoContent {
+	if got := call(http.MethodPatch, editPath, waliToken, `{"biodata":{"tempat_lahir":"Kota Uji"},"data_awal":{"biodata":{"tempat_lahir":""}}}`); got != http.StatusNoContent {
 		t.Fatalf("wali biodata edit: %d", got)
 	}
-	if got := call(http.MethodPatch, editPath, adminToken, `{"identitas":{"nama":"Nama Baru","lp":"P","keterangan":"Aktif"},"biodata":{"nama_orang_tua":"Orang Tua"}}`); got != http.StatusNoContent {
+	if got := call(http.MethodPatch, editPath, adminToken, `{"identitas":{"nama":"Nama Baru","lp":"P","keterangan":"Aktif"},"biodata":{"nama_orang_tua":"Orang Tua"},"data_awal":{"identitas":{"nama":"Siswa Dua","lp":"P","keterangan":""},"biodata":{"nama_orang_tua":""}}}`); got != http.StatusNoContent {
 		t.Fatalf("admin edit: %d", got)
+	}
+	importPath := fmt.Sprintf("/api/v1/siswa/biodata/impor?periode_id=%d", periodID)
+	biodataImportBody := `{"rows":[{"row_number":4,"nis":"00002","rombel":"7A","biodata":{"tempat_lahir":"Kota Impor"}}]}`
+	const importOnceKey = "impor-biodata-http-uji-001"
+	if got := callKey(http.MethodPost, importPath, adminToken, biodataImportBody, importOnceKey); got != http.StatusOK {
+		t.Fatalf("import biodata once: %d", got)
+	}
+	if got := callKey(http.MethodPost, importPath, adminToken, biodataImportBody, importOnceKey); got != http.StatusOK {
+		t.Fatalf("import biodata replay: %d", got)
+	}
+	if got := call(http.MethodGet, "/api/v1/admin/operasi/"+importOnceKey, adminToken, ""); got != http.StatusOK {
+		t.Fatalf("import biodata status: %d", got)
 	}
 	endPath := fmt.Sprintf("/api/v1/siswa/%d/keanggotaan?rombel_id=%d&periode_id=%d", studentID, classID, periodID)
 	if got := call(http.MethodDelete, endPath, waliToken, ""); got != http.StatusForbidden {
 		t.Fatalf("wali end: %d", got)
 	}
-	if got := call(http.MethodDelete, endPath, adminToken, ""); got != http.StatusNoContent {
+	const endKey = "akhiri-siswa-http-uji-001"
+	if got := callKey(http.MethodDelete, endPath, adminToken, "", endKey); got != http.StatusNoContent {
 		t.Fatalf("admin end: %d", got)
+	}
+	if got := callKey(http.MethodDelete, endPath, adminToken, "", endKey); got != http.StatusNoContent {
+		t.Fatalf("admin end replay: %d", got)
 	}
 	historyPath := fmt.Sprintf("/api/v1/siswa/riwayat-keanggotaan?periode_id=%d", periodID)
 	if got := call(http.MethodGet, historyPath, waliToken, ""); got != http.StatusForbidden {

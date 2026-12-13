@@ -2,6 +2,8 @@ package siswa
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -9,10 +11,16 @@ import (
 	"testing"
 
 	"radistes/backend/models"
+	"radistes/backend/services"
 )
 
 func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
-	controller := Controller{}
+	controller := Controller{authorizeArchive: func(_ context.Context, actor models.Account, _, _ uint64) error {
+		if !actor.Admin {
+			return services.ErrGradeForbidden
+		}
+		return nil
+	}}
 	request := func(method, path string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.SetPathValue("id", "7")
@@ -61,7 +69,7 @@ func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate hash: %d", res.Code)
 	}
-	for _, version := range []string{"", "raport-sts-v0", "raport-sts-v2"} {
+	for _, version := range []string{"", "raport-sts-v0", "raport-sts-v1", "raport-sts-v2"} {
 		res = httptest.NewRecorder()
 		controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {
 			_ = w.WriteField("sha256", strings.Repeat("a", 64))
@@ -73,10 +81,23 @@ func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
 			t.Fatalf("template %q: %d", version, res.Code)
 		}
 	}
+	for _, fingerprint := range []string{"", strings.Repeat("0", 64)} {
+		res = httptest.NewRecorder()
+		controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {
+			_ = w.WriteField("sha256", strings.Repeat("a", 64))
+			_ = w.WriteField("template_versi", "raport-sts-v3")
+			if fingerprint != "" {
+				_ = w.WriteField("template_sidik", fingerprint)
+			}
+		}), models.Account{Admin: true})
+		if res.Code != http.StatusUnprocessableEntity || !strings.Contains(res.Body.String(), "Template tidak sinkron") {
+			t.Fatalf("fingerprint %q: %d %s", fingerprint, res.Code, res.Body.String())
+		}
+	}
 	res = httptest.NewRecorder()
 	controller.PublishReportArchive(res, makeForm(func(w *multipart.Writer) {
-		_ = w.WriteField("template_versi", "raport-sts-v1")
-		_ = w.WriteField("template_versi", "raport-sts-v1")
+		_ = w.WriteField("template_versi", "raport-sts-v3")
+		_ = w.WriteField("template_versi", "raport-sts-v3")
 	}), models.Account{Admin: true})
 	if res.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate template: %d", res.Code)
@@ -111,5 +132,47 @@ func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
 	<-archiveUploadSlots
 	if res.Code != http.StatusTooManyRequests {
 		t.Fatalf("upload concurrency: %d", res.Code)
+	}
+}
+
+func TestArchiveUploadLimits(t *testing.T) {
+	c := Controller{authorizeArchive: func(context.Context, models.Account, uint64, uint64) error { return nil }}
+	for _, tc := range []struct {
+		name              string
+		count, size, want int
+		message           string
+	}{
+		{"101 dokumen", 101, 1, http.StatusBadRequest, "jumlah PDF"},
+		{"tepat 100 MB melewati pemeriksaan ukuran", 5, 20_000_000, http.StatusBadRequest, "Hash sumber"},
+		{"total lebih dari 100 MB", 5, 20_000_001, http.StatusRequestEntityTooLarge, "terlalu besar"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body bytes.Buffer
+			w := multipart.NewWriter(&body)
+			data := make([]byte, tc.size)
+			for i := 0; i < tc.count; i++ {
+				f, err := w.CreateFormFile("dokumen", fmt.Sprintf("%d.pdf", i+1))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.Write(data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest(http.MethodPost, "/?periode_id=5", &body)
+			r.SetPathValue("id", "7")
+			r.Header.Set("Content-Type", w.FormDataContentType())
+			res := httptest.NewRecorder()
+			c.PublishReportArchive(res, r, models.Account{Admin: true})
+			if res.Code != tc.want {
+				t.Fatalf("status %d, ingin %d: %s", res.Code, tc.want, res.Body.String())
+			}
+			if !strings.Contains(res.Body.String(), tc.message) {
+				t.Fatalf("pesan tidak sesuai: %s", res.Body.String())
+			}
+		})
 	}
 }
