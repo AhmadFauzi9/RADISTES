@@ -1990,14 +1990,14 @@ export default function GuruMapelPage() {
                             )
                           }
                           onClick={() => openEdit(teacher)}
-                          data-tooltip={(teacher.assignments || []).some((item) => activeSubjectKeys.has(item.subjectKey)) ? "Edit Penugasan" : "Belum ada penugasan mapel aktif; gunakan Edit Data Guru untuk mengisi kode"}
+                          data-tooltip="Edit Penugasan"
                           aria-label={`Edit penugasan ${teacher.nama}`}
                         >
                           <i aria-hidden="true" className="fa-solid fa-pen" />
                         </button>
                         <button
                           data-module-action
-                          data-action-tone="primary"
+                          data-action-tone="info"
                           type="button"
                           disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
                           onClick={() => {
