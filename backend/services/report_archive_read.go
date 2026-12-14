@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 type reportArchiveVersion struct {

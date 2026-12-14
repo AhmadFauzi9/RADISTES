@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
+	"radister/backend/third_party/mysql"
 )
 
 func validAcademicYear(value string) bool {

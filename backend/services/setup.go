@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"radistes/backend/models"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/models"
+	"radister/backend/third_party/mysql"
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)

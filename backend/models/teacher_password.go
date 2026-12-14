@@ -14,7 +14,7 @@ func SetTeacherTemporaryPassword(ctx context.Context, db *sql.DB, code string, s
 
 	var id uint64
 	err = tx.QueryRowContext(ctx, `SELECT a.id FROM akun a JOIN guru g ON g.id = a.guru_id
-		WHERE g.kode = ? AND a.aktif = TRUE AND a.is_admin = FALSE FOR UPDATE`, code).Scan(&id)
+		WHERE CAST(g.id AS CHAR) = ? AND a.aktif = TRUE AND a.is_admin = FALSE FOR UPDATE`, code).Scan(&id)
 	if err != nil {
 		return err
 	}

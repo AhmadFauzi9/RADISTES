@@ -9,7 +9,7 @@ import (
 	"math"
 	"reflect"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 type GradeLine struct {

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func ledgerIDs(r *http.Request) (uint64, uint64, error) {

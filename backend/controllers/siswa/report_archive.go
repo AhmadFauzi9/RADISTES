@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 const archivePDFLimit = 20 << 20

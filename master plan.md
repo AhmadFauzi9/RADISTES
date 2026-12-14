@@ -4,7 +4,7 @@
 
 Bangun backend Go untuk menjalankan alur RADISTER yang sudah disetujui. Selesaikan RADISTER sebagai aplikasi mandiri terlebih dahulu. Target pertama adalah **satu rombel dan satu periode STS**, dari penyiapan data sampai cetak raport A4.
 
-Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yang dilakukan pengguna dan hasil yang harus terlihat, baca panduan frontend. [Alur Penggunaan RADISTER](docs/workflow-radistes.md) · [Cara Kerja Frontend dan Panduan Uji](docs/perilaku-frontend-radistes.md)
+Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yang dilakukan pengguna dan hasil yang harus terlihat, baca panduan frontend. [Alur Penggunaan RADISTER](docs/workflow-radister.md) · [Cara Kerja Frontend dan Panduan Uji](docs/perilaku-frontend-radister.md)
 
 ## 1. Kunci tampilan dan perilaku frontend
 
@@ -23,13 +23,13 @@ Bagian yang dilindungi meliputi tampilan halaman, menu dan rute, nama dan urutan
 
 ## 2. Tetapkan batas versi pertama
 
-| Masuk ruang lingkup | Dikerjakan setelah versi mandiri siap atau lewat persetujuan terpisah |
-| --- | --- |
-| API Go, sesi dan hak akses untuk Admin, Wali Kelas, dan Guru Mapel. | Integrasi akun dan data siswa dengan SI-MATSAMA. |
-| Data siswa, rombel, periode, mapel, dan penugasan yang dibutuhkan oleh alur saat ini. | Menu, fitur, atau peran baru di frontend. |
-| Draft, impor, kirim, koreksi, peringkat, dan penguncian Leger. | Perubahan rumus, kewajiban baru untuk mengunci Leger, atau pembatasan berdasarkan tenggat. |
+| Masuk ruang lingkup                                                                   | Dikerjakan setelah versi mandiri siap atau lewat persetujuan terpisah                               |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| API Go, sesi dan hak akses untuk Admin, Wali Kelas, dan Guru Mapel.                   | Integrasi akun dan data siswa dengan SI-MATSAMA.                                                    |
+| Data siswa, rombel, periode, mapel, dan penugasan yang dibutuhkan oleh alur saat ini. | Menu, fitur, atau peran baru di frontend.                                                           |
+| Draft, impor, kirim, koreksi, peringkat, dan penguncian Leger.                        | Perubahan rumus, kewajiban baru untuk mengunci Leger, atau pembatasan berdasarkan tenggat.          |
 | Pengaturan raport, logo, tanda tangan, dan data yang dibutuhkan template A4 saat ini. | Tanda tangan elektronik, layanan cetak PDF baru, dan aturan penerbitan resmi yang belum disepakati. |
-| Migrasi data uji, verifikasi satu rombel, dan persiapan migrasi data sekolah. | Migrasi data sekolah secara langsung sebelum pencocokan dan pemulihan selesai diuji. |
+| Migrasi data uji, verifikasi satu rombel, dan persiapan migrasi data sekolah.         | Migrasi data sekolah secara langsung sebelum pencocokan dan pemulihan selesai diuji.                |
 
 Jika muncul usulan fitur di luar tabel, catat di daftar pekerjaan lanjutan. Kerjakan hanya setelah pemilik menyetujui perubahan ruang lingkup.
 
@@ -59,14 +59,14 @@ backend/
 
 ## 4. Simpan data dengan ID yang tetap
 
-| Data | Aturan utama |
-| --- | --- |
-| Siswa | Gunakan ID internal. Simpan NIS dan NISN sebagai teks agar nol di awal tetap ada. Simpan tempat lahir, tanggal lahir, serta nama orang tua sebagai biodata siswa. |
-| Tahun ajaran, rombel, dan keanggotaan | Rombel punya ID. Nama seperti `8A` dapat dipakai kembali pada tahun berikutnya. Keanggotaan menghubungkan siswa dengan rombel dan masa berlaku. Riwayat tetap tersimpan saat siswa pindah kelas. |
-| Akun, guru, dan penugasan | Pisahkan akun masuk dari identitas guru. Cakupan Wali Kelas berasal dari penugasan wali. Cakupan Setor Nilai berasal dari penugasan guru, mapel, rombel, dan periode. Satu guru dapat memiliki beberapa penugasan. |
-| Mapel dan periode STS | Gunakan ID mapel yang tetap. Simpan kode, nama, induk, status aktif, dan urutan untuk periode yang digunakan. Nilai mapel yang dinonaktifkan tetap tersimpan. Simpan semester, tenggat, serta tanggal pembagian di periode penilaian. |
-| Draft, setoran, dan Leger | Pisahkan isian yang sedang dikerjakan, versi yang dikirim, dan nilai akhir di Leger. Catat periode, rombel, mapel, serta asal nilai. Tentukan cakupan kunci unik berdasarkan keanggotaan dan periode agar siswa pindahan tetap memiliki riwayat. |
-| Data pendukung dan aset raport | Kaitkan absensi, akhlak, ekskul, dan catatan dengan siswa serta periode. Simpan logo, tanda tangan, dan metadata kepala madrasah serta wali. Kaitkan tanda tangan wali dengan penugasan dan periode. Pertahankan resolusi asli unggahan. |
+| Data                                  | Aturan utama                                                                                                                                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Siswa                                 | Gunakan ID internal. Simpan NIS dan NISN sebagai teks agar nol di awal tetap ada. Simpan tempat lahir, tanggal lahir, serta nama orang tua sebagai biodata siswa.                                                                                |
+| Tahun ajaran, rombel, dan keanggotaan | Rombel punya ID. Nama seperti `8A` dapat dipakai kembali pada tahun berikutnya. Keanggotaan menghubungkan siswa dengan rombel dan masa berlaku. Riwayat tetap tersimpan saat siswa pindah kelas.                                                 |
+| Akun, guru, dan penugasan             | Pisahkan akun masuk dari identitas guru. Cakupan Wali Kelas berasal dari penugasan wali. Cakupan Setor Nilai berasal dari penugasan guru, mapel, rombel, dan periode. Satu guru dapat memiliki beberapa penugasan.                               |
+| Mapel dan periode STS                 | Gunakan ID mapel yang tetap. Simpan kode, nama, induk, status aktif, dan urutan untuk periode yang digunakan. Nilai mapel yang dinonaktifkan tetap tersimpan. Simpan semester, tenggat, serta tanggal pembagian di periode penilaian.            |
+| Draft, setoran, dan Leger             | Pisahkan isian yang sedang dikerjakan, versi yang dikirim, dan nilai akhir di Leger. Catat periode, rombel, mapel, serta asal nilai. Tentukan cakupan kunci unik berdasarkan keanggotaan dan periode agar siswa pindahan tetap memiliki riwayat. |
+| Data pendukung dan aset raport        | Kaitkan absensi, akhlak, ekskul, dan catatan dengan siswa serta periode. Simpan logo, tanda tangan, dan metadata kepala madrasah serta wali. Kaitkan tanda tangan wali dengan penugasan dan periode. Pertahankan resolusi asli unggahan.         |
 
 Penghapusan atau penonaktifan data induk harus menjaga riwayat nilai. Putuskan cara memperlakukan perpindahan rombel dalam satu semester sebelum menerbitkan raport resmi. Penyimpanan versi raport terbit disiapkan saat aturan penerbitannya sudah disetujui.
 
@@ -74,14 +74,14 @@ Penghapusan atau penonaktifan data induk harus menjaga riwayat nilai. Putuskan c
 
 Nama rute di bawah adalah usulan. Sebelum menghubungkan sebuah halaman, catat permintaan, respons, hak akses, dan contoh kesalahan yang dibutuhkan UI. Gunakan istilah dan hasil yang sama dengan panduan frontend.
 
-| Bagian | Kontrak awal dan hasil yang harus dijaga |
-| --- | --- |
-| Fondasi | `GET /api/v1/health` untuk memeriksa layanan. `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, dan `GET /api/v1/me` untuk sesi dan profil. Hash sandi, kelola sesi di server, dan periksa izin pada tiap operasi. Uji terlebih dahulu lewat API sebelum menyambungkan layar login. |
+| Bagian            | Kontrak awal dan hasil yang harus dijaga                                                                                                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fondasi           | `GET /api/v1/health` untuk memeriksa layanan. `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, dan `GET /api/v1/me` untuk sesi dan profil. Hash sandi, kelola sesi di server, dan periksa izin pada tiap operasi. Uji terlebih dahulu lewat API sebelum menyambungkan layar login.                         |
 | Siswa dan biodata | `GET /api/v1/rombel/{id}/siswa?periode_id=...` dan `PATCH /api/v1/siswa/{id}/biodata`. Admin mengelola lintas rombel, wali mendapat akses biodata di rombel asuh. Impor biodata khusus Admin mencocokkan NIS dan rombel, menjaga isian lama pada sel kosong, dan membatalkan seluruh batch jika ada baris salah. |
-| Data master | Rute baca dan ubah periode, mapel, rombel, penugasan wali, serta penugasan guru. Pertahankan urutan mapel dan aturan induk dengan submapel, termasuk PAI dan MULOK. Untuk impor, server memvalidasi ulang rujukan dan melaporkan baris bermasalah sesuai alur masing-masing file. |
-| Draft dan setoran | `PUT /api/v1/penugasan/{id}/draft` dan `POST /api/v1/penugasan/{id}/setoran`. Draft bisa disimpan dan dilanjutkan. Saat kirim berhasil, simpan versi setoran serta nilai Leger dalam satu transaksi. Klik ganda atau pengulangan permintaan yang sama menghasilkan satu versi kiriman. |
-| Leger | `GET /api/v1/rombel/{id}/leger?periode_id=...`, operasi koreksi, impor DKN langsung khusus Admin, data pendukung, dan kunci atau buka kunci. Cek izin dan status kunci di server. Uji keadaan ketika setoran dan penguncian dilakukan bersamaan. |
-| Raport | Rute pengaturan, unggah aset, dan baca data raport berdasarkan siswa serta periode. Next.js tetap menghasilkan pratinjau, cetak, dan unduhan memakai template yang sama. Periksa satu siswa dan hasil filter massal. [Template A4](frontend/src/components/raport/PrintableRaport.jsx) |
+| Data master       | Rute baca dan ubah periode, mapel, rombel, penugasan wali, serta penugasan guru. Pertahankan urutan mapel dan aturan induk dengan submapel, termasuk PAI dan MULOK. Untuk impor, server memvalidasi ulang rujukan dan melaporkan baris bermasalah sesuai alur masing-masing file.                                |
+| Draft dan setoran | `PUT /api/v1/penugasan/{id}/draft` dan `POST /api/v1/penugasan/{id}/setoran`. Draft bisa disimpan dan dilanjutkan. Saat kirim berhasil, simpan versi setoran serta nilai Leger dalam satu transaksi. Klik ganda atau pengulangan permintaan yang sama menghasilkan satu versi kiriman.                           |
+| Leger             | `GET /api/v1/rombel/{id}/leger?periode_id=...`, operasi koreksi, impor DKN langsung khusus Admin, data pendukung, dan kunci atau buka kunci. Cek izin dan status kunci di server. Uji keadaan ketika setoran dan penguncian dilakukan bersamaan.                                                                 |
+| Raport            | Rute pengaturan, unggah aset, dan baca data raport berdasarkan siswa serta periode. Next.js tetap menghasilkan pratinjau, cetak, dan unduhan memakai template yang sama. Periksa satu siswa dan hasil filter massal. [Template A4](frontend/src/components/raport/PrintableRaport.jsx)                           |
 
 ### Aturan yang wajib sama dengan frontend
 
@@ -95,13 +95,13 @@ Rujukan kode. [Perhitungan DKN](frontend/src/lib/dknScores.js) · [Perhitungan L
 
 ## 6. Kerjakan dan selesaikan satu tahap sebelum memperluas pekerjaan
 
-| Tahap | Langkah kerja | Bukti tahap selesai |
-| --- | --- | --- |
-| 1. Fondasi Go | Buat modul Go, konfigurasi, rute kesehatan, migrasi awal, dan data uji satu rombel. Buat sesi server dan endpoint baca siswa sesuai izin. | Migrasi berjalan di database kosong. Uji API membuktikan data siswa terbaca dan permintaan tanpa izin ditolak. Frontend masih memakai commit acuan. |
-| 2. Data induk | Mulai dari menghubungkan Data Siswa. Lanjutkan biodata, periode, katalog mapel, penugasan, dan impor sesuai urutan penggunaan. | Admin dan wali melihat data yang sesuai dari sesi berbeda. Data bertahan setelah muat ulang. Tampilan dan cara memakai halaman sesuai acuan. |
-| 3. Penilaian | Hubungkan draft, kirim, status Admin, Leger, dan penguncian. Uji transaksi dan pengulangan permintaan. | Guru mengirim nilai dan wali memeriksanya dari sesi lain. Revisi, nilai kosong, nol, peringkat, dan kelas terkunci lulus uji. |
-| 4. Raport | Hubungkan metadata, biodata, dan aset ke template. Uji pratinjau, unduh, dan cetak. | Raport satu siswa dan massal menghasilkan satu halaman A4 per siswa. Admin melihat tanda tangan wali dari sesi lain, dan dokumen mengikuti template acuan. |
-| 5. Uji pemakaian sekolah | Audit data nyata, coba migrasi pada salinan, cocokkan hasil, lalu uji cadangan dan pemulihan sebelum peralihan. | Jumlah siswa, penugasan, nilai, dan raport cocok dengan sumber. Data dapat dipulihkan dan hasil uji satu rombel diterima. |
+| Tahap                    | Langkah kerja                                                                                                                             | Bukti tahap selesai                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Fondasi Go            | Buat modul Go, konfigurasi, rute kesehatan, migrasi awal, dan data uji satu rombel. Buat sesi server dan endpoint baca siswa sesuai izin. | Migrasi berjalan di database kosong. Uji API membuktikan data siswa terbaca dan permintaan tanpa izin ditolak. Frontend masih memakai commit acuan.        |
+| 2. Data induk            | Mulai dari menghubungkan Data Siswa. Lanjutkan biodata, periode, katalog mapel, penugasan, dan impor sesuai urutan penggunaan.            | Admin dan wali melihat data yang sesuai dari sesi berbeda. Data bertahan setelah muat ulang. Tampilan dan cara memakai halaman sesuai acuan.               |
+| 3. Penilaian             | Hubungkan draft, kirim, status Admin, Leger, dan penguncian. Uji transaksi dan pengulangan permintaan.                                    | Guru mengirim nilai dan wali memeriksanya dari sesi lain. Revisi, nilai kosong, nol, peringkat, dan kelas terkunci lulus uji.                              |
+| 4. Raport                | Hubungkan metadata, biodata, dan aset ke template. Uji pratinjau, unduh, dan cetak.                                                       | Raport satu siswa dan massal menghasilkan satu halaman A4 per siswa. Admin melihat tanda tangan wali dari sesi lain, dan dokumen mengikuti template acuan. |
+| 5. Uji pemakaian sekolah | Audit data nyata, coba migrasi pada salinan, cocokkan hasil, lalu uji cadangan dan pemulihan sebelum peralihan.                           | Jumlah siswa, penugasan, nilai, dan raport cocok dengan sumber. Data dapat dipulihkan dan hasil uji satu rombel diterima.                                  |
 
 ### Mulai dari satu pekerjaan
 
@@ -125,13 +125,13 @@ Hal berikut perlu dikonfirmasi sebelum mengubah perilaku yang sudah terlihat ole
 
 **Status implementasi 8 Desember 2026:** baris tabel berikut merekam keputusan dan kondisi saat rencana disusun. Pemilik kemudian menyetujui penambahan siswa dan pengakhiran keanggotaan dengan riwayat tetap disimpan; keduanya kini menggunakan server. Perubahan lain yang dikerjakan berdasarkan delegasi pemilik dicatat di [daftar keputusan untuk ditinjau](DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Status teknis dan bukti terkini ada di [daftar pekerjaan](DAFTAR-PEKERJAAN-BELUM-SELESAI.md); catatan ini tidak mengubah batas dan urutan tahap di atas.
 
-| Keputusan | Acuan selama belum ada keputusan baru |
-| --- | --- |
-| Kapan sandi wajib dan bagaimana pesan gagal masuk tampil | Pemilik menyetujui autentikasi Go dengan username dan sandi. Formulir menampilkan pesan jika kredensial salah atau API gagal dihubungi. |
-| Apakah tenggat harus menolak kiriman | Tenggat tampil sebagai pengingat. |
-| Apakah Leger wajib lengkap sebelum dikunci | Frontend dapat mengunci sebelum lengkap. Gunakan petunjuk verifikasi yang ada. |
-| Siapa yang boleh membuka kunci, dan kapan raport resmi terbit | Pertahankan akses dan alur saat ini. Pratinjau dan cetak tersedia sebelum penguncian. Terbit resmi dan arsip versi ditetapkan terpisah. |
-| Bagaimana tombol tambah atau hapus menangani data sekolah | Tambah Siswa masih berupa contoh. Sebelum mengubah aksi yang terlihat, sepakati cara menambah, mengakhiri penugasan, atau menonaktifkan keanggotaan dengan riwayat tetap tersimpan. |
+| Keputusan                                                     | Acuan selama belum ada keputusan baru                                                                                                                                               |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kapan sandi wajib dan bagaimana pesan gagal masuk tampil      | Pemilik menyetujui autentikasi Go dengan username dan sandi. Formulir menampilkan pesan jika kredensial salah atau API gagal dihubungi.                                             |
+| Apakah tenggat harus menolak kiriman                          | Tenggat tampil sebagai pengingat.                                                                                                                                                   |
+| Apakah Leger wajib lengkap sebelum dikunci                    | Frontend dapat mengunci sebelum lengkap. Gunakan petunjuk verifikasi yang ada.                                                                                                      |
+| Siapa yang boleh membuka kunci, dan kapan raport resmi terbit | Pertahankan akses dan alur saat ini. Pratinjau dan cetak tersedia sebelum penguncian. Terbit resmi dan arsip versi ditetapkan terpisah.                                             |
+| Bagaimana tombol tambah atau hapus menangani data sekolah     | Tambah Siswa masih berupa contoh. Sebelum mengubah aksi yang terlihat, sepakati cara menambah, mengakhiri penugasan, atau menonaktifkan keanggotaan dengan riwayat tetap tersimpan. |
 
 ## 8. Siapkan penggabungan dengan SI-MATSAMA setelah RADISTER mandiri
 

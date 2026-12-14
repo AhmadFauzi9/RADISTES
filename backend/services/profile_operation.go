@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"radistes/backend/helper"
+	"radister/backend/helper"
 )
 
 func profileOperation(account uint64, key, kind string, payload any) (IdempotentOperation, error) {
@@ -118,7 +118,7 @@ func ChangeProfilePasswordOnce(ctx context.Context, db *sql.DB, account uint64, 
 	return applyProfileOperation(ctx, db, session, op, func(tx *sql.Tx) error {
 		var salt, expected []byte
 		var code string
-		if err := tx.QueryRowContext(ctx, `SELECT a.salt,a.password_hash,COALESCE(g.kode,'') FROM akun a LEFT JOIN guru g ON g.id=a.guru_id WHERE a.id=?`, account).Scan(&salt, &expected, &code); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT a.salt,a.password_hash,COALESCE(CAST(g.id AS CHAR),'') FROM akun a LEFT JOIN guru g ON g.id=a.guru_id WHERE a.id=?`, account).Scan(&salt, &expected, &code); err != nil {
 			return err
 		}
 		actual, err := PasswordHash(current, salt)

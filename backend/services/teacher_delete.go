@@ -9,7 +9,78 @@ import (
 var ErrTeacherAssigned = errors.New("guru masih memiliki penugasan aktif")
 var ErrTeacherHistory = errors.New("guru memiliki riwayat yang dilindungi")
 
+// ActivateTeacherAccount restores the account flag only. Deactivation revokes
+// the stored credentials deliberately, so the Admin must issue a new password
+// after activation; old subject-teacher assignments remain ended.
+func ActivateTeacherAccount(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer tx.Rollback()
+	replay, err := beginTeacherMutation(ctx, tx, operations)
+	if err != nil { return err }
+	if replay { return tx.Commit() }
+	var accountID uint64
+	if err = tx.QueryRowContext(ctx, `SELECT a.id FROM akun a JOIN guru g ON g.id=a.guru_id WHERE a.guru_id=? AND a.is_admin=FALSE FOR UPDATE`, id).Scan(&accountID); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE akun SET aktif=TRUE WHERE id=?`, accountID); err != nil { return err }
+	return finishTeacherMutation(ctx, tx, operations)
+}
+
 func DeleteTeacher(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	return deleteTeacher(ctx, db, id, false, operations...)
+}
+
+func DeleteTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	return DeactivateTeacherAndAssignments(ctx, db, id, operations...)
+}
+
+// DeactivateTeacherAndAssignments revokes login access and ends active
+// assignments while preserving the teacher identity and all academic history.
+// A teacher row must remain addressable because grades, archives and identity
+// merges can refer to it long after the account is no longer used.
+func DeactivateTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	replay, err := beginTeacherMutation(ctx, tx, operations)
+	if err != nil {
+		return err
+	}
+	if replay {
+		return tx.Commit()
+	}
+	var exists bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM guru WHERE id=?)`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return sql.ErrNoRows
+	}
+	var accountID uint64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM akun WHERE guru_id=? AND is_admin=FALSE FOR UPDATE`, id).Scan(&accountID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	// Do not delete wali history from the identity tables. The current
+	// assignment can be replaced by Admin; the inactive account cannot use it.
+	if _, err = tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel SET aktif=FALSE WHERE guru_id=? AND aktif=TRUE`, id); err != nil {
+		return err
+	}
+	if accountID != 0 {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM sesi WHERE akun_id=?`, accountID); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE akun SET aktif=FALSE, password_hash=UNHEX(SHA2(UUID(),256)), salt=UNHEX(SUBSTRING(SHA2(UUID(),256),1,32)), password_sementara_sampai=NULL, password_guru_terenkripsi=NULL WHERE id=?`, accountID); err != nil {
+			return err
+		}
+	}
+	return finishTeacherMutation(ctx, tx, operations)
+}
+
+func deleteTeacher(ctx context.Context, db *sql.DB, id uint64, includeAssignments bool, operations ...*IdempotentOperation) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -30,7 +101,7 @@ func DeleteTeacher(ctx context.Context, db *sql.DB, id uint64, operations ...*Id
 	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM penugasan_wali WHERE guru_id=?) OR EXISTS(SELECT 1 FROM penugasan_guru_mapel WHERE guru_id=? AND aktif=TRUE)`, id, id).Scan(&used); err != nil {
 		return err
 	}
-	if used {
+	if used && !includeAssignments {
 		return ErrTeacherAssigned
 	}
 	var history bool
@@ -39,6 +110,44 @@ func DeleteTeacher(ctx context.Context, db *sql.DB, id uint64, operations ...*Id
 	}
 	if history {
 		return ErrTeacherHistory
+	}
+	if includeAssignments {
+		var protected bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM raport_penerbitan p JOIN akun a ON a.id=p.diterbitkan_oleh WHERE a.guru_id=?) OR EXISTS(SELECT 1 FROM penggabungan_identitas_guru WHERE guru_asal_id=? OR guru_tujuan_id=?)`, id, id, id).Scan(&protected); err != nil {
+			return err
+		}
+		if protected {
+			return ErrTeacherHistory
+		}
+		rows, e := tx.QueryContext(ctx, `SELECT periode_id,rombel_id FROM penugasan_wali WHERE guru_id=? UNION SELECT periode_id,rombel_id FROM penugasan_guru_mapel WHERE guru_id=? ORDER BY periode_id,rombel_id`, id, id)
+		if e != nil {
+			return e
+		}
+		var contexts [][2]uint64
+		for rows.Next() {
+			var entry [2]uint64
+			if e = rows.Scan(&entry[0], &entry[1]); e != nil {
+				rows.Close()
+				return e
+			}
+			contexts = append(contexts, entry)
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return e
+		}
+		for _, entry := range contexts {
+			if err = ensureRosterUnlocked(ctx, tx, entry[0], entry[1]); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM penugasan_wali WHERE guru_id=?`, id); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM penugasan_guru_mapel WHERE guru_id=?`, id); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM penugasan_guru_mapel WHERE guru_id=? AND aktif=FALSE`, id); err != nil {
 		return err

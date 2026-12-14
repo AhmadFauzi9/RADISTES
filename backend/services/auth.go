@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/models"
 )
 
 const SessionAge = 8 * time.Hour

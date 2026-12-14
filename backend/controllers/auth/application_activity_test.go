@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func TestApplicationActivityRejectsNonAdmin(t *testing.T) {

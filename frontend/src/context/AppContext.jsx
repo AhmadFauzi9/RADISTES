@@ -45,7 +45,7 @@ function portalAccount(profile, teachers) {
 }
 
 const AppContext = createContext(null);
-const SCHOOL_SETTINGS_KEY = 'radistes_school_settings';
+const SCHOOL_SETTINGS_KEY = 'radister_school_settings';
 const REPORT_FIELDS = ['yayasan','namaMadrasah','nsm','npsn','alamatKop','alamatLengkap','judulRaport','semester','ujian','tglRaport','titimangsa','kepalaMadrasah','nipKepala','nipyKepala','deadlineSetor','logoKop','ttdKepala','wajibPengembanganDiri','wajibAkhlak','wajibAbsensi','wajibCatatanWali'];
 const reportPayload = settings => Object.fromEntries(REPORT_FIELDS.map(key => [key, String(settings[key] ?? '')]));
 
@@ -557,11 +557,12 @@ export function AppProvider({ children }) {
 
   // Helper menampilkan Toast
   const showToast = (message, type = 'success') => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
+    const duration = Math.min(10000, Math.max(5500, String(message || '').length * 60));
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
-    }, 3500);
+    }, duration);
   };
 
   const clearLocalSession = useCallback(() => {

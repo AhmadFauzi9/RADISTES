@@ -2,7 +2,19 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../src/lib/teacherAccounts.js', import.meta.url), 'utf8');
-const { teacherAccountForAssignment } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { teacherAccountForAssignment, teacherNameIdentity } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+
+test('gelar, awalan Haji dan variasi singkatan Muhammad memakai identitas nama yang sama', () => {
+  assert.equal(teacherNameIdentity('Guru Contoh S.Pd.I., Gr.'), teacherNameIdentity('Guru Contoh, S.Pd.I., Gr.'));
+  assert.equal(teacherNameIdentity('Guru Contoh S.Ag'), 'gurucontoh');
+  assert.equal(teacherNameIdentity('M. Harun Al Rosyid, S.Pd., Gr.'), teacherNameIdentity('MOH. HARUN AL ROSYID, S.Pd., Gr.'));
+  assert.equal(teacherNameIdentity('H. Waras, S.Pd.I'), teacherNameIdentity('WARAS, S.Pd.I'));
+  assert.notEqual(teacherNameIdentity('M. Harun Al Rosyid'), teacherNameIdentity('Harun Al Rosyid'));
+  assert.notEqual(teacherNameIdentity('Guru Sholihah'), teacherNameIdentity('Guru Sholehah'));
+  assert.equal(teacherNameIdentity('Ahmad, Fauzi'), 'ahmad,fauzi');
+  assert.equal(teacherNameIdentity('Eko Dewi Nugro Heti, S.Pd'), teacherNameIdentity('EKO DEWI NUGROHETI, S.Pd.'));
+  assert.notEqual(teacherNameIdentity('Eko Dewi Nigro Heti'), teacherNameIdentity('Eko Dewi Nugroheti'));
+});
 
 test('wali dan guru mapel memakai akun yang sama meskipun kode lokal berbeda', () => {
   const accounts = [{ kode: 'wali-123', nama_guru: 'Achmad Hadi, S.Pd.', username: 'achmad', password: 'contoh' }];

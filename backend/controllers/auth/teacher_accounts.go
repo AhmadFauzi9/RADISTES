@@ -7,9 +7,9 @@ import (
 	"math/big"
 	"net/http"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func (c *Controller) TeacherAccounts(w http.ResponseWriter, r *http.Request, account models.Account) {
@@ -69,7 +69,7 @@ func (c *Controller) PrepareTeacherAccounts(w http.ResponseWriter, r *http.Reque
 				return
 			}
 			item := pendingAccount{teacher: teacher, password: password}
-			if username, valid := services.NormalizeUsername(teacher.Code); valid {
+			if username, valid := services.NormalizeUsername(services.WaliUsernameBase(teacher.Name)); valid {
 				item.username = username
 			}
 			rand.Read(item.salt[:])

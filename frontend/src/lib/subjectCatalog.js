@@ -5,11 +5,12 @@ const names = {
   penjas: 'Pendidikan Jasmani, Olahraga dan Kesehatan',
   tik: 'Informatika',
   bdaerah: 'Bahasa Daerah',
+  albalaghy: 'Al Balaghy',
   kenuan: 'Ke-NU-An',
 };
 
 export const DEFAULT_SUBJECT_CATALOG = MATA_PELAJARAN.flatMap(({ key, name, short, group }) => {
-  const subject = { id: key, name: names[key] ?? name, code: short, parentId: group === 'Mulok' ? 'mulok' : '' };
+  const subject = { id: key, name: names[key] ?? name, code: short, parentId: group === 'Mulok' ? 'mulok' : '', ...(key === 'bdaerah' ? { active: false } : {}) };
 
   if (key === 'pai') {
     return [

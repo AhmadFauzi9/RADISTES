@@ -8,7 +8,7 @@ import (
 
 func TestTeacherPasswordEncryption(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "teacher-key")
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", path)
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", path)
 	if _, err := DecryptTeacherPassword("guru-a", []byte("invalid")); !os.IsNotExist(err) {
 		t.Fatalf("missing key: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestTeacherKeyBackupRestore(t *testing.T) {
 	original := filepath.Join(dir, "original-key")
 	backup := filepath.Join(dir, "backup-key")
 	restored := filepath.Join(dir, "restored-key")
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", original)
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", original)
 	ciphertext, err := EncryptTeacherPassword("guru-uji", "SandiUji")
 	if err != nil {
 		t.Fatal(err)
@@ -66,13 +66,13 @@ func TestTeacherKeyBackupRestore(t *testing.T) {
 	if err = os.WriteFile(restored, key, 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", restored)
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", restored)
 	value, err := DecryptTeacherPassword("guru-uji", ciphertext)
 	if err != nil || value != "SandiUji" {
 		t.Fatalf("restored key did not recover synthetic password: %v", err)
 	}
 	wrongKey := filepath.Join(dir, "wrong-key")
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", wrongKey)
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", wrongKey)
 	if _, err = EncryptTeacherPassword("guru-uji", "SandiLain"); err != nil {
 		t.Fatal(err)
 	}

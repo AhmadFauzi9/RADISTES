@@ -1,17 +1,17 @@
 # Data dummy RADISTER
 
-Dataset fiktif ini dibuat atas instruksi pemilik pada 13 Desember 2026 sebagai pengganti salinan data sekolah untuk pengujian. Database **`radistes_dummy_test_dev`** terpisah dari database aplikasi `radistes`.
+Dataset fiktif ini dibuat atas instruksi pemilik pada 13 Desember 2026 sebagai pengganti salinan data sekolah untuk pengujian. Database **`radister_dummy_test_dev`** terpisah dari database aplikasi `radister`.
 
 ## Buka aplikasi uji
 
 **http://127.0.0.1:3003**, dengan backend khusus di **http://127.0.0.1:18082**. Kedua proses dijalankan saat dataset disiapkan. Jika sudah berhenti, jalankan kembali menggunakan petunjuk di bawah.
 
-| Username | Password dummy | Peran |
-| --- | --- | --- |
-| `admin-uji` | `AdminUji123!` | Admin |
-| `budi` | `Budi01` | Wali kelas 7A dan Guru Mapel, kode 901 |
-| `siti` | `Siti02` | Guru Mapel, kode 902 |
-| `fahri` | `Fahr03` | Guru Mapel, kode 903 |
+| Username    | Password dummy | Peran                                  |
+| ----------- | -------------- | -------------------------------------- |
+| `admin-uji` | `AdminUji123!` | Admin                                  |
+| `budi`      | `Budi01`       | Wali kelas 7A dan Guru Mapel, kode 901 |
+| `siti`      | `Siti02`       | Guru Mapel, kode 902                   |
+| `fahri`     | `Fahr03`       | Guru Mapel, kode 903                   |
 
 Semua akun, nomor identitas dan gambar adalah data uji. Password tetap di atas hanya untuk dataset dummy; generator ini tidak mengubah aturan pembuatan akun otomatis pada aplikasi.
 
@@ -30,32 +30,32 @@ Semua akun, nomor identitas dan gambar adalah data uji. Password tetap di atas h
 
 Backup SQL, kunci dan bukti email operasional disimpan lokal serta tidak diunggah ke GitHub. Generator, manifest dummy dan CSV pembanding tetap tersedia di repository. Tautan ke berkas lokal hanya dapat dibuka pada komputer yang menyimpan hasil pengujian tersebut.
 
-| Berkas | Kegunaan |
-| --- | --- |
-| [radistes-dummy.json](radistes-dummy.json) | Manifest, akun uji dan 450 hasil nilai yang diharapkan. |
-| [nilai-harapan.csv](nilai-harapan.csv) | Pembanding nilai per siswa dan mapel; dapat dibuka di Excel. Ini bukan template impor aplikasi. |
-| [radistes-dummy.sql](radistes-dummy.sql) | Backup schema/data dummy yang sudah diuji pemulihannya. |
-| `radistes-dummy-teacher.key` | Kunci khusus kredensial guru dummy. Berkas lokal ini diabaikan Git; simpan bersama cadangan jika memindahkan dataset. |
+| Berkas                                     | Kegunaan                                                                                                              |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| [radister-dummy.json](radister-dummy.json) | Manifest, akun uji dan 450 hasil nilai yang diharapkan.                                                               |
+| [nilai-harapan.csv](nilai-harapan.csv)     | Pembanding nilai per siswa dan mapel; dapat dibuka di Excel. Ini bukan template impor aplikasi.                       |
+| [radister-dummy.sql](radister-dummy.sql)   | Backup schema/data dummy yang sudah diuji pemulihannya.                                                               |
+| `radister-dummy-teacher.key`               | Kunci khusus kredensial guru dummy. Berkas lokal ini diabaikan Git; simpan bersama cadangan jika memindahkan dataset. |
 
-Database **`radistes_dummy_restore_test_dev`** adalah hasil pemulihan backup. Pada pemeriksaan awal, checksum 50 tabelnya sama dengan sumber. Database pemulihan juga dipertahankan; penggunaan aplikasi uji diarahkan ke `radistes_dummy_test_dev`. Backup SQL merupakan snapshot awal dan tidak otomatis diperbarui setelah pengguna mengedit data.
+Database **`radister_dummy_restore_test_dev`** adalah hasil pemulihan backup. Pada pemeriksaan awal, checksum 50 tabelnya sama dengan sumber. Database pemulihan juga dipertahankan; penggunaan aplikasi uji diarahkan ke `radister_dummy_test_dev`. Backup SQL merupakan snapshot awal dan tidak otomatis diperbarui setelah pengguna mengedit data.
 
 ## Jalankan kembali setelah proses berhenti
 
 Terminal pertama, dari folder `backend`:
 
 ```powershell
-Remove-Item Env:RADISTES_DB_DSN -ErrorAction SilentlyContinue
-$env:DB_NAME = 'radistes_dummy_test_dev'
-$env:RADISTES_ADDR = '127.0.0.1:18082'
-$env:RADISTES_SECURE_COOKIE = 'false'
-$env:RADISTES_TEACHER_KEY_FILE = (Resolve-Path '../data-uji/radistes-dummy-teacher.key').Path
+Remove-Item Env:RADISTER_DB_DSN -ErrorAction SilentlyContinue
+$env:DB_NAME = 'radister_dummy_test_dev'
+$env:RADISTER_ADDR = '127.0.0.1:18082'
+$env:RADISTER_SECURE_COOKIE = 'false'
+$env:RADISTER_TEACHER_KEY_FILE = (Resolve-Path '../data-uji/radister-dummy-teacher.key').Path
 go run main.go
 ```
 
 Terminal kedua, dari folder `frontend`:
 
 ```powershell
-$env:RADISTES_API_ORIGIN = 'http://127.0.0.1:18082'
+$env:RADISTER_API_ORIGIN = 'http://127.0.0.1:18082'
 pnpm dev --port 3003
 ```
 
@@ -69,10 +69,10 @@ Dari folder `backend`, dengan konfigurasi koneksi MySQL yang sudah tersedia:
 go run ./cmd/seed-dummy
 ```
 
-Target default adalah `radistes_dummy_test_dev`. Jika sudah berisi data, perintah berhenti tanpa menimpanya. Untuk dataset baru, gunakan nama lain berakhiran `_test_dev` dan folder keluaran lain:
+Target default adalah `radister_dummy_test_dev`. Jika sudah berisi data, perintah berhenti tanpa menimpanya. Untuk dataset baru, gunakan nama lain berakhiran `_test_dev` dan folder keluaran lain:
 
 ```powershell
-go run ./cmd/seed-dummy -database radistes_dummy_baru_test_dev -out ../data-uji-baru
+go run ./cmd/seed-dummy -database radister_dummy_baru_test_dev -out ../data-uji-baru
 ```
 
 Generator menolak nama database yang sama dengan konfigurasi aplikasi serta database yang sudah memiliki data pokok. Pengisian memakai satu transaksi dan tidak berjalan pada startup normal.
@@ -85,9 +85,9 @@ Hasil ini membuktikan dataset dummy dan pemulihannya; tidak membuktikan kecocoka
 
 ## Uji lingkungan dan email dengan data dummy
 
-Database `radistes_ops_20261213_b_test_dev` memuat salinan dataset fiktif untuk pemeriksaan layanan. Migrasi dijalankan dua kali dan tetap menghasilkan 30 siswa serta 450 nilai. Pengujian HTTP memakai socket TCP, cookie dan sesi sebenarnya.
+Database `radister_ops_20261213_b_test_dev` memuat salinan dataset fiktif untuk pemeriksaan layanan. Migrasi dijalankan dua kali dan tetap menghasilkan 30 siswa serta 450 nilai. Pengujian HTTP memakai socket TCP, cookie dan sesi sebenarnya.
 
-Pengujian memakai implementasi SMTP aplikasi melalui server penerima loopback: STARTTLS, verifikasi sertifikat dan AUTH PLAIN. Dua email verifikasi/pemulihan diterima oleh alamat fiktif `admin-uji@radistes.test`. Sertifikat tidak dipercaya dan kredensial SMTP salah ditolak. Alur verifikasi email, reset password dengan dua bukti, pencabutan dua sesi dan penolakan penggunaan ulang kode lulus. Password Admin dataset operasional dikembalikan ke `AdminUji123!`. Kepercayaan CA uji hanya berlaku dalam proses tes; trust store Windows dan kode TLS aplikasi tidak diubah.
+Pengujian memakai implementasi SMTP aplikasi melalui server penerima loopback: STARTTLS, verifikasi sertifikat dan AUTH PLAIN. Dua email verifikasi/pemulihan diterima oleh alamat fiktif `admin-uji@radister.test`. Sertifikat tidak dipercaya dan kredensial SMTP salah ditolak. Alur verifikasi email, reset password dengan dua bukti, pencabutan dua sesi dan penolakan penggunaan ulang kode lulus. Password Admin dataset operasional dikembalikan ke `AdminUji123!`. Kepercayaan CA uji hanya berlaku dalam proses tes; trust store Windows dan kode TLS aplikasi tidak diubah.
 
 Bukti tersimpan pada [hasil uji lokal](operasional/hasil-uji.txt), [email verifikasi](operasional/mailbox/01-verifikasi.eml), dan [email pemulihan](operasional/mailbox/02-pemulihan.eml). Kedua email adalah arsip pengujian; kode di dalamnya bukan kode masuk aplikasi yang sedang aktif.
 
@@ -96,12 +96,12 @@ Probe terpisah memakai konfigurasi SMTP dari `.env`: koneksi, TLS/sertifikat dan
 Untuk mengulang uji dummy dari folder `backend`, pilih nama database baru:
 
 ```powershell
-$env:RADISTES_OPERATIONAL_TEST_DB_NAME = 'radistes_ops_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '_test_dev'
+$env:RADISTER_OPERATIONAL_TEST_DB_NAME = 'radister_ops_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '_test_dev'
 try {
     go test -count=1 -run TestOperationalDummySMTP -v ./config
 } finally {
-    Remove-Item Env:RADISTES_OPERATIONAL_TEST_DB_NAME -ErrorAction SilentlyContinue
+    Remove-Item Env:RADISTER_OPERATIONAL_TEST_DB_NAME -ErrorAction SilentlyContinue
 }
 ```
 
-Tes ini membuat dataset baru pada server MySQL yang dikonfigurasi, menolak database berisi tabel, lalu menutup server HTTP/SMTP sementara. Database dan bukti terakhir dipertahankan. Tes tidak otomatis berjalan pada `go test ./...` tanpa variabel tersebut. Probe koneksi SMTP asli juga hanya berjalan jika `RADISTES_SMTP_PROBE=1`; probe tidak mengirim email.
+Tes ini membuat dataset baru pada server MySQL yang dikonfigurasi, menolak database berisi tabel, lalu menutup server HTTP/SMTP sementara. Database dan bukti terakhir dipertahankan. Tes tidak otomatis berjalan pada `go test ./...` tanpa variabel tersebut. Probe koneksi SMTP asli juga hanya berjalan jika `RADISTER_SMTP_PROBE=1`; probe tidak mengirim email.

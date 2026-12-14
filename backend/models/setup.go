@@ -24,7 +24,7 @@ func InsertFirstAdmin(ctx context.Context, db *sql.DB, name, username string, sa
 	}
 	defer conn.Close()
 
-	const nameExpr = "CONCAT('radistes-admin:', SHA1(DATABASE()))"
+	const nameExpr = "CONCAT('radister-admin:', SHA1(DATABASE()))"
 	var locked sql.NullInt64
 	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK("+nameExpr+", 5)").Scan(&locked); err != nil {
 		return err

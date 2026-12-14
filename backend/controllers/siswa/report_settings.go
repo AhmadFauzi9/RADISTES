@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 	"strconv"
 )
 

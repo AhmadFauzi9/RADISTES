@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"radistes/backend/config"
-	"radistes/backend/migrations"
-	"radistes/backend/seed"
+	"radister/backend/config"
+	"radister/backend/migrations"
+	"radister/backend/seed"
 )
 
 func main() {
@@ -24,18 +24,18 @@ func main() {
 	}
 }
 func run() error {
-	database := flag.String("database", "radistes_dummy_test_dev", "database baru berakhiran _test_dev")
+	database := flag.String("database", "radister_dummy_test_dev", "database baru berakhiran _test_dev")
 	output := flag.String("out", "../data-uji", "folder manifest dan nilai harapan")
 	flag.Parse()
 	if err := config.LoadEnv(); err != nil {
 		return err
 	}
-	keyPath := filepath.Join(*output, "radistes-dummy-teacher.key")
+	keyPath := filepath.Join(*output, "radister-dummy-teacher.key")
 	if err := os.MkdirAll(*output, 0700); err != nil {
 		return err
 	}
 	// This key belongs only to the synthetic accounts, never the application's key.
-	if err := os.Setenv("RADISTES_TEACHER_KEY_FILE", keyPath); err != nil {
+	if err := os.Setenv("RADISTER_TEACHER_KEY_FILE", keyPath); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -56,7 +56,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(*output, "radistes-dummy.json"), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(*output, "radister-dummy.json"), raw, 0600); err != nil {
 		return fmt.Errorf("database sudah terisi, tetapi manifest gagal ditulis: %w", err)
 	}
 	file, err := os.Create(filepath.Join(*output, "nilai-harapan.csv"))

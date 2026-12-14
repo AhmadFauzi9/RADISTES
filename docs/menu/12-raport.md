@@ -4,17 +4,17 @@ Jika katalog mata pelajaran yang pernah dimuat belum dapat dipastikan terbaru, d
 
 ## Fungsi tombol dan alur kerja
 
-| Tombol | Perilaku |
-| --- | --- |
-| **Pratinjau Raport** | Membuka raport siswa. **Siswa Sebelumnya / Berikutnya** berpindah siswa, ikon cetak membuka dialog cetak/PDF, dan **Tutup Modal** menutup pratinjau. |
-| **Unduh Raport PDF / Simpan PDF** | Menghasilkan keluaran satu siswa sesuai peran dan alur browser. |
-| **Unduh Semua Raport PDF / Cetak Semua Raport** | Memproses seluruh siswa yang sesuai filter, termasuk halaman tabel lain. |
-| **Unduh Leger Excel / Cetak Leger (PDF)** | Membuat rekap leger untuk data yang dipilih halaman. |
-| **Edit Siswa / Hapus Siswa** | Khusus Admin: edit identitas atau konfirmasi pengakhiran keanggotaan periode. Wali mengelola biodata melalui Data Siswa. |
-| **Arsip Raport** | Membuka daftar versi. **Muat ulang** membaca ulang, **Lihat siswa** membuka daftar siswa versi, dan **Unduh PDF** mengunduh arsip siswa. |
-| **Hapus arsip** | Khusus Admin: pilih menghapus PDF siswa pada versi tersebut atau semua PDF siswa di seluruh kelas dan periode. Konfirmasi menjelaskan bahwa snapshot bersama tetap tersimpan. |
-| **Siapkan penerbitan** | Wali yang bertugas atau Admin membuka pemeriksaan pratinjau; **Sebelumnya / Berikutnya** berpindah siswa, **Batal** membatalkan, dan **Terbitkan dan arsipkan** mengirim setelah syarat dan pemeriksaan terpenuhi. |
-| **Saya sudah memeriksa daftar** | Pada status penerbitan yang belum pasti, menghapus penanda sesi setelah Admin memuat ulang dan memeriksa daftar versi. |
+| Tombol                                          | Perilaku                                                                                                                                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pratinjau Raport**                            | Membuka raport siswa. **Siswa Sebelumnya / Berikutnya** berpindah siswa, ikon cetak membuka dialog cetak/PDF, dan **Tutup Modal** menutup pratinjau.                                                               |
+| **Unduh Raport PDF / Simpan PDF**               | Menghasilkan keluaran satu siswa sesuai peran dan alur browser.                                                                                                                                                    |
+| **Unduh Semua Raport PDF / Cetak Semua Raport** | Memproses seluruh siswa yang sesuai filter, termasuk halaman tabel lain.                                                                                                                                           |
+| **Unduh Leger Excel / Cetak Leger (PDF)**       | Membuat rekap leger untuk data yang dipilih halaman.                                                                                                                                                               |
+| **Edit Siswa / Hapus Siswa**                    | Khusus Admin: edit identitas atau konfirmasi pengakhiran keanggotaan periode. Wali mengelola biodata melalui Data Siswa.                                                                                           |
+| **Arsip Raport**                                | Membuka daftar versi. **Muat ulang** membaca ulang, **Lihat siswa** membuka daftar siswa versi, dan **Unduh PDF** mengunduh arsip siswa.                                                                           |
+| **Hapus arsip**                                 | Khusus Admin: pilih menghapus PDF siswa pada versi tersebut atau semua PDF siswa di seluruh kelas dan periode. Konfirmasi menjelaskan bahwa snapshot bersama tetap tersimpan.                                      |
+| **Siapkan penerbitan**                          | Wali yang bertugas atau Admin membuka pemeriksaan pratinjau; **Sebelumnya / Berikutnya** berpindah siswa, **Batal** membatalkan, dan **Terbitkan dan arsipkan** mengirim setelah syarat dan pemeriksaan terpenuhi. |
+| **Saya sudah memeriksa daftar**                 | Pada status penerbitan yang belum pasti, menghapus penanda sesi setelah Admin memuat ulang dan memeriksa daftar versi.                                                                                             |
 
 Pada pratinjau dan cetakan baru, jumlah dan rata-rata memakai tanda `-` jika belum ada nilai mapel aktif. Nilai nol yang tersimpan ditampilkan sebagai `0` dengan terbilang “Nol”. Peringkat tidak diisi dengan angka tebakan jika belum ada nilai atau peringkat. Arsip PDF yang sudah diterbitkan tetap mempertahankan isi saat penerbitannya.
 
@@ -83,7 +83,7 @@ Logo kop wajib tersedia dan valid sebelum penerbitan. Jika belum ada atau tidak 
 
 Jika hasil penerbitan belum pasti, pilih **Periksa hasil proses** atau **Ulangi proses yang sama**. Catat ID yang ditampilkan jika perlu memeriksa status dari perangkat lain dengan akun yang sama. PDF yang belum diterima server hanya dapat diulang dari profil browser asal; hasil belum tersedia tidak membuktikan proses berhenti. PDF sementara dapat diakses pengguna profil browser dan dihapus setelah hasil pasti. Jika versi template berubah setelah pratinjau disiapkan, penerbitan ditolak; batalkan pratinjau dan siapkan kembali. Server tidak memverifikasi kesesuaian visual PDF dengan snapshot. Periksa data dan dokumen sebelum dibagikan. [Aturan dan batas arsip](../aturan-penerbitan-dan-arsip-raport.md)
 
-**Cek hasil.** Periksa satu halaman A4 per siswa. Uji satu raport dan keluaran massal, termasuk catatan panjang serta tanda tangan. [Rincian kontrol](../perilaku-frontend-radistes.md#raport-dan-pratinjau)
+**Cek hasil.** Periksa satu halaman A4 per siswa. Uji satu raport dan keluaran massal, termasuk catatan panjang serta tanda tangan. [Rincian kontrol](../perilaku-frontend-radister.md#raport-dan-pratinjau)
 
 ## Ukuran berkas PDF
 

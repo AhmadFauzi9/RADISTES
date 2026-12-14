@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/models"
 )
 
 // Read marks belong to an account and a particular submission, not a draft

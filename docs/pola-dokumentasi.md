@@ -4,12 +4,12 @@ Dokumen ini menjadi pedoman penulisan dokumentasi RADISTER, mengikuti pola dokum
 
 ## Jenis dokumen
 
-| Jenis | Tujuan dan isi utama |
-| --- | --- |
-| README | Mengenalkan aplikasi, prasyarat, cara menjalankan, dan tautan ke dokumen terkait. |
-| Master Plan | Menetapkan ruang lingkup, tahapan, batas persetujuan, dan kriteria selesai. |
-| Panduan menu | Menjelaskan peran, langkah penggunaan, contoh, hasil yang terlihat, tempat penyimpanan data, dan cara pengujian. |
-| Dokumentasi implementasi | Mencatat masalah dan bukti, perubahan, bagian yang terdampak, pengujian, serta batas dan risiko yang tersisa. |
+| Jenis                    | Tujuan dan isi utama                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| README                   | Mengenalkan aplikasi, prasyarat, cara menjalankan, dan tautan ke dokumen terkait.                                                         |
+| Master Plan              | Menetapkan ruang lingkup, tahapan, batas persetujuan, dan kriteria selesai.                                                               |
+| Panduan menu             | Menjelaskan peran, langkah penggunaan, contoh, hasil yang terlihat, tempat penyimpanan data, dan cara pengujian.                          |
+| Dokumentasi implementasi | Mencatat masalah dan bukti, perubahan, bagian yang terdampak, pengujian, serta batas dan risiko yang tersisa.                             |
 | Handover atau checkpoint | Mencatat kondisi pekerjaan, hasil verifikasi, pekerjaan tersisa, dan langkah berikutnya agar dapat dilanjutkan tanpa mengulang pekerjaan. |
 
 ## Cara menulis dan memperbarui
@@ -24,7 +24,7 @@ Dokumen ini menjadi pedoman penulisan dokumentasi RADISTER, mengikuti pola dokum
 ## Acuan dan batas
 
 - [Master Plan Backend Go](../master%20plan.md) menetapkan ruang lingkup dan tahapan pekerjaan.
-- [Panduan perilaku frontend](perilaku-frontend-radistes.md) dan commit frontend yang disebut dalam Master Plan menjadi acuan perilaku.
+- [Panduan perilaku frontend](perilaku-frontend-radister.md) dan commit frontend yang disebut dalam Master Plan menjadi acuan perilaku.
 - [Panduan menu](menu/README.md) menyediakan langkah penggunaan per menu dan status penyimpanan yang telah didokumentasikan.
 - Status pada dokumen merupakan catatan pada saat dokumen diperbarui. Periksa kode dan hasil pengujian aktual sebelum menjadikannya dasar keputusan baru.
 

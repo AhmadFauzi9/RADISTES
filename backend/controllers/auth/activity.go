@@ -2,8 +2,8 @@ package auth
 
 import (
 	"net/http"
-	"radistes/backend/helper"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/models"
 )
 
 // Browser actions are requests to print or download, not proof that a printer

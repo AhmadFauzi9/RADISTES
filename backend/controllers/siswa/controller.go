@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/models"
 )
 
 type Controller struct {

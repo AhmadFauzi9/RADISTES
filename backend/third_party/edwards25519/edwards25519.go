@@ -7,7 +7,7 @@ package edwards25519
 import (
 	"errors"
 
-	"radistes/backend/third_party/edwards25519/field"
+	"radister/backend/third_party/edwards25519/field"
 )
 
 // Point types.

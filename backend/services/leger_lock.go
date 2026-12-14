@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func lockRombel(ctx context.Context, tx *sql.Tx, periodID, classID uint64) error {

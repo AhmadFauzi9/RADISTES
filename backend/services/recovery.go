@@ -12,8 +12,8 @@ import (
 	"net/url"
 	"time"
 
-	"radistes/backend/models"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/models"
+	"radister/backend/third_party/mysql"
 )
 
 var (

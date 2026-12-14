@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"radistes/backend/third_party/mysql"
+	"radister/backend/third_party/mysql"
 )
 
 func OpenDatabase() (*sql.DB, string, error) {
@@ -33,10 +33,10 @@ func OpenDatabase() (*sql.DB, string, error) {
 }
 
 func databaseConfig() (*mysql.Config, error) {
-	if dsn := os.Getenv("RADISTES_DB_DSN"); dsn != "" {
+	if dsn := os.Getenv("RADISTER_DB_DSN"); dsn != "" {
 		cfg, err := mysql.ParseDSN(dsn)
 		if err != nil || cfg.DBName == "" {
-			return nil, fmt.Errorf("RADISTES_DB_DSN tidak valid atau nama database belum diisi")
+			return nil, fmt.Errorf("RADISTER_DB_DSN tidak valid atau nama database belum diisi")
 		}
 		return cfg, nil
 	}

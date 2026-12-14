@@ -8,7 +8,7 @@ import (
 	"math/big"
 	"strings"
 
-	"radistes/backend/third_party/mysql"
+	"radister/backend/third_party/mysql"
 )
 
 func usernameFromWord(word string) string {

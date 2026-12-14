@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // DeleteReportArchiveStudent removes PDF records, while retaining publication

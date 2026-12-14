@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // ReadReportArchiveOperation returns committed results only, and rechecks
@@ -53,7 +53,7 @@ type ReportArchivePreparation struct {
 
 // ReportArchiveTemplateFingerprint is the approved digest of the explicitly
 // tracked frontend template inputs; it does not authenticate the PDF content.
-const ReportArchiveTemplateFingerprint = "da7cd4d0c6605d051d9d15f5c539cab2999262db22fbdf2bbced0a5affe908b5"
+const ReportArchiveTemplateFingerprint = "1b1f408a6caea96afb93a45a350a40b07c7ee1983a84886953d72c874e667619"
 
 func ReportArchiveTemplateIdentity() (string, string) {
 	return reportArchiveTemplateVersion, ReportArchiveTemplateFingerprint

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"radistes/backend/services"
+	"radister/backend/services"
 )
 
 func Demo(ctx context.Context, db *sql.DB, database, password string) error {
@@ -15,7 +15,7 @@ func Demo(ctx context.Context, db *sql.DB, database, password string) error {
 		return fmt.Errorf("seed-demo memerlukan nama database berakhiran _dev")
 	}
 	if err := services.ValidateNewPassword(password); err != nil {
-		return fmt.Errorf("periksa RADISTES_DEMO_PASSWORD: %w", err)
+		return fmt.Errorf("periksa RADISTER_DEMO_PASSWORD: %w", err)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -69,7 +69,7 @@ func Demo(ctx context.Context, db *sql.DB, database, password string) error {
 	} {
 		var teacher any
 		if !user.admin {
-			id, err := insert("INSERT INTO guru (kode, nama) VALUES (?, ?)", user.username, user.name)
+			id, err := insert("INSERT INTO guru (nama) VALUES (?)", user.name)
 			if err != nil {
 				return err
 			}

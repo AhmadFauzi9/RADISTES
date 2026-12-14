@@ -183,5 +183,8 @@ func EditTeacherWithAssignments(ctx context.Context, db *sql.DB, teacherID uint6
 	if _, err = tx.ExecContext(ctx, "UPDATE guru SET nama=?,kode_kurikulum=? WHERE id=?", input.Name, code, teacherID); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, "UPDATE akun SET nama=? WHERE guru_id=? AND is_admin=FALSE", input.Name, teacherID); err != nil {
+		return err
+	}
 	return finishTeacherMutation(ctx, tx, operations)
 }

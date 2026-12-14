@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func TestMasterClassValidationAndPermissions(t *testing.T) {

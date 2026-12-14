@@ -4,15 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
-	"radistes/backend/helper"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/helper"
+	"radister/backend/third_party/mysql"
 )
 
 var waliClassPattern = regexp.MustCompile(`^[789][A-Z]$`)
@@ -188,7 +187,7 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		if input.ExpectedCode != nil {
 			var code, name, phone string
-			err = tx.QueryRowContext(ctx, `SELECT g.kode,g.nama,COALESCE(k.telepon,'') FROM penugasan_wali w JOIN guru g ON g.id=w.guru_id LEFT JOIN kontak_guru k ON k.guru_id=g.id WHERE w.periode_id=? AND w.rombel_id=? FOR UPDATE`, periodID, classID).Scan(&code, &name, &phone)
+			err = tx.QueryRowContext(ctx, `SELECT CAST(g.id AS CHAR),g.nama,COALESCE(k.telepon,'') FROM penugasan_wali w JOIN guru g ON g.id=w.guru_id LEFT JOIN kontak_guru k ON k.guru_id=g.id WHERE w.periode_id=? AND w.rombel_id=? FOR UPDATE`, periodID, classID).Scan(&code, &name, &phone)
 			if errors.Is(err, sql.ErrNoRows) {
 				code, name, phone, err = "", "", "", nil
 			}
@@ -233,12 +232,7 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 			teacherID = candidates[0].ID
 		}
 		if teacherID == 0 {
-			var codeBytes [12]byte
-			if _, err := rand.Read(codeBytes[:]); err != nil {
-				return nil, err
-			}
-			code := "wali-" + hex.EncodeToString(codeBytes[:])
-			result, err := tx.ExecContext(ctx, "INSERT INTO guru (kode,nama) VALUES (?,?)", code, input.Nama)
+			result, err := tx.ExecContext(ctx, "INSERT INTO guru (nama) VALUES (?)", input.Nama)
 			if err != nil {
 				return nil, err
 			}
@@ -254,7 +248,7 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		seenTeacher[teacherID] = true
 		var code string
 		var schoolCode sql.NullString
-		if err := tx.QueryRowContext(ctx, "SELECT kode,kode_kurikulum FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code, &schoolCode); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT CAST(id AS CHAR),kode_kurikulum FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code, &schoolCode); err != nil {
 			return nil, err
 		}
 		var existingID uint64
@@ -345,19 +339,26 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 }
 
 func waliCandidates(ctx context.Context, tx *sql.Tx, name string) ([]WaliCandidate, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id,kode,nama FROM guru ORDER BY id FOR UPDATE")
+	rows, err := tx.QueryContext(ctx, `SELECT g.id,CAST(g.id AS CHAR),g.nama,COALESCE(lama.nama,g.nama)
+		FROM guru g LEFT JOIN penggabungan_identitas_guru m ON m.guru_tujuan_id=g.id
+		LEFT JOIN guru lama ON lama.id=m.guru_asal_id
+		WHERE NOT EXISTS (SELECT 1 FROM penggabungan_identitas_guru x WHERE x.guru_asal_id=g.id)
+		ORDER BY g.id FOR UPDATE`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var result []WaliCandidate
+	seen := make(map[uint64]bool)
 	for rows.Next() {
 		var item WaliCandidate
-		if err := rows.Scan(&item.ID, &item.Kode, &item.Nama); err != nil {
+		var alias string
+		if err := rows.Scan(&item.ID, &item.Kode, &item.Nama, &alias); err != nil {
 			return nil, err
 		}
-		if teacherNameIdentity(item.Nama) == teacherNameIdentity(name) {
+		if !seen[item.ID] && (teacherNameIdentity(item.Nama) == teacherNameIdentity(name) || teacherNameIdentity(alias) == teacherNameIdentity(name)) {
 			result = append(result, item)
+			seen[item.ID] = true
 		}
 	}
 	return result, rows.Err()

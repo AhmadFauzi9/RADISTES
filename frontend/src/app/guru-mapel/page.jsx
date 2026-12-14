@@ -6,12 +6,14 @@ import ModulePagination from "@/components/common/ModulePagination";
 import TeacherAssignmentFields from "@/components/grades/TeacherAssignmentFields";
 import BulkTeacherEditModal from "@/components/grades/BulkTeacherEditModal";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
   downloadTeacherAssignmentTemplate,
   findAssignmentSubject,
-  readTeacherAssignmentRows,
+  readTeacherAssignmentWorkbook,
 } from "@/lib/teacherAssignmentWorkbook";
+import { validateTeacherImport } from "@/lib/teacherImportValidation.mjs";
 import { readSubjectCatalog } from "@/lib/subjectCatalog";
 import { useApp } from "@/context/AppContext";
 import { trackMutation } from "@/lib/pendingMutations.mjs";
@@ -19,7 +21,6 @@ import TeacherAccountCells, {
   useTeacherAccounts,
 } from "@/components/auth/TeacherPasswordCell";
 import {
-  normalizeTeacherName,
   teacherNameIdentity,
   teacherAccountsByIdentity,
   teacherAccountForAssignment,
@@ -28,6 +29,7 @@ import useAppDialog from "@/components/common/useAppDialog";
 import { confirmWaliPresence } from "@/lib/confirmWaliPresence";
 import { filterTeacherRows } from "@/lib/teacherAssignmentsView";
 import { isUncertainTeacherMutation } from "@/lib/deleteTeacherAssignments";
+import InactiveTeachersPage from "@/components/auth/InactiveTeachersPage";
 import {
   readTeachers,
   readWaliPeriods,
@@ -56,6 +58,7 @@ import {
 const empty = { kode: "", nama: "", guruId: "", mapel: "", classIds: [] };
 
 export default function GuruMapelPage() {
+  const searchParams = useSearchParams();
   const {
     currentUser,
     isSuperAdmin,
@@ -63,6 +66,8 @@ export default function GuruMapelPage() {
     teachersLoaded,
     teachersError,
     refreshTeachers,
+    refreshMasterClasses,
+    refreshStudentRoster,
     allClasses,
     allMapel,
     schoolSettings,
@@ -98,6 +103,8 @@ export default function GuruMapelPage() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importFileName, setImportFileName] = useState("");
   const [importRows, setImportRows] = useState([]);
+  const [importErrors, setImportErrors] = useState([]);
+  const [importSheets, setImportSheets] = useState([]);
   const [editing, setEditing] = useState(null);
   const [editingConflict, setEditingConflict] = useState(false);
   const [comparison, setComparison] = useState(null);
@@ -108,6 +115,8 @@ export default function GuruMapelPage() {
   const [selectedTeachers, setSelectedTeachers] = useState([]);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [singleTeacherEditId, setSingleTeacherEditId] = useState(null);
+  const [deleteChoice, setDeleteChoice] = useState(null);
+  const [deleteMode, setDeleteMode] = useState("assignments");
   const bulkEditBaseline = useRef(null);
   const scopeRef = useRef("");
   scopeRef.current = `${currentUser?.id ?? ""}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
@@ -327,6 +336,7 @@ export default function GuruMapelPage() {
     setEditing(null);
     setBulkEditOpen(false);
     setSingleTeacherEditId(null);
+    setDeleteChoice(null);
     setEditingConflict(false);
     setComparison(null);
     editingBaselineRef.current = null;
@@ -356,6 +366,9 @@ export default function GuruMapelPage() {
     );
     return true;
   }
+
+  if (searchParams.get("status") === "nonaktif")
+    return <InactiveTeachersPage />;
 
   if (!isSuperAdmin) {
     return (
@@ -402,7 +415,11 @@ export default function GuruMapelPage() {
     );
   }
 
-  async function handleDeleteTeacher(teacher) {
+  async function handleDeleteTeacher(
+    teacher,
+    confirmed = false,
+    includeAssignments = false,
+  ) {
     if (
       teachersUnavailableRef.current ||
       bulkDeletePending.current ||
@@ -411,6 +428,7 @@ export default function GuruMapelPage() {
     )
       return;
     if (
+      !confirmed &&
       !(await dialog.open({
         title: "Hapus Guru dan Akun",
         message: `Hapus ${teacher.nama} beserta akun dan kontaknya? Guru dengan penugasan aktif atau riwayat nilai dan pengaturan raport tidak dapat dihapus.`,
@@ -428,10 +446,14 @@ export default function GuruMapelPage() {
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try {
-      await deleteTeacher(teacher.id);
+      await deleteTeacher(teacher.id, includeAssignments);
       refreshTeachers();
+      if (includeAssignments) {
+        refreshMasterClasses();
+        refreshStudentRoster();
+      }
       await rememberNewAccounts([]);
-      showToast("Guru dan akunnya telah dihapus.");
+      showToast("Akses akun guru dinonaktifkan dan penugasan aktif diakhiri.");
     } catch (error) {
       if (!markUncertain(error)) showToast(error.message, "warning");
     } finally {
@@ -440,27 +462,9 @@ export default function GuruMapelPage() {
     }
   }
 
-  async function deleteSelectedTeachers() {
-    const chosen = teachersList.filter((teacher) =>
-      selectedTeachers.includes(teacher.id),
-    );
+  async function deleteSelectedTeachers(chosen, includeAssignments = false) {
     if (
       !chosen.length ||
-      teachersUnavailableRef.current ||
-      bulkDeletePending.current ||
-      assignmentSavePending.current ||
-      assignmentUncertainRef.current
-    )
-      return;
-    if (
-      !(await dialog.open({
-        title: "Hapus Guru Terpilih",
-        message: `Hapus ${chosen.length} guru beserta akunnya? Guru dengan penugasan aktif atau riwayat yang dilindungi tidak dapat dihapus.`,
-        confirmLabel: "Hapus Guru",
-      }))
-    )
-      return;
-    if (
       teachersUnavailableRef.current ||
       bulkDeletePending.current ||
       assignmentSavePending.current ||
@@ -480,7 +484,7 @@ export default function GuruMapelPage() {
           continue;
         }
         try {
-          await deleteTeacher(teacher.id);
+          await deleteTeacher(teacher.id, includeAssignments);
           completed++;
         } catch (error) {
           remaining.push(teacher.id);
@@ -491,12 +495,16 @@ export default function GuruMapelPage() {
       setSelectedTeachers(remaining);
       if (completed) {
         refreshTeachers();
+        if (includeAssignments) {
+          refreshMasterClasses();
+          refreshStudentRoster();
+        }
         await rememberNewAccounts([]);
       }
       bulkDeletePending.current = false;
       setBulkDeleting(false);
       showToast(
-        `${completed} guru dihapus; ${remaining.length} belum dihapus.`,
+        `${completed} akses akun guru dinonaktifkan; ${remaining.length} belum diproses.`,
         remaining.length ? "warning" : "success",
       );
     });
@@ -765,10 +773,24 @@ export default function GuruMapelPage() {
   }
 
   async function saveRowsOnce(rows) {
+    function reportFailure(message, source = null, registeredName = "") {
+      if (isImportModalOpen) {
+        setImportErrors((previous) => [...previous, {
+          sheet: source?.sheetName || "Penugasan",
+          row: source?.rowNumber,
+          code: source?.kode,
+          name: source?.nama,
+          classId: source?.kelas,
+          subject: source?.mapel,
+          registeredName,
+          message,
+        }]);
+      }
+      if (!isImportModalOpen) showToast(message, "warning");
+    }
     if (!teachersLoaded || teachersError) {
-      showToast(
+      reportFailure(
         "Data guru belum tersedia. Muat ulang halaman dan coba lagi.",
-        "warning",
       );
       return false;
     }
@@ -792,7 +814,7 @@ export default function GuruMapelPage() {
         !subject
       )
         return null;
-      return { kode, nama, classId, subjectKey: subject.key };
+      return { kode, nama, classId, subjectKey: subject.key, source: row };
     });
     const invalidIndex = assignments.findIndex(
       (item) =>
@@ -802,9 +824,9 @@ export default function GuruMapelPage() {
     if (!assignments.length || invalidIndex >= 0) {
       const row = rows[invalidIndex];
       const location = row?.rowNumber ? ` pada baris ${row.rowNumber}` : "";
-      showToast(
+      reportFailure(
         `Periksa kode guru, nama, rombel, dan kode mapel aktif${location}.`,
-        "warning",
+        row,
       );
       return false;
     }
@@ -822,45 +844,57 @@ export default function GuruMapelPage() {
             message: `Kode ${row.kode} terdaftar atas nama ${teacher.nama}. Data yang dimasukkan bernama ${row.nama}. Gunakan guru yang terdaftar untuk penugasan ini?`,
             confirmLabel: "Gunakan Guru Terdaftar",
           });
-          if (!confirmed) return false;
+          if (!confirmed) {
+            reportFailure("Nama Excel berbeda dari nama terdaftar. Periksa identitas guru sebelum melanjutkan.", row.source, teacher.nama);
+            return false;
+          }
           confirmedNames.add(key);
         }
       }
       row.nama = teacher.nama;
     }
     if (accountStatus !== "ready") {
-      showToast(
+      reportFailure(
         "Daftar akun guru belum tersedia. Muat ulang halaman dan coba lagi.",
-        "warning",
       );
       return false;
     }
     const resolved = new Map();
+    const unavailableAccounts = new Set();
+    for (const row of assignments) {
+      const registered = teachersList.find((teacher) => teacher.kodeKurikulum === row.kode);
+      if (registered?.kodeGuru && !accounts.some((account) => account.kode === registered.kodeGuru) && !unavailableAccounts.has(row.kode)) {
+        unavailableAccounts.add(row.kode);
+        reportFailure(
+          `Kode kurikulum ${row.kode} terdaftar atas nama ${registered.nama}, tetapi akun aktif guru tersebut belum tersedia. Periksa akun dan muat ulang daftar.`,
+          row.source,
+          registered.nama,
+        );
+      }
+    }
+    if (unavailableAccounts.size) return false;
     for (const row of assignments) {
       if (resolved.has(row.kode)) {
-        if (resolved.get(row.kode).name !== normalizeTeacherName(row.nama)) {
-          showToast(
+        if (resolved.get(row.kode).name !== teacherNameIdentity(row.nama)) {
+          reportFailure(
             `Kode guru ${row.kode} memiliki lebih dari satu nama.`,
-            "warning",
+            row.source,
           );
           return false;
         }
         continue;
       }
       const matches = teacherAccountsByIdentity(accounts, row.nama);
-      let match = matches.find((account) => account.kode === row.kode);
+      let match;
       const existing =
-        teachersList.find((teacher) => teacher.kodeKurikulum === row.kode) ||
-        teachersList.find((teacher) => teacher.username === row.kode);
+        teachersList.find((teacher) => teacher.kodeKurikulum === row.kode);
       if (existing?.kodeGuru) {
         match = accounts.find((account) => account.kode === existing.kodeGuru);
-        if (
-          !match ||
-          teacherNameIdentity(match.nama_guru) !== teacherNameIdentity(row.nama)
-        ) {
-          showToast(
-            `Nama atau akun untuk kode ${row.kode} tidak sesuai.`,
-            "warning",
+        if (!match) {
+          reportFailure(
+            `Kode kurikulum ${row.kode} terdaftar atas nama ${existing.nama}, tetapi akun aktif guru tersebut belum tersedia. Periksa akun guru dan muat ulang daftar sebelum mengimpor kembali.`,
+            row.source,
+            existing.nama,
           );
           return false;
         }
@@ -893,14 +927,14 @@ export default function GuruMapelPage() {
         match &&
         [...resolved.values()].some((item) => item.code === match.kode)
       ) {
-        showToast(
+        reportFailure(
           "Satu akun guru tidak dapat dikaitkan dengan beberapa kode guru dalam impor yang sama.",
-          "warning",
+          row.source,
         );
         return false;
       }
       resolved.set(row.kode, {
-        name: normalizeTeacherName(row.nama),
+        name: teacherNameIdentity(row.nama),
         code: match?.kode,
       });
     }
@@ -929,14 +963,17 @@ export default function GuruMapelPage() {
         await rememberNewAccounts([]);
         break;
       } catch (error) {
-        if (markUncertain(error)) return false;
+        if (markUncertain(error)) {
+          reportFailure("Hasil impor belum dapat dipastikan. Periksa hasil proses guru sebelum mengirim ulang.");
+          return false;
+        }
         const { candidates, row } = error.details || {};
         if (
           !Array.isArray(candidates) ||
           !candidates.length ||
           !pending[row - 1]
         ) {
-          showToast(error.message || "Penugasan belum disimpan.", "warning");
+          reportFailure(error.message || "Penugasan belum disimpan.", rows[row - 1]);
           return false;
         }
         const choices = candidates
@@ -1011,6 +1048,29 @@ export default function GuruMapelPage() {
   }
 
   async function handleDeleteSelectedAssignments(teacher, keys) {
+    const chosen = (teacher.assignments || []).filter((item) =>
+      keys.includes(
+        [teacher.username, item.classId, item.subjectKey].join(":"),
+      ),
+    );
+    return deleteAssignmentBatch(chosen, teacher);
+  }
+
+  function openDeleteChoice(targets) {
+    if (!targets.length) return;
+    setDeleteMode("assignments");
+    setDeleteChoice({
+      targets,
+      teachers: teachersList,
+      scope: scopeRef.current,
+    });
+  }
+
+  async function deleteAssignmentBatch(
+    chosen,
+    teacher = null,
+    confirmed = false,
+  ) {
     if (
       teachersUnavailableRef.current ||
       bulkDeletePending.current ||
@@ -1018,25 +1078,31 @@ export default function GuruMapelPage() {
       assignmentUncertainRef.current
     )
       return;
-    const chosen = (teacher.assignments || []).filter((item) =>
-      keys.includes(
-        [teacher.username, item.classId, item.subjectKey].join(":"),
-      ),
-    );
     if (!chosen.length) return;
+    const baseline = {
+      teachers: currentTeachersRef.current,
+      scope: scopeRef.current,
+    };
     bulkDeletePending.current = true;
     setBulkDeleting(true);
     try {
       if (
+        !confirmed &&
         !(await dialog.open({
           title: "Hapus Penugasan Terpilih",
-          message: `Hapus ${chosen.length} penugasan yang dipilih? Riwayat nilai yang sudah ada tetap disimpan.`,
+          message: teacher
+            ? `Hapus ${chosen.length} penugasan yang dipilih? Guru, akun dan riwayat nilai tetap disimpan.`
+            : `Akhiri seluruh ${chosen.length} penugasan dari ${selectedTeachers.length} guru terpilih pada ${schoolSettings.tahunAjaran} semester ${schoolSettings.semester}? Ini mencakup semua kelas dan mapel guru tersebut pada periode ini, termasuk yang tidak terlihat karena filter. Guru, akun dan riwayat nilai tetap disimpan.`,
           confirmLabel: "Hapus Penugasan",
         }))
       )
         return;
       if (!(await confirmPresence(chosen.map((item) => item.classId)))) return;
-      if (teachersUnavailableRef.current) {
+      if (
+        teachersUnavailableRef.current ||
+        baseline.teachers !== currentTeachersRef.current ||
+        baseline.scope !== scopeRef.current
+      ) {
         showToast(
           "Data guru sedang diperbarui. Periksa kembali penugasan sebelum menghapus.",
           "warning",
@@ -1052,11 +1118,15 @@ export default function GuruMapelPage() {
         ...(result.uncertain ? [result.uncertain] : []),
         ...result.unprocessed,
       ];
-      setSelectedDetailKeys(
-        remaining.map((item) =>
-          [teacher.username, item.classId, item.subjectKey].join(":"),
-        ),
-      );
+      if (!teacher && !remaining.length)
+        await finishTeacherDeletion(currentUser.id);
+      if (teacher)
+        setSelectedDetailKeys(
+          remaining.map((item) =>
+            [teacher.username, item.classId, item.subjectKey].join(":"),
+          ),
+        );
+      else if (!remaining.length) setSelectedTeachers([]);
       if (result.uncertain) {
         assignmentUncertainRef.current = true;
         setAssignmentUncertain(true);
@@ -1118,12 +1188,39 @@ export default function GuruMapelPage() {
   }
 
   async function updateAssignmentOnce() {
-    const { teacherUsername, oldSubjectKey, nama, mapel, classIds } = editing;
+    const {
+      teacherUsername,
+      oldSubjectKey,
+      kode,
+      oldKode,
+      nama,
+      mapel,
+      classIds,
+    } = editing;
+    const trimmedKode = String(kode || "").trim();
+    if (
+      trimmedKode &&
+      trimmedKode !== String(oldKode || "").trim() &&
+      teachersList.some(
+        (item) =>
+          item.id !== editingBaselineRef.current?.id &&
+          String(item.kodeKurikulum || "").trim() === trimmedKode,
+      )
+    ) {
+      showToast(
+        `Kode guru "${trimmedKode}" sudah digunakan oleh guru lain.`,
+        "warning",
+      );
+      return;
+    }
+    const identityOnly = !(editingBaselineRef.current?.assignments || [])
+      .length;
     if (
       !nama.trim() ||
-      !allMapel.some((subject) => subject.key === mapel) ||
-      !classIds.length ||
-      classIds.some((id) => !allClasses.some((item) => item.id === id))
+      (!identityOnly &&
+        (!allMapel.some((subject) => subject.key === mapel) ||
+          !classIds.length ||
+          classIds.some((id) => !allClasses.some((item) => item.id === id))))
     ) {
       showToast(
         "Isi nama guru dan mapel, lalu pilih minimal satu rombel yang tersedia.",
@@ -1139,6 +1236,26 @@ export default function GuruMapelPage() {
       return;
     }
     const currentTeacher = editingBaselineRef.current;
+    if (identityOnly) {
+      try {
+        await editTeacherWithAssignments(currentTeacher.id, {
+          tahun_ajaran: schoolSettings.tahunAjaran,
+          semester: schoolSettings.semester,
+          nama: nama.trim(),
+          kode_kurikulum: trimmedKode,
+          nama_asal: currentTeacher.nama,
+          kode_kurikulum_asal: currentTeacher.kodeKurikulum || "",
+          penugasan_asal_ids: [],
+          penugasan: [],
+        });
+        refreshTeachers();
+        setEditing(null);
+        showToast("Data guru berhasil diperbarui.", "success");
+      } catch (error) {
+        if (!markUncertain(error)) showToast(error.message, "warning");
+      }
+      return;
+    }
     let linkedCode = currentTeacher?.kodeGuru;
     if (!linkedCode) {
       const matches = teacherAccountsByIdentity(accounts, nama);
@@ -1187,7 +1304,7 @@ export default function GuruMapelPage() {
       linkedCode = match?.kode;
     }
     const rows = [...new Set(classIds)].map((rombel) => ({
-      kode: teacherUsername,
+      kode: currentTeacher?.kodeKurikulum || "",
       kode_guru: linkedCode || teacherUsername,
       nama: nama.trim(),
       rombel,
@@ -1211,6 +1328,8 @@ export default function GuruMapelPage() {
         linkedCode || teacherUsername,
         oldSubjectKey,
         expectedIds,
+        nama,
+        trimmedKode || null,
       );
       refreshTeachers();
       await rememberNewAccounts([]);
@@ -1238,8 +1357,17 @@ export default function GuruMapelPage() {
     if (!file) return;
     setImportFileName("");
     setImportRows([]);
+    setImportSheets([]);
+    setImportErrors([]);
     try {
-      const rows = readTeacherAssignmentRows(XLSX, await file.arrayBuffer());
+      const result = readTeacherAssignmentWorkbook(
+        XLSX,
+        await file.arrayBuffer(),
+      );
+      const rows =
+        result.sheets.find((sheet) => sheet.name === result.primary)?.rows ||
+        [];
+      setImportSheets([{ name: result.primary, rows }]);
       setImportFileName(file.name);
       setImportRows(rows);
       showToast(
@@ -1249,20 +1377,51 @@ export default function GuruMapelPage() {
         "info",
       );
     } catch (error) {
+      setImportErrors([{ sheet: "Penugasan", message: error.message || "File Excel tidak dapat dibaca." }]);
       showToast(error.message || "File Excel tidak dapat dibaca.", "warning");
     }
   }
 
   async function handleApplyImport() {
+    setImportErrors([]);
     if (!importRows.length) {
       showToast("Pilih file Excel terlebih dahulu.", "warning");
       return;
     }
-    if (await saveRows(importRows)) {
+    if (importValidation.assignmentCount > 1000) {
+      await dialog.open({
+        title: "Impor Tidak Dapat Dilanjutkan",
+        message: `File berisi ${importValidation.assignmentCount} penugasan unik. Satu kiriman dibatasi maksimal 1.000 penugasan. Kurangi jumlah baris atau bagi file menjadi beberapa kiriman, lalu unggah kembali.`,
+        confirmLabel: "Tutup",
+      });
+      return;
+    }
+    if (importValidation.issues.length) {
+      showToast("Periksa masalah impor sebelum melanjutkan.", "warning");
+      return;
+    }
+    if (await saveRows(importValidation.rows)) {
+      showToast(
+        `${importValidation.teacherCount} guru / ${importValidation.assignmentCount} penugasan berhasil diproses.`,
+        "success",
+      );
       setImportFileName("");
       setImportRows([]);
+      setImportSheets([]);
       setIsImportModalOpen(false);
     }
+  }
+
+  function resetImportState() {
+    setImportErrors([]);
+    setImportFileName("");
+    setImportRows([]);
+    setImportSheets([]);
+  }
+
+  function closeImportModal() {
+    resetImportState();
+    setIsImportModalOpen(false);
   }
 
   async function downloadTemplate() {
@@ -1289,6 +1448,14 @@ export default function GuruMapelPage() {
     ),
   ];
   const subjectCatalog = readSubjectCatalog(serverSubjectCatalog);
+  const importOptions = {
+    classes: allClasses,
+    resolveSubject: (value, codeOnly) =>
+      findAssignmentSubject(allMapel, value, codeOnly),
+  };
+  const importValidation = validateTeacherImport(importRows, importOptions);
+  const visibleImportIssues = [...importValidation.issues, ...importErrors];
+  const allSheetMissingClasses = importValidation.missingClasses;
   const catalogByKey = new Map(
     subjectCatalog.map((subject) => [subject.id, subject]),
   );
@@ -1437,6 +1604,8 @@ export default function GuruMapelPage() {
     setEditing({
       teacherUsername: teacher.username,
       oldSubjectKey: selectedSubject,
+      kode: teacher.kodeKurikulum || "",
+      oldKode: teacher.kodeKurikulum || "",
       nama: teacher.nama,
       mapel: activeSubjectKeys.has(selectedSubject) ? selectedSubject : "",
       classIds: [
@@ -1749,7 +1918,13 @@ export default function GuruMapelPage() {
               assignmentUncertain ||
               !selectedTeachers.length
             }
-            onClick={deleteSelectedTeachers}
+            onClick={() =>
+              openDeleteChoice(
+                teachersList.filter((teacher) =>
+                  selectedTeachers.includes(teacher.id),
+                ),
+              )
+            }
             data-tooltip={
               selectedTeachers.length
                 ? `Hapus Terpilih (${selectedTeachers.length})`
@@ -1811,8 +1986,7 @@ export default function GuruMapelPage() {
               assignmentUncertain
             }
             onClick={() => {
-              setImportFileName("");
-              setImportRows([]);
+              resetImportState();
               setIsImportModalOpen(true);
             }}
             data-tooltip="Impor Penugasan Excel"
@@ -1984,31 +2158,13 @@ export default function GuruMapelPage() {
                             teachersUnavailable ||
                             bulkDeleting ||
                             assignmentSaving ||
-                            assignmentUncertain ||
-                            !(teacher.assignments || []).some((item) =>
-                              activeSubjectKeys.has(item.subjectKey),
-                            )
+                            assignmentUncertain
                           }
                           onClick={() => openEdit(teacher)}
                           data-tooltip="Edit Penugasan"
                           aria-label={`Edit penugasan ${teacher.nama}`}
                         >
                           <i aria-hidden="true" className="fa-solid fa-pen" />
-                        </button>
-                        <button
-                          data-module-action
-                          data-action-tone="info"
-                          type="button"
-                          disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
-                          onClick={() => {
-                            bulkEditBaseline.current = { teachers: teachersList, scope: scopeRef.current };
-                            setSingleTeacherEditId(teacher.id);
-                            setBulkEditOpen(true);
-                          }}
-                          data-tooltip="Edit Data Guru"
-                          aria-label={`Edit data guru ${teacher.nama}`}
-                        >
-                          <i aria-hidden="true" className="fa-solid fa-user-pen" />
                         </button>
                         <button
                           data-module-action
@@ -2020,9 +2176,9 @@ export default function GuruMapelPage() {
                             assignmentSaving ||
                             assignmentUncertain
                           }
-                          onClick={() => handleDeleteTeacher(teacher)}
-                          data-tooltip="Hapus Guru dan Akun"
-                          aria-label={`Hapus guru dan akun ${teacher.nama}`}
+                          onClick={() => openDeleteChoice([teacher])}
+                          data-tooltip="Hapus"
+                          aria-label={`Hapus ${teacher.nama}`}
                         >
                           <i aria-hidden="true" className="fa-solid fa-trash" />
                         </button>
@@ -2047,11 +2203,164 @@ export default function GuruMapelPage() {
         />
       </div>
       {/* Detail menampilkan semua penugasan, termasuk yang tersembunyi filter tabel. */}
+      {deleteChoice && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-teacher-choice"
+            className="module-panel w-full max-w-lg space-y-4 text-xs"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const choice = deleteChoice;
+              if (
+                choice.teachers !== currentTeachersRef.current ||
+                choice.scope !== scopeRef.current
+              ) {
+                setDeleteChoice(null);
+                showToast(
+                  "Data guru atau periode berubah. Periksa kembali sebelum menghapus.",
+                  "warning",
+                );
+                return;
+              }
+              setDeleteChoice(null);
+              if (deleteMode === "assignments")
+                await deleteAssignmentBatch(
+                  choice.targets.flatMap(
+                    (teacher) => teacher.assignments || [],
+                  ),
+                  null,
+                  true,
+                );
+              else if (
+                await confirmPresence([
+                  ...choice.targets
+                    .flatMap((teacher) => teacher.assignments || [])
+                    .map((item) => item.classId),
+                  ...allClasses
+                    .filter((item) =>
+                      choice.targets.some(
+                        (teacher) => item.waliKode === teacher.kodeGuru,
+                      ),
+                    )
+                    .map((item) => item.id),
+                ])
+              ) {
+                if (
+                  choice.teachers !== currentTeachersRef.current ||
+                  choice.scope !== scopeRef.current
+                ) {
+                  showToast(
+                    "Data guru atau periode berubah. Periksa kembali sebelum menghapus.",
+                    "warning",
+                  );
+                  return;
+                }
+                if (choice.targets.length === 1)
+                  await handleDeleteTeacher(choice.targets[0], true, true);
+                else await deleteSelectedTeachers(choice.targets, true);
+              }
+            }}
+          >
+            <h2
+              id="delete-teacher-choice"
+              className="text-base font-black text-slate-800"
+            >
+              Hapus{" "}
+              {deleteChoice.targets.length === 1
+                ? deleteChoice.targets[0].nama
+                : `${deleteChoice.targets.length} Guru Terpilih`}
+            </h2>
+            <p className="text-slate-600">Pilih data yang akan dihapus.</p>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3">
+              <input
+                type="radio"
+                name="delete-mode"
+                value="assignments"
+                checked={deleteMode === "assignments"}
+                onChange={() => setDeleteMode("assignments")}
+                className="mt-0.5"
+              />
+              <span>
+                <strong className="block text-slate-800">
+                  Hapus penugasan saja
+                </strong>
+                <span className="mt-1 block leading-relaxed text-slate-500">
+                  Akhiri{" "}
+                  {deleteChoice.targets.reduce(
+                    (total, teacher) =>
+                      total + (teacher.assignments?.length || 0),
+                    0,
+                  )}{" "}
+                  penugasan mapel pada {schoolSettings.tahunAjaran} semester{" "}
+                  {schoolSettings.semester}, termasuk yang tersembunyi filter.
+                  Guru, akun, tugas wali dan riwayat nilai tetap disimpan.
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-rose-200 bg-rose-50/50 p-3">
+              <input
+                type="radio"
+                name="delete-mode"
+                value="account"
+                checked={deleteMode === "account"}
+                onChange={() => setDeleteMode("account")}
+                className="mt-0.5"
+              />
+              <span>
+                <strong className="block text-rose-800">
+                  Nonaktifkan akun dan akhiri penugasannya
+                </strong>
+                <span className="mt-1 block leading-relaxed text-rose-700">
+                  Akses login dicabut dan penugasan mapel aktif diakhiri.
+                  Identitas guru, nilai, arsip, pengaturan raport dan riwayat
+                  penggabungan tetap dipertahankan. Guru tidak dapat login lagi
+                  dan tidak muncul pada daftar guru aktif.
+                </span>
+              </span>
+            </label>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                className="module-control"
+                onClick={() => setDeleteChoice(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  teachersUnavailable ||
+                  assignmentSaving ||
+                  bulkDeleting ||
+                  assignmentUncertain ||
+                  (deleteMode === "assignments" &&
+                    !deleteChoice.targets.some(
+                      (teacher) => teacher.assignments?.length,
+                    ))
+                }
+                className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleteMode === "assignments"
+                  ? "Hapus Penugasan"
+                  : "Nonaktifkan Akun"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {bulkEditOpen && (
         <BulkTeacherEditModal
-          title={singleTeacherEditId === null ? "Edit Guru Terpilih" : "Edit Data Guru"}
+          title={
+            singleTeacherEditId === null
+              ? "Edit Guru Terpilih"
+              : "Edit Data Guru"
+          }
           teachers={teachersList.filter((teacher) =>
-            singleTeacherEditId === null ? selectedTeachers.includes(teacher.id) : teacher.id === singleTeacherEditId,
+            singleTeacherEditId === null
+              ? selectedTeachers.includes(teacher.id)
+              : teacher.id === singleTeacherEditId,
           )}
           classes={allClasses}
           subjects={allMapel}
@@ -2171,7 +2480,7 @@ export default function GuruMapelPage() {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="detail-guru-heading"
-                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+                className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ${subjectGroups.length > 1 ? "max-w-3xl" : "max-w-xl"}`}
               >
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 pb-3 sm:px-5 sm:pt-5">
                   <div>
@@ -2229,7 +2538,9 @@ export default function GuruMapelPage() {
                       Belum ada penugasan.
                     </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div
+                      className={`grid grid-cols-1 items-start gap-3 ${subjectGroups.length > 1 ? "md:grid-cols-2" : ""}`}
+                    >
                       {subjectGroups.map((group) => {
                         const groupKeys = group.items.map(
                           (item) => item.rowKey,
@@ -2242,9 +2553,9 @@ export default function GuruMapelPage() {
                           groupKeys.length > 0 &&
                           groupSelectedCount === groupKeys.length;
                         const colCount =
-                          group.items.length > 10
+                          group.items.length > 8
                             ? 3
-                            : group.items.length > 5
+                            : group.items.length > 4
                               ? 2
                               : 1;
                         const chunkSize = Math.ceil(
@@ -2265,14 +2576,7 @@ export default function GuruMapelPage() {
                             className="overflow-hidden rounded-xl border border-slate-200 bg-white"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                              <label className="flex cursor-pointer items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={isGroupSelected}
-                                  onChange={() => toggleSubjectGroup(groupKeys)}
-                                  aria-label={`Pilih semua kelas mapel ${group.subjectName}`}
-                                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                                />
+                              <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-semibold text-slate-500">
                                   Mapel:
                                 </span>
@@ -2287,105 +2591,11 @@ export default function GuruMapelPage() {
                                 <span className="rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
                                   {group.items.length} kelas
                                 </span>
-                              </label>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  data-module-action
-                                  data-action-variant="soft"
-                                  data-action-tone="info"
-                                  type="button"
-                                  disabled={
-                                    teachersUnavailable ||
-                                    bulkDeleting ||
-                                    assignmentSaving ||
-                                    assignmentUncertain
-                                  }
-                                  onClick={() =>
-                                    openEdit(
-                                      detailTeacher,
-                                      group.subjectKey,
-                                      true,
-                                    )
-                                  }
-                                  data-tooltip={`Edit Penugasan ${group.subjectName}`}
-                                  aria-label={`Edit penugasan ${group.subjectName}`}
-                                >
-                                  <i
-                                    aria-hidden="true"
-                                    className="fa-solid fa-pen"
-                                  />
-                                </button>
-                                <button
-                                  data-module-action
-                                  data-action-variant="soft"
-                                  data-action-tone="primary"
-                                  type="button"
-                                  disabled={
-                                    teachersUnavailable ||
-                                    bulkDeleting ||
-                                    assignmentSaving ||
-                                    assignmentUncertain
-                                  }
-                                  onClick={() => {
-                                    setForm({
-                                      ...empty,
-                                      guruId:
-                                        detailTeacher.guruId ||
-                                        detailTeacher.id ||
-                                        "",
-                                      kode:
-                                        detailTeacher.kodeKurikulum ||
-                                        detailTeacher.username ||
-                                        "",
-                                      nama: detailTeacher.nama || "",
-                                    });
-                                    setIsAddModalOpen(true);
-                                  }}
-                                  data-tooltip="Tambah Penugasan"
-                                  aria-label="Tambah Penugasan"
-                                >
-                                  <i
-                                    aria-hidden="true"
-                                    className="fa-solid fa-plus"
-                                  />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    teachersUnavailable ||
-                                    groupSelectedCount === 0 ||
-                                    bulkDeleting ||
-                                    assignmentSaving ||
-                                    assignmentUncertain
-                                  }
-                                  onClick={() =>
-                                    handleDeleteSelectedAssignments(
-                                      detailTeacher,
-                                      groupSelectedKeys,
-                                    )
-                                  }
-                                  data-tooltip={
-                                    groupSelectedCount > 0
-                                      ? `${groupSelectedCount} penugasan terpilih`
-                                      : "Centang data untuk menghapus"
-                                  }
-                                  aria-label={
-                                    groupSelectedCount > 0
-                                      ? `Hapus ${groupSelectedCount} penugasan terpilih`
-                                      : "Hapus penugasan terpilih"
-                                  }
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
-                                >
-                                  <i
-                                    aria-hidden="true"
-                                    className="fa-solid fa-trash"
-                                  />
-                                </button>
                               </div>
                             </div>
 
                             <div
-                              className={`grid grid-cols-1 gap-2 p-2.5 ${colCount === 3 ? "md:grid-cols-2 lg:grid-cols-3" : colCount === 2 ? "md:grid-cols-2" : ""}`}
+                              className={`grid grid-cols-1 gap-1.5 p-2 ${colCount === 3 ? "sm:grid-cols-3" : colCount === 2 ? "sm:grid-cols-2" : ""}`}
                             >
                               {chunks.map((chunk, chunkIdx) => {
                                 const chunkKeys = chunk.map(
@@ -2406,31 +2616,11 @@ export default function GuruMapelPage() {
                                         <tr>
                                           <th
                                             scope="col"
-                                            className="w-8 text-center"
-                                          >
-                                            <input
-                                              type="checkbox"
-                                              checked={isChunkSelected}
-                                              onChange={() =>
-                                                toggleSubjectGroup(chunkKeys)
-                                              }
-                                              aria-label={`Pilih semua kelas pada tabel ${chunkIdx + 1}`}
-                                              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                                            />
-                                          </th>
-                                          <th
-                                            scope="col"
                                             className="w-10 text-center"
                                           >
                                             No
                                           </th>
                                           <th scope="col">Kelas</th>
-                                          <th
-                                            scope="col"
-                                            className="w-16 text-center"
-                                          >
-                                            Aksi
-                                          </th>
                                         </tr>
                                       </thead>
                                       <tbody className="divide-y divide-slate-200">
@@ -2450,23 +2640,8 @@ export default function GuruMapelPage() {
                                             return (
                                               <tr
                                                 key={rowKey}
-                                                className={
-                                                  isChecked
-                                                    ? "bg-brand-50/40"
-                                                    : "hover:bg-slate-50"
-                                                }
+                                                className="hover:bg-slate-50"
                                               >
-                                                <td className="text-center">
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={isChecked}
-                                                    onChange={() =>
-                                                      toggleDetailRow(rowKey)
-                                                    }
-                                                    aria-label={`Pilih ${classId}`}
-                                                    className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
-                                                  />
-                                                </td>
                                                 <td className="text-center font-mono text-slate-500">
                                                   {rowNumber}
                                                 </td>
@@ -2476,77 +2651,11 @@ export default function GuruMapelPage() {
                                                     waliPresence.includes(
                                                       classId,
                                                     ) && (
-                                                      <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
-                                                        Wali aktif
+                                                      <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-emerald-800">
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                                        online
                                                       </span>
                                                     )}
-                                                </td>
-                                                <td>
-                                                  <div className="flex items-center justify-center gap-1">
-                                                    {deletingKey === rowKey ? (
-                                                      <>
-                                                        <button
-                                                          type="button"
-                                                          disabled={
-                                                            teachersUnavailable ||
-                                                            bulkDeleting ||
-                                                            assignmentSaving ||
-                                                            assignmentUncertain
-                                                          }
-                                                          onClick={() =>
-                                                            handleRemoveAssignment(
-                                                              detailTeacher.username,
-                                                              classId,
-                                                              subjectKey,
-                                                            )
-                                                          }
-                                                          data-tooltip="Konfirmasi Hapus"
-                                                          aria-label={`Konfirmasi hapus ${classId}`}
-                                                          className="module-action border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200"
-                                                        >
-                                                          <i
-                                                            aria-hidden="true"
-                                                            className="fa-solid fa-check"
-                                                          />
-                                                        </button>
-                                                        <button
-                                                          type="button"
-                                                          onClick={() =>
-                                                            setDeletingKey(null)
-                                                          }
-                                                          data-tooltip="Batal"
-                                                          aria-label="Batal hapus"
-                                                          className="module-action border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                                                        >
-                                                          <i
-                                                            aria-hidden="true"
-                                                            className="fa-solid fa-xmark"
-                                                          />
-                                                        </button>
-                                                      </>
-                                                    ) : (
-                                                      <button
-                                                        type="button"
-                                                        disabled={
-                                                          teachersUnavailable ||
-                                                          bulkDeleting ||
-                                                          assignmentSaving ||
-                                                          assignmentUncertain
-                                                        }
-                                                        onClick={() =>
-                                                          setDeletingKey(rowKey)
-                                                        }
-                                                        data-tooltip="Hapus Penugasan"
-                                                        aria-label={`Hapus ${classId}`}
-                                                        className="module-action border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                                                      >
-                                                        <i
-                                                          aria-hidden="true"
-                                                          className="fa-solid fa-trash"
-                                                        />
-                                                      </button>
-                                                    )}
-                                                  </div>
                                                 </td>
                                               </tr>
                                             );
@@ -2600,10 +2709,6 @@ export default function GuruMapelPage() {
                 >
                   Tambah Guru Mapel
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Tambahkan guru terlebih dahulu; penugasan kelas dan mata
-                  pelajaran diatur terpisah.
-                </p>
               </div>
               <button
                 data-module-action
@@ -2620,6 +2725,19 @@ export default function GuruMapelPage() {
             <form className="space-y-3" onSubmit={handleAddTeacher}>
               {uncertainNotice}
               <label className="block space-y-1 text-xs font-bold text-slate-600">
+                <span>Nama Lengkap Guru</span>
+                <input
+                  required
+                  maxLength={160}
+                  className="module-control w-full"
+                  placeholder="Nama lengkap beserta gelar"
+                  value={newTeacher.nama}
+                  onChange={(event) =>
+                    setNewTeacher({ ...newTeacher, nama: event.target.value })
+                  }
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-slate-600">
                 <span>Kode Guru</span>
                 <input
                   required
@@ -2631,19 +2749,6 @@ export default function GuruMapelPage() {
                   value={newTeacher.kode}
                   onChange={(event) =>
                     setNewTeacher({ ...newTeacher, kode: event.target.value })
-                  }
-                />
-              </label>
-              <label className="block space-y-1 text-xs font-bold text-slate-600">
-                <span>Nama Lengkap Guru</span>
-                <input
-                  required
-                  maxLength={160}
-                  className="module-control w-full"
-                  placeholder="Nama lengkap beserta gelar"
-                  value={newTeacher.nama}
-                  onChange={(event) =>
-                    setNewTeacher({ ...newTeacher, nama: event.target.value })
                   }
                 />
               </label>
@@ -2677,13 +2782,17 @@ export default function GuruMapelPage() {
       {/* Modal Edit Penugasan Guru */}
       {editing && (
         <div className="fixed inset-0 z-[60] !mt-0 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div role="dialog" aria-modal="true" aria-label="Edit Penugasan Guru Mapel" className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 p-5 pb-3 sm:px-6 sm:pt-6">
               <ModuleHeading
                 compact
                 label="Edit Data"
                 title={`Edit Penugasan (${editing.nama})`}
-                description="Perbarui semua rombel untuk penugasan mapel yang dibuka."
+                description={
+                  (editingBaselineRef.current?.assignments || []).length
+                    ? "Perbarui data guru dan rombel untuk mapel yang dibuka."
+                    : "Lengkapi nama dan kode guru, lalu simpan. Tambahkan penugasan melalui Tambah Penugasan Guru."
+                }
               />
               <button
                 data-module-action
@@ -2698,7 +2807,8 @@ export default function GuruMapelPage() {
               </button>
             </div>
 
-            <form className="space-y-3" onSubmit={handleUpdateAssignment}>
+            <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleUpdateAssignment}>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 sm:px-6">
               {uncertainNotice}
               {editingStale && (
                 <div
@@ -2723,53 +2833,77 @@ export default function GuruMapelPage() {
                   </button>
                 </div>
               )}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-600 block">
-                  Nama Lengkap Guru
-                </label>
-                <input
-                  required
-                  aria-label="Nama guru"
-                  className="module-control w-full"
-                  placeholder="Nama lengkap guru"
-                  value={editing.nama}
-                  readOnly
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_120px] gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Nama Lengkap Guru
+                  </label>
+                  <input
+                    required
+                    maxLength={160}
+                    aria-label="Nama guru"
+                    className="module-control w-full"
+                    placeholder="Nama lengkap guru"
+                    value={editing.nama}
+                    onChange={(event) =>
+                      setEditing({ ...editing, nama: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Kode Guru
+                  </label>
+                  <input
+                    inputMode="numeric"
+                    pattern="[0-9]{1,16}"
+                    maxLength={16}
+                    aria-label="Kode guru"
+                    className="module-control w-full"
+                    placeholder="Kode"
+                    value={editing.kode ?? ""}
+                    onChange={(event) =>
+                      setEditing({ ...editing, kode: event.target.value })
+                    }
+                  />
+                </div>
               </div>
 
-              <TeacherAssignmentFields
-                classes={allClasses}
-                subjects={allMapel.filter(
-                  (subject) =>
-                    subject.key === editing.mapel ||
-                    (editingBaselineRef.current?.assignments || []).some(
-                      (item) => item.subjectKey === subject.key,
-                    ),
-                )}
-                value={editing}
-                onChange={(next) => {
-                  if (next.mapel !== editing.mapel) {
-                    const teacher = editingBaselineRef.current;
-                    setEditing({
-                      ...next,
-                      oldSubjectKey: next.mapel,
-                      classIds: [
-                        ...new Set(
-                          (teacher?.assignments || [])
-                            .filter(
-                              (item) =>
-                                item.subjectKey === next.mapel &&
-                                allClasses.some(
-                                  (cls) => cls.id === item.classId,
-                                ),
-                            )
-                            .map((item) => item.classId),
-                        ),
-                      ],
-                    });
-                  } else setEditing(next);
-                }}
-              />
+              {(editingBaselineRef.current?.assignments || []).length > 0 && (
+                <TeacherAssignmentFields
+                  classes={allClasses}
+                  subjects={allMapel.filter(
+                    (subject) =>
+                      subject.key === editing.mapel ||
+                      (editingBaselineRef.current?.assignments || []).some(
+                        (item) => item.subjectKey === subject.key,
+                      ),
+                  )}
+                  value={editing}
+                  onChange={(next) => {
+                    if (next.mapel !== editing.mapel) {
+                      const teacher = editingBaselineRef.current;
+                      setEditing({
+                        ...next,
+                        oldSubjectKey: next.mapel,
+                        classIds: [
+                          ...new Set(
+                            (teacher?.assignments || [])
+                              .filter(
+                                (item) =>
+                                  item.subjectKey === next.mapel &&
+                                  allClasses.some(
+                                    (cls) => cls.id === item.classId,
+                                  ),
+                              )
+                              .map((item) => item.classId),
+                          ),
+                        ],
+                      });
+                    } else setEditing(next);
+                  }}
+                />
+              )}
               {editing.oldSubjectKey &&
                 !activeSubjectKeys.has(editing.oldSubjectKey) && (
                   <p className="text-xs text-slate-600">
@@ -2778,7 +2912,9 @@ export default function GuruMapelPage() {
                   </p>
                 )}
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              </div>
+
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 sm:px-6">
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
@@ -2793,7 +2929,9 @@ export default function GuruMapelPage() {
                     editingStale ||
                     assignmentSaving ||
                     assignmentUncertain ||
-                    !activeSubjectKeys.has(editing.mapel)
+                    ((editingBaselineRef.current?.assignments || []).length >
+                      0 &&
+                      !activeSubjectKeys.has(editing.mapel))
                   }
                   className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
                 >
@@ -2872,13 +3010,12 @@ export default function GuruMapelPage() {
       {/* Modal Tambah Penugasan Guru */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div role="dialog" aria-modal="true" aria-label="Edit Penugasan Guru Mapel" className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 p-5 pb-3 sm:px-6 sm:pt-6">
               <ModuleHeading
                 compact
                 label="Penugasan Baru"
                 title="Tambah Penugasan Guru Mapel"
-                description="Masukkan data guru, pilih mata pelajaran, lalu centang semua rombel yang diampu."
               />
               <button
                 data-module-action
@@ -2893,9 +3030,8 @@ export default function GuruMapelPage() {
               </button>
             </div>
 
-            {uncertainNotice}
             <form
-              className="space-y-3"
+              className="flex min-h-0 flex-1 flex-col"
               onSubmit={async (event) => {
                 event.preventDefault();
                 const rows = form.classIds.map((kelas) => ({
@@ -2907,49 +3043,9 @@ export default function GuruMapelPage() {
                 if (await saveRows(rows)) setIsAddModalOpen(false);
               }}
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 block">
-                    Kode Guru
-                  </label>
-                  <select
-                    required
-                    aria-label="Kode guru"
-                    className="module-control w-full"
-                    value={form.kode}
-                    onChange={(event) => {
-                      const teacher = teachersList.find(
-                        (item) => item.kodeKurikulum === event.target.value,
-                      );
-                      setForm({
-                        ...form,
-                        kode: teacher?.kodeKurikulum || "",
-                        nama: teacher?.nama || "",
-                        guruId: teacher ? String(teacher.id) : "",
-                        classIds: (teacher?.assignments || [])
-                          .filter(
-                            (item) =>
-                              item.subjectKey === form.mapel &&
-                              allClasses.some((cls) => cls.id === item.classId),
-                          )
-                          .map((item) => item.classId),
-                      });
-                    }}
-                  >
-                    <option value="">Pilih kode guru</option>
-                    {teachersList
-                      .filter((item) => item.kodeKurikulum)
-                      .sort(
-                        (a, b) =>
-                          Number(a.kodeKurikulum) - Number(b.kodeKurikulum),
-                      )
-                      .map((item) => (
-                        <option key={item.id} value={item.kodeKurikulum}>
-                          {item.kodeKurikulum}
-                        </option>
-                      ))}
-                  </select>
-                </div>
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 sm:px-6">
+              {uncertainNotice}
+              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_120px] gap-3">
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-600 block">
                     Nama Lengkap Guru
@@ -2993,6 +3089,48 @@ export default function GuruMapelPage() {
                     ))}
                   </select>
                 </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    Kode Guru
+                  </label>
+                  <select
+                    required
+                    aria-label="Kode guru"
+                    className="module-control w-full"
+                    value={form.kode}
+                    onChange={(event) => {
+                      const teacher = teachersList.find(
+                        (item) => item.kodeKurikulum === event.target.value,
+                      );
+                      setForm({
+                        ...form,
+                        kode: teacher?.kodeKurikulum || "",
+                        nama: teacher?.nama || "",
+                        guruId: teacher ? String(teacher.id) : "",
+                        classIds: (teacher?.assignments || [])
+                          .filter(
+                            (item) =>
+                              item.subjectKey === form.mapel &&
+                              allClasses.some((cls) => cls.id === item.classId),
+                          )
+                          .map((item) => item.classId),
+                      });
+                    }}
+                  >
+                    <option value="">Kode guru</option>
+                    {teachersList
+                      .filter((item) => item.kodeKurikulum)
+                      .sort(
+                        (a, b) =>
+                          Number(a.kodeKurikulum) - Number(b.kodeKurikulum),
+                      )
+                      .map((item) => (
+                        <option key={item.id} value={item.kodeKurikulum}>
+                          {item.kodeKurikulum}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
               {teachersList.some((item) => !item.kodeKurikulum) && (
                 <p className="text-xs text-slate-500">
@@ -3028,12 +3166,10 @@ export default function GuruMapelPage() {
                   } else setForm(next);
                 }}
               />
-              <p className="text-[11px] text-slate-500">
-                Rombel yang sudah ditugaskan tercentang dan hanya dapat diubah
-                melalui tombol edit.
-              </p>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              </div>
+
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 sm:px-6">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
@@ -3061,20 +3197,24 @@ export default function GuruMapelPage() {
       {/* Modal Import Excel Penugasan Guru */}
       {isImportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Impor Penugasan Guru Mapel"
+            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 p-5 pb-3 sm:px-6 sm:pt-6">
               <ModuleHeading
                 compact
                 label="Impor Excel"
                 title="Impor Penugasan Guru Mapel"
-                description="Unggah file Excel (.xlsx) berisi daftar penugasan guru mata pelajaran."
               />
               <button
                 data-module-action
                 data-action-variant="soft"
                 data-action-tone="neutral"
                 type="button"
-                onClick={() => setIsImportModalOpen(false)}
+                onClick={closeImportModal}
                 data-tooltip="Tutup Modal"
                 aria-label="Tutup Modal"
               >
@@ -3082,60 +3222,128 @@ export default function GuruMapelPage() {
               </button>
             </div>
 
-            {uncertainNotice}
-            <div className="module-upload">
-              <input
-                type="file"
-                id="guru-mapel-excel-input"
-                aria-label="Impor Penugasan Guru Excel"
-                accept=".xlsx,.xls"
-                disabled={teachersUnavailable}
-                onChange={importFile}
-                className="sr-only"
-              />
-              <label
-                htmlFor="guru-mapel-excel-input"
-                className="cursor-pointer space-y-2 block"
-              >
-                <div className="module-upload-icon">
-                  <i className="fa-solid fa-file-arrow-up"></i>
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-800">
-                    {importFileName
-                      ? `${importFileName} (${importRows.length} baris)`
-                      : "Pilih file Excel penugasan guru (.xlsx)"}
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+              {uncertainNotice}
+              {importSheets.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                  <p className="border-slate-200 font-semibold">
+                    {importValidation.teacherCount} guru ·{" "}
+                    {importValidation.assignmentCount} penugasan
+                    {importValidation.duplicateRows
+                      ? ` · ${importValidation.duplicateRows} baris identik dihitung sekali`
+                      : ""}
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Kode Guru, Nama Guru, Kelas, Bagian, dan Kode Mapel
-                  </p>
+                  {allClasses.length > 0 &&
+                    allSheetMissingClasses.length > 0 && (
+                      <div
+                        role="alert"
+                        className="space-y-1 rounded-lg bg-rose-50 p-2 font-semibold text-rose-800"
+                      >
+                        <p>
+                          Kelas pada file yang belum ada di master:{" "}
+                          {allSheetMissingClasses.join(", ")}. Tambahkan melalui
+                          Kelas &amp; Tahun Ajaran, lalu periksa ulang. Kelas
+                          tidak dibuat otomatis.
+                        </p>
+                        <a
+                          href="/master-kelas"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block underline"
+                        >
+                          Buka Master Kelas di tab baru
+                        </a>
+                      </div>
+                    )}
                 </div>
-              </label>
+              )}
+              {visibleImportIssues.length > 0 && (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+                >
+                  <p className="font-bold">
+                    Impor ditahan: {visibleImportIssues.length} masalah
+                    perlu diperbaiki
+                  </p>
+                  <ul className="max-h-60 space-y-2 overflow-y-auto">
+                    {visibleImportIssues.map((issue, index) => (
+                      <li key={index} className="border-b border-rose-100 pb-2">
+                        <strong>
+                          {issue.sheet}
+                          {issue.row ? ` · Baris ${issue.row}` : ""}
+                          {issue.code ? ` · Kode ${issue.code}` : ""}
+                        </strong>
+                        {issue.name && (
+                          <p>
+                            {issue.name} · Kelas {issue.classId || "—"} · Mapel{" "}
+                            {issue.subject || "—"}
+                          </p>
+                        )}
+                        {issue.registeredName && <p>Nama terdaftar: {issue.registeredName}</p>}
+                        <p>{issue.message}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="module-upload">
+                <input
+                  type="file"
+                  id="guru-mapel-excel-input"
+                  aria-label="Impor Penugasan Guru Excel"
+                  accept=".xlsx,.xls"
+                  disabled={teachersUnavailable}
+                  onChange={importFile}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="guru-mapel-excel-input"
+                  className="cursor-pointer space-y-2 block"
+                >
+                  <div className="module-upload-icon">
+                    <i className="fa-solid fa-file-arrow-up"></i>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-slate-800">
+                      {importFileName
+                        ? `${importFileName} (${importRows.length} baris)`
+                        : "Pilih file Excel penugasan guru (.xlsx)"}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Kode Guru, Nama Guru, Kelas, Bagian, dan Kode Mapel
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                <span className="text-slate-500">
+                  Pilih kelas dan bagian secara terpisah, lalu pilih kode mapel
+                  aktif.
+                </span>
+                <button
+                  data-module-action
+                  data-action-variant="soft"
+                  data-action-tone="success"
+                  type="button"
+                  disabled={teachersUnavailable}
+                  onClick={downloadTemplate}
+                  data-tooltip="Unduh Template Excel"
+                  aria-label="Unduh Template Excel"
+                >
+                  <i
+                    aria-hidden="true"
+                    className="fa-solid fa-file-arrow-down"
+                  />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <span className="text-slate-500">
-                Pilih kelas dan bagian secara terpisah, lalu pilih kode mapel
-                aktif.
-              </span>
-              <button
-                data-module-action
-                data-action-variant="soft"
-                data-action-tone="success"
-                type="button"
-                disabled={teachersUnavailable}
-                onClick={downloadTemplate}
-                data-tooltip="Unduh Template Excel"
-                aria-label="Unduh Template Excel"
-              >
-                <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3 sm:px-6">
               <button
                 type="button"
-                onClick={() => setIsImportModalOpen(false)}
+                onClick={closeImportModal}
                 className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-bold transition cursor-pointer"
               >
                 Batal
@@ -3146,7 +3354,8 @@ export default function GuruMapelPage() {
                   teachersUnavailable ||
                   assignmentSaving ||
                   assignmentUncertain ||
-                  !importRows.length
+                  !importRows.length ||
+                  importValidation.issues.length > 0
                 }
                 onClick={handleApplyImport}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"

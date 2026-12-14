@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func Superuser(ctx context.Context, db *sql.DB, name, username, password string) (bool, error) {
@@ -19,7 +19,7 @@ func Superuser(ctx context.Context, db *sql.DB, name, username, password string)
 		return false, nil
 	}
 	if name == "" || username == "" || password == "" {
-		return false, errors.New("isi RADISTES_ADMIN_NAME, RADISTES_ADMIN_USERNAME, dan RADISTES_ADMIN_PASSWORD")
+		return false, errors.New("isi RADISTER_ADMIN_NAME, RADISTER_ADMIN_USERNAME, dan RADISTER_ADMIN_PASSWORD")
 	}
 	admin, err := services.NewFirstAdmin(name, username, password)
 	if err != nil {

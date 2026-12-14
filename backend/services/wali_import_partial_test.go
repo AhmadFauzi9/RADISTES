@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"radistes/backend/migrations"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/migrations"
+	"radister/backend/third_party/mysql"
 )
 
 func TestImportWaliRowsPreservesErrorsAndContinues(t *testing.T) {
@@ -27,9 +27,9 @@ func TestImportWaliRowsPreservesErrorsAndContinues(t *testing.T) {
 }
 
 func TestWaliImportFailureMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_WALI_RESULT_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_WALI_RESULT_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_WALI_RESULT_TEST_DB_DSN to a fresh _test_dev database")
+		t.Skip("set RADISTER_WALI_RESULT_TEST_DB_DSN to a fresh _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {

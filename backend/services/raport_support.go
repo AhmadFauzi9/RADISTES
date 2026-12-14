@@ -9,7 +9,7 @@ import (
 	"io"
 	"unicode/utf8"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 type SupportMark struct {

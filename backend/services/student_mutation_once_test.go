@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"radistes/backend/migrations"
-	"radistes/backend/models"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/migrations"
+	"radister/backend/models"
+	"radister/backend/third_party/mysql"
 )
 
 func TestStudentMutationsOnceMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_STUDENT_ONCE_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_STUDENT_ONCE_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_STUDENT_ONCE_TEST_DB_DSN to a fresh _test_dev database")
+		t.Skip("set RADISTER_STUDENT_ONCE_TEST_DB_DSN to a fresh _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {

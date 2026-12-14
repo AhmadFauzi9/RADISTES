@@ -4,14 +4,14 @@
 
 Ikuti panduan ini dari persiapan satu rombel sampai cetak raport STS. **Rombel** adalah kelompok belajar seperti **8A**. Jika pilihan dipisah, gunakan **Kelas 8** dan **Bagian A**.
 
-| Urutan | Penanggung jawab | Hasil yang diperiksa sebelum lanjut |
-| --- | --- | --- |
-| 1 | Admin | Periode, rombel, mapel, dan penugasan sesuai. |
-| 2 | Guru Mapel atau Wali Kelas yang mengajar | Setoran tiap rombel dan mapel berstatus **Sudah dikirim**. |
-| 3 | Wali Kelas, dibantu Admin bila diperlukan | Nilai Leger dan data pendukung sudah diperiksa. |
-| 4 | Admin atau Wali Kelas | Pratinjau sesuai dan raport A4 siap dicetak atau diunduh. |
+| Urutan | Penanggung jawab                          | Hasil yang diperiksa sebelum lanjut                        |
+| ------ | ----------------------------------------- | ---------------------------------------------------------- |
+| 1      | Admin                                     | Periode, rombel, mapel, dan penugasan sesuai.              |
+| 2      | Guru Mapel atau Wali Kelas yang mengajar  | Setoran tiap rombel dan mapel berstatus **Sudah dikirim**. |
+| 3      | Wali Kelas, dibantu Admin bila diperlukan | Nilai Leger dan data pendukung sudah diperiksa.            |
+| 4      | Admin atau Wali Kelas                     | Pratinjau sesuai dan raport A4 siap dicetak atau diunduh.  |
 
-Commit `5ba399b` tetap menjadi acuan frontend, dengan perubahan yang telah diminta atau didelegasikan pemilik sepanjang pengembangan. Perbedaan dan batas pemeriksaannya dicatat dalam [perbandingan acuan](perbandingan-acuan-satu-rombel.md) dan [daftar persetujuan](../DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Untuk rincian tiap tombol, gunakan [Cara Kerja Frontend dan Panduan Uji](perilaku-frontend-radistes.md). Untuk urutan pengembangan backend dan aturan persetujuan perubahan frontend, gunakan [Master Plan Backend Go](../master%20plan.md).
+Commit `5ba399b` tetap menjadi acuan frontend, dengan perubahan yang telah diminta atau didelegasikan pemilik sepanjang pengembangan. Perbedaan dan batas pemeriksaannya dicatat dalam [perbandingan acuan](perbandingan-acuan-satu-rombel.md) dan [daftar persetujuan](../DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Untuk rincian tiap tombol, gunakan [Cara Kerja Frontend dan Panduan Uji](perilaku-frontend-radister.md). Untuk urutan pengembangan backend dan aturan persetujuan perubahan frontend, gunakan [Master Plan Backend Go](../master%20plan.md).
 
 Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTER](menu/README.md).
 
@@ -34,9 +34,9 @@ Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTER](menu/README.
 
 Siapkan bagian ini saat Anda masih bisa masuk ke RADISTER. Nanti, jika lupa password, Anda perlu memasukkan **dua kode**. Kode pertama selalu diambil dari Google Authenticator di HP. Kode kedua boleh diambil dari email atau dari kode cadangan yang Anda simpan.
 
-| Yang Anda punya | Pilihan yang dipakai |
-| --- | --- |
-| HP dan kode cadangan yang disimpan | Pilih **Kode cadangan**. Kode cadangan hanya bisa dipakai sekali. |
+| Yang Anda punya                         | Pilihan yang dipakai                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------ |
+| HP dan kode cadangan yang disimpan      | Pilih **Kode cadangan**. Kode cadangan hanya bisa dipakai sekali.        |
 | HP dan email pemulihan yang bisa dibuka | Pilih **Kode email**. Kode yang dikirim ke email berlaku selama 5 menit. |
 
 ### 1. Aktifkan Google Authenticator
@@ -82,7 +82,7 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTER. Nanti, jika lupa pass
 3. Pada kartu **Pengaturan Periode & Tanda Tangan**, pilih tahun pelajaran dari Master Tahun Ajaran, lalu isi semester, batas akhir pengiriman nilai, tanggal pembagian raport, dan tempat. Isi nama serta NIPY kepala madrasah, lalu pilih gambar tanda tangan.
 4. Klik **Simpan Pengaturan Raport**. Periksa tahun pelajaran, semester, dan tanggal pada halaman terkait. Periksa kop dan tanda tangan dari pratinjau raport pada tahap 4.
 
-[Kontrol Pengaturan](perilaku-frontend-radistes.md#pengaturan)
+[Kontrol Pengaturan](perilaku-frontend-radister.md#pengaturan)
 
 ### B. Perbarui biodata siswa
 
@@ -92,7 +92,7 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTER. Nanti, jika lupa pass
 4. Isi **Tempat Lahir**, **Tanggal Lahir**, atau **Nama Orang Tua** di Excel. Pakai tanggal seperti `30/12/2012` atau `2012-12-30`. Pertahankan NIS dan rombel agar siswa cocok. Sel biodata kosong mempertahankan isian lama.
 5. Unggah file, periksa jumlah baris, lalu klik **Impor Biodata**. Jika muncul pesan nomor baris, perbaiki file dan unggah lagi. Cek kolom **TTL** dan **Nama Orang Tua** pada tabel.
 
-[Kontrol Data Siswa dan impor biodata](perilaku-frontend-radistes.md#data-siswa)
+[Kontrol Data Siswa dan impor biodata](perilaku-frontend-radister.md#data-siswa)
 
 ### C. Atur mapel dan penugasan
 
@@ -103,7 +103,7 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTER. Nanti, jika lupa pass
 5. Untuk mengisi banyak penugasan guru, buka **Impor Penugasan Excel → Unduh Template Excel**. Isi satu baris untuk setiap guru, rombel, dan mapel. Pilih kelas dan bagian pada kolom terpisah. Unggah, periksa jumlah baris, lalu klik **Impor Penugasan**.
 6. Cari guru berdasarkan nama atau kode dan gunakan filter **Kelas**, **Bagian**, serta **Semua Mapel** untuk memeriksa hasil. Pastikan wali kelas dan guru yang mengajar memperoleh rombel yang benar sebelum pengisian nilai dimulai.
 
-[Kontrol Mata Pelajaran](perilaku-frontend-radistes.md#data-master-mata-pelajaran) · [Kontrol Wali Kelas](perilaku-frontend-radistes.md#data-master-wali-kelas) · [Kontrol Guru Mapel](perilaku-frontend-radistes.md#data-master-guru-mapel)
+[Kontrol Mata Pelajaran](perilaku-frontend-radister.md#data-master-mata-pelajaran) · [Kontrol Wali Kelas](perilaku-frontend-radister.md#data-master-wali-kelas) · [Kontrol Guru Mapel](perilaku-frontend-radister.md#data-master-guru-mapel)
 
 ## 2. Guru mengisi dan mengirim nilai
 
@@ -122,7 +122,7 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 2. Gunakan **Kelas**, **Bagian**, atau **Cari setoran** untuk menemukan penugasan. Pilih status **Belum mengirim** untuk melihat penugasan yang masih perlu ditindaklanjuti.
 3. Klik **Ekspor Excel** bila perlu menyimpan daftar pemantauan. Berkas mengikuti seluruh hasil pencarian dan filter, termasuk halaman lain.
 
-[Kontrol Setor Nilai Guru](perilaku-frontend-radistes.md#setor-nilai-untuk-guru) · [Pemantauan Admin](perilaku-frontend-radistes.md#setor-nilai-untuk-admin) · [Modal Impor DKN](perilaku-frontend-radistes.md#modal-impor-dkn)
+[Kontrol Setor Nilai Guru](perilaku-frontend-radister.md#setor-nilai-untuk-guru) · [Pemantauan Admin](perilaku-frontend-radister.md#setor-nilai-untuk-admin) · [Modal Impor DKN](perilaku-frontend-radister.md#modal-impor-dkn)
 
 ## 3. Wali Kelas memeriksa Leger dan melengkapi raport
 
@@ -134,7 +134,7 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 5. Buka **Data Siswa** dan klik **Edit Biodata** jika perlu memperbaiki tempat lahir, tanggal lahir, atau nama orang tua. Buka **Pengaturan**, isi NIPY, pilih gambar asli tanda tangan, lalu klik **Simpan Pengaturan Wali Kelas**.
 6. Periksa kembali kelengkapan nilai dan data pendukung. Jika hasil sudah benar, pilih **Kunci leger**. Setelah kunci aktif, sel tidak dapat diedit dan setoran ke rombel itu ditolak. Pilih **Buka kunci leger** jika masih ada koreksi yang perlu dikerjakan.
 
-[Kontrol Leger](perilaku-frontend-radistes.md#leger) · [Pengaturan Wali Kelas](perilaku-frontend-radistes.md#pengaturan)
+[Kontrol Leger](perilaku-frontend-radister.md#leger) · [Pengaturan Wali Kelas](perilaku-frontend-radister.md#pengaturan)
 
 ## 4. Admin atau Wali Kelas mencetak raport
 
@@ -145,7 +145,7 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 5. Untuk banyak raport, atur filter terlebih dahulu, lalu pilih **Unduh Semua Raport PDF** sebagai Admin atau **Cetak Semua Raport (PDF)** sebagai Wali. Periksa bahwa hasil berisi satu halaman A4 per siswa dari seluruh hasil filter.
 6. Untuk rekap model RDM, pilih **Unduh Leger Excel**. Untuk mencetak rekap, pilih **Cetak Leger (PDF)**. Kedua aksi di menu Raport mengikuti hasil filter.
 
-[Kontrol Raport dan pratinjau](perilaku-frontend-radistes.md#raport-dan-pratinjau)
+[Kontrol Raport dan pratinjau](perilaku-frontend-radister.md#raport-dan-pratinjau)
 
 ## Informasi di Dashboard dan menu Nilai Terbaik
 
@@ -153,8 +153,8 @@ Guru Mapel dan Wali Kelas yang memiliki penugasan mengajar memakai langkah yang 
 - **Wali Kelas** melihat ringkasan rombel dan kartu **3 Peringkat Terbaik** di samping alur kerja. Kartu menyediakan **Lihat Leger** serta pratinjau raport peringkat pertama jika ada siswa.
 - **Guru Mapel** melihat batas akhir pengiriman, ringkasan penugasan, dan tiga nilai akhir terbaik per rombel dan mapel. Jika ada lebih dari satu penugasan, gunakan panah atau tombol jeda untuk mengatur pergantian kartu. **Lihat semua** membuka menu **Nilai Terbaik per Mapel**; draft belum dikirim tidak termasuk. Pada portal **Wali Kelas**, menu **Nilai Terbaik** menampilkan tiga peringkat kelas asuh dari jumlah seluruh mapel, sama dengan Leger/Raport.
 
-[Kontrol Dashboard dan Nilai Terbaik](perilaku-frontend-radistes.md#dashboard-dan-nilai-terbaik)
+[Kontrol Dashboard dan Nilai Terbaik](perilaku-frontend-radister.md#dashboard-dan-nilai-terbaik)
 
 ## Penyimpanan pada versi frontend saat ini
 
-Halaman Data Siswa, penugasan guru, draft, setoran, nilai Leger, data pendukung siswa, katalog mapel, pengaturan raport, tanda tangan dan status kunci menggunakan Go/MySQL. Total dan peringkat masih dihitung frontend. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radistes.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)
+Halaman Data Siswa, penugasan guru, draft, setoran, nilai Leger, data pendukung siswa, katalog mapel, pengaturan raport, tanda tangan dan status kunci menggunakan Go/MySQL. Total dan peringkat masih dihitung frontend. Akun serta sesi menggunakan Go. [Batas penyimpanan prototipe dan rencana peralihan](perilaku-frontend-radister.md#5-siapkan-perubahan-saat-pindah-ke-backend-go)

@@ -5,16 +5,16 @@ import (
 	"errors"
 	"net/http"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 // The client checks this before any automatic replay, so an older backend
 // which ignores Idempotency-Key cannot accidentally receive a second write.
 func (c Controller) StudentOperationCapabilities(w http.ResponseWriter, _ *http.Request, _ models.Account) {
 	w.Header().Set("Cache-Control", "no-store")
-	helper.JSON(w, http.StatusOK, map[string]any{"idempotensi_siswa": 1, "idempotensi_mapel": 1, "idempotensi_master": 1, "idempotensi_dkn": 1, "idempotensi_nilai": 1, "idempotensi_impor_siswa": 1, "idempotensi_pengaturan": 1, "idempotensi_guru": 1})
+	helper.JSON(w, http.StatusOK, map[string]any{"idempotensi_siswa": 1, "idempotensi_mapel": 1, "idempotensi_master": 1, "idempotensi_dkn": 1, "idempotensi_nilai": 1, "idempotensi_impor_siswa": 1, "idempotensi_pengaturan": 1, "idempotensi_guru": 1, "hapus_guru_dan_penugasan": 1})
 }
 
 func (c Controller) CancelStudentOperation(w http.ResponseWriter, r *http.Request, account models.Account) {

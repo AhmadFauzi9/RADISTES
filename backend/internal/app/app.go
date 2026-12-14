@@ -11,11 +11,11 @@ import (
 	"os/signal"
 	"time"
 
-	"radistes/backend/config"
-	"radistes/backend/migrations"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
+	"radister/backend/config"
+	"radister/backend/migrations"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
 )
 
 func Run(args []string) error {
@@ -56,20 +56,20 @@ func Run(args []string) error {
 	case "seed-admin", "seed-superuser":
 		return prepareAdmin(ctx, db, database, true)
 	case "reset-admin", "reset-superuser":
-		username, valid := services.NormalizeUsername(os.Getenv("RADISTES_RESET_USERNAME"))
+		username, valid := services.NormalizeUsername(os.Getenv("RADISTER_RESET_USERNAME"))
 		if !valid {
-			return errors.New("isi RADISTES_RESET_USERNAME dengan username Admin aktif")
+			return errors.New("isi RADISTER_RESET_USERNAME dengan username Admin aktif")
 		}
 		if err := migrations.Apply(ctx, db); err != nil {
 			return err
 		}
-		if err := services.ResetAdminLocally(ctx, db, username, os.Getenv("RADISTES_RESET_PASSWORD")); err != nil {
+		if err := services.ResetAdminLocally(ctx, db, username, os.Getenv("RADISTER_RESET_PASSWORD")); err != nil {
 			return err
 		}
 		log.Printf("Password Admin %s di database %s direset. Daftarkan ulang pemulihan akun dari Profil.", username, database)
 		return nil
 	case "seed-demo":
-		if err := seed.Demo(ctx, db, database, os.Getenv("RADISTES_DEMO_PASSWORD")); err != nil {
+		if err := seed.Demo(ctx, db, database, os.Getenv("RADISTER_DEMO_PASSWORD")); err != nil {
 			return err
 		}
 		log.Print("Data uji satu rombel berhasil dibuat.")
@@ -107,10 +107,10 @@ func prepareAdmin(ctx context.Context, db *sql.DB, database string, manual bool)
 }
 
 func adminEnv(suffix string) string {
-	if value := os.Getenv("RADISTES_ADMIN_" + suffix); value != "" {
+	if value := os.Getenv("RADISTER_ADMIN_" + suffix); value != "" {
 		return value
 	}
-	return os.Getenv("RADISTES_SUPERUSER_" + suffix)
+	return os.Getenv("RADISTER_SUPERUSER_" + suffix)
 }
 
 func serve(db *sql.DB) error {

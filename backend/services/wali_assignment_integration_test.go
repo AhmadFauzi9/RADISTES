@@ -14,21 +14,21 @@ import (
 	"strings"
 	"testing"
 
-	waliController "radistes/backend/controllers/wali"
-	"radistes/backend/middleware"
-	"radistes/backend/migrations"
-	"radistes/backend/models"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
-	"radistes/backend/third_party/mysql"
+	waliController "radister/backend/controllers/wali"
+	"radister/backend/middleware"
+	"radister/backend/migrations"
+	"radister/backend/models"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
+	"radister/backend/third_party/mysql"
 )
 
 // Uses only a freshly created, explicitly supplied disposable database.
 func TestWaliAssignmentsMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_WALI_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_WALI_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_WALI_TEST_DB_DSN to a fresh _test_dev database")
+		t.Skip("set RADISTER_WALI_TEST_DB_DSN to a fresh _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
@@ -39,7 +39,7 @@ func TestWaliAssignmentsMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "teacher.key"))
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "teacher.key"))
 	ctx := context.Background()
 	var count int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()").Scan(&count); err != nil || count != 0 {

@@ -14,8 +14,8 @@ import (
 	"math"
 	"strings"
 
-	"radistes/backend/helper"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/services"
 )
 
 type DummyAccount struct {
@@ -111,7 +111,7 @@ func Scenario(ctx context.Context, db *sql.DB, database string) (DummyManifest, 
 		var encrypted []byte
 		if i > 0 {
 			t := teachers[i-1]
-			id, e := insert(`INSERT INTO guru(kode,kode_kurikulum,nama) VALUES(?,?,?)`, "dummy-guru-"+t.code, t.code, t.name)
+			id, e := insert(`INSERT INTO guru(kode_kurikulum,nama) VALUES(?,?)`, t.code, t.name)
 			if e != nil {
 				return result, e
 			}
@@ -120,7 +120,7 @@ func Scenario(ctx context.Context, db *sql.DB, database string) (DummyManifest, 
 				return result, err
 			}
 			teacher = id
-			encrypted, e = helper.EncryptTeacherPassword("dummy-guru-"+t.code, account.Password)
+			encrypted, e = helper.EncryptTeacherPassword(fmt.Sprint(id), account.Password)
 			if e != nil {
 				return result, e
 			}

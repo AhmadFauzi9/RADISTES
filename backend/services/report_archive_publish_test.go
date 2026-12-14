@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func TestArchiveOperationPayloadBindsDocumentsAndContext(t *testing.T) {

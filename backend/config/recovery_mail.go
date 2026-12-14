@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"radistes/backend/services"
+	"radister/backend/services"
 )
 
 type recoverySMTP struct {
@@ -18,10 +18,10 @@ type recoverySMTP struct {
 }
 
 func RecoveryMailer() services.RecoveryMailer {
-	address := os.Getenv("RADISTES_SMTP_ADDR")
+	address := os.Getenv("RADISTER_SMTP_ADDR")
 	host, port, err := net.SplitHostPort(address)
-	from, valid := services.RecoveryEmailAddress(os.Getenv("RADISTES_SMTP_FROM"))
-	username, password := os.Getenv("RADISTES_SMTP_USERNAME"), os.Getenv("RADISTES_SMTP_PASSWORD")
+	from, valid := services.RecoveryEmailAddress(os.Getenv("RADISTER_SMTP_FROM"))
+	username, password := os.Getenv("RADISTER_SMTP_USERNAME"), os.Getenv("RADISTER_SMTP_PASSWORD")
 	if err != nil || host == "" || !valid || (username == "") != (password == "") {
 		return nil
 	}

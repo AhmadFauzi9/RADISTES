@@ -4,7 +4,7 @@ import (
 	"log"
 	"os"
 
-	"radistes/backend/internal/app"
+	"radister/backend/internal/app"
 )
 
 func main() {

@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
-const SessionCookie = "radistes_session"
+const SessionCookie = "radister_session"
 
 func RequestSessionHash(r *http.Request) ([32]byte, bool) {
 	cookie, err := r.Cookie(SessionCookie)

@@ -2,12 +2,12 @@
 
 ## Fungsi tombol dan kontrol
 
-| Tombol atau kontrol | Perilaku |
-| --- | --- |
-| Pemilih logo dan tanda tangan | Membuka pemilih gambar dan menampilkan pratinjau; aset menjadi pengaturan server setelah penyimpanan berhasil. |
-| Ikon informasi tahun pelajaran | Menampilkan keterangan bahwa pilihan berasal dari Master Tahun Ajaran dan berlaku setelah disimpan. |
-| **Simpan Pengaturan Raport** | Admin menyimpan pengaturan sekolah; pilihan tahun aktif dan pengaturan raport diproses sebagai operasi terpisah. |
-| **Simpan Pengaturan Wali Kelas** | Wali menyimpan NIPY dan tanda tangannya untuk penugasan yang berlaku. |
+| Tombol atau kontrol              | Perilaku                                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Pemilih logo dan tanda tangan    | Membuka pemilih gambar dan menampilkan pratinjau; aset menjadi pengaturan server setelah penyimpanan berhasil.   |
+| Ikon informasi tahun pelajaran   | Menampilkan keterangan bahwa pilihan berasal dari Master Tahun Ajaran dan berlaku setelah disimpan.              |
+| **Simpan Pengaturan Raport**     | Admin menyimpan pengaturan sekolah; pilihan tahun aktif dan pengaturan raport diproses sebagai operasi terpisah. |
+| **Simpan Pengaturan Wali Kelas** | Wali menyimpan NIPY dan tanda tangannya untuk penugasan yang berlaku.                                            |
 
 **Cakupan:** Pengaturan raport oleh Admin dan Wali Kelas.
 
@@ -71,7 +71,7 @@ Jika NIPY atau tanda tangan lama berbeda antarperiode, aplikasi menampilkan pili
 
 Halaman menyimpan pengaturan sekolah dan wali melalui API. [Halaman Pengaturan](../../frontend/src/app/pengaturan/page.jsx) · [Input gambar](../../frontend/src/components/raport/RaportImageInput.jsx) · [Migrasi database](../../backend/migrations/021_pengaturan_raport.sql)
 
-**Cek hasil.** Uji simpan, muat ulang, dan pratinjau; periksa bahwa Admin bisa melihat tanda tangan dari sesi wali. Jika wali diganti, tanda tangan wali lama tidak otomatis dipakai untuk wali baru. [Rincian kontrol](../perilaku-frontend-radistes.md#pengaturan)
+**Cek hasil.** Uji simpan, muat ulang, dan pratinjau; periksa bahwa Admin bisa melihat tanda tangan dari sesi wali. Jika wali diganti, tanda tangan wali lama tidak otomatis dipakai untuk wali baru. [Rincian kontrol](../perilaku-frontend-radister.md#pengaturan)
 
 **Pemulihan penyimpanan:** permintaan Admin, Wali dan aktivasi tahun dari Pengaturan disimpan sementara pada IndexedDB per akun. Jika hasil belum pasti, penyimpanan baru ditahan. Periksa Hasil Pengaturan membaca hasil server; Ulangi Pengaturan mengirim isi dan ID semula. Tutup Proses Pengaturan menunggu proses yang sedang berjalan, mempertahankan perubahan yang sudah commit dan menandai kiriman yang belum diterima sebagai batal. Hasil pasti menghapus permintaan sementara dan memuat ulang halaman. Perubahan formulir yang belum dikirim tidak ikut disimpan saat pemulihan.
 

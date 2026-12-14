@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func rotationScope(account recoveryAccount, session [32]byte) string {

@@ -17,18 +17,18 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"radistes/backend/third_party/mysql"
+	"radister/backend/third_party/mysql"
 
-	"radistes/backend/migrations"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
+	"radister/backend/migrations"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
 )
 
 func TestFoundationMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_TEST_DB_DSN to a fresh test database")
+		t.Skip("set RADISTER_TEST_DB_DSN to a fresh test database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
@@ -83,7 +83,7 @@ func TestFoundationMariaDB(t *testing.T) {
 	password := rand.Text()
 	t.Run("bootstrap Admin pertama", func(t *testing.T) {
 		token := rand.Text() + rand.Text()
-		t.Setenv("RADISTES_SETUP_TOKEN", token)
+		t.Setenv("RADISTER_SETUP_TOKEN", token)
 		api := httptest.NewServer(routes.New(db, false))
 		defer api.Close()
 		status, err := api.Client().Get(api.URL + "/api/v1/setup")

@@ -2,13 +2,13 @@
 
 ## Fungsi tombol
 
-| Tombol | Perilaku |
-| --- | --- |
-| **Pilih Foto** | Membuka pemilih berkas gambar; foto baru masih perlu disimpan. |
-| **Hapus Foto** | Menandai foto untuk dihapus ketika perubahan disimpan. |
-| Ikon mata pada password | Menampilkan atau menyembunyikan isian password pada formulir. |
-| **Batalkan perubahan** | Mengembalikan isian profil yang belum disimpan. |
-| **Simpan** | Menyimpan perubahan profil dan, jika diisi serta valid, password. Periksa hasil jika respons terputus seperti dijelaskan di bawah. |
+| Tombol                  | Perilaku                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Pilih Foto**          | Membuka pemilih berkas gambar; foto baru masih perlu disimpan.                                                                     |
+| **Hapus Foto**          | Menandai foto untuk dihapus ketika perubahan disimpan.                                                                             |
+| Ikon mata pada password | Menampilkan atau menyembunyikan isian password pada formulir.                                                                      |
+| **Batalkan perubahan**  | Mengembalikan isian profil yang belum disimpan.                                                                                    |
+| **Simpan**              | Menyimpan perubahan profil dan, jika diisi serta valid, password. Periksa hasil jika respons terputus seperti dijelaskan di bawah. |
 
 **Cakupan:** Admin, Wali Kelas, dan Guru Mapel.
 
@@ -45,7 +45,7 @@ Password lama dan baru **tidak disimpan dalam catatan pemulihan**, baik di brows
 
 **Contoh.** Guru menyimpan username baru dan foto. Username berhasil disimpan, tetapi respons unggah foto terputus. Panel pemulihan menyebut **foto profil**. Periksa status atau ulangi foto; username tidak diganti ulang. Jika password juga hendak diganti tetapi belum dikirim, isian tersebut perlu diperiksa dan disimpan kembali.
 
-Server mencatat hasil dan perubahan dalam transaksi yang sama. Untuk password, sidik permintaan memakai HMAC dengan domain khusus dan kunci server pada `RADISTES_TEACHER_KEY_FILE`, lalu hash sidik disimpan; password tidak masuk ke JSON hasil proses. Cadangkan kunci sesuai panduan operasional yang sudah berlaku. Kunci yang hilang tidak menghapus password akun, tetapi dapat menghalangi pengulangan yang memerlukan sidik lama. Profil, password dan operasi pemulihannya tidak termasuk daftar aktivitas aplikasi yang dibagikan ke Admin lain.
+Server mencatat hasil dan perubahan dalam transaksi yang sama. Untuk password, sidik permintaan memakai HMAC dengan domain khusus dan kunci server pada `RADISTER_TEACHER_KEY_FILE`, lalu hash sidik disimpan; password tidak masuk ke JSON hasil proses. Cadangkan kunci sesuai panduan operasional yang sudah berlaku. Kunci yang hilang tidak menghapus password akun, tetapi dapat menghalangi pengulangan yang memerlukan sidik lama. Profil, password dan operasi pemulihannya tidak termasuk daftar aktivitas aplikasi yang dibagikan ke Admin lain.
 
 **Contoh.** Guru dengan username lama `guru-latihan` mengganti username menjadi `guru-latihan-7a`. Setelah tersimpan, gunakan username baru saat masuk. Penugasan tetap mengikuti kode guru. Jika muncul pesan **Username sudah tersedia.**, pilih username lain.
 
@@ -59,12 +59,12 @@ Jika Admin lupa password, ikuti panduan pemulihan dari layar login. [Keamanan Ak
 
 ## Alur data dan letak kode
 
-| Bagian | Letak | Tugas |
-| --- | --- | --- |
-| Halaman Profil | [Halaman](../../frontend/src/app/profil/page.jsx), [CSS profil](../../frontend/src/app/profil/profile.module.css) | Menampilkan profil, isian, dan pesan. |
-| Sesi dan menu akun | [AppContext](../../frontend/src/context/AppContext.jsx), [navbar](../../frontend/src/components/layout/Header.jsx), [API akun](../../frontend/src/lib/authApi.js) | Memperbarui data yang ditampilkan setelah simpan. |
-| Backend | [Controller Profil](../../backend/controllers/auth/profile.go), [model Profil](../../backend/models/profile.go), [layanan password](../../backend/services/auth.go) | Memeriksa isian, mendeteksi username ganda, menyimpan atau menghapus foto, serta mengubah password. |
+| Bagian             | Letak                                                                                                                                                               | Tugas                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Halaman Profil     | [Halaman](../../frontend/src/app/profil/page.jsx), [CSS profil](../../frontend/src/app/profil/profile.module.css)                                                   | Menampilkan profil, isian, dan pesan.                                                               |
+| Sesi dan menu akun | [AppContext](../../frontend/src/context/AppContext.jsx), [navbar](../../frontend/src/components/layout/Header.jsx), [API akun](../../frontend/src/lib/authApi.js)   | Memperbarui data yang ditampilkan setelah simpan.                                                   |
+| Backend            | [Controller Profil](../../backend/controllers/auth/profile.go), [model Profil](../../backend/models/profile.go), [layanan password](../../backend/services/auth.go) | Memeriksa isian, mendeteksi username ganda, menyimpan atau menghapus foto, serta mengubah password. |
 
 `PATCH /api/v1/me` menyimpan nama dan username. Foto menggunakan `GET`, `PUT`, dan `DELETE` di `/api/v1/me/foto`. Password menggunakan `PUT /api/v1/me/password`. Semua tindakan memakai akun yang sedang login.
 
-**Cek hasil.** Coba username yang sudah dipakai dan pastikan pesan tampil. Simpan username lain dan foto, lalu muat ulang. Setelah mengganti password, coba masuk dengan password baru dari sesi terpisah. Untuk Wali Kelas atau Guru Mapel, periksa penugasan setelah username berubah. [Uji MariaDB](../../backend/cmd/radistes/foundation_test.go)
+**Cek hasil.** Coba username yang sudah dipakai dan pastikan pesan tampil. Simpan username lain dan foto, lalu muat ulang. Setelah mengganti password, coba masuk dengan password baru dari sesi terpisah. Untuk Wali Kelas atau Guru Mapel, periksa penugasan setelah username berubah. [Uji MariaDB](../../backend/cmd/radister/foundation_test.go)

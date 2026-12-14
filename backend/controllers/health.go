@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 
-	"radistes/backend/helper"
+	"radister/backend/helper"
 )
 
 func Health(db *sql.DB) http.HandlerFunc {

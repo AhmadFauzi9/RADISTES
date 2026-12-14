@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"radistes/backend/helper"
+	"radister/backend/helper"
 )
 
 func Protect(next http.Handler) http.Handler {

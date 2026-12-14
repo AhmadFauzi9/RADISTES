@@ -2,15 +2,15 @@
 
 ## Fungsi tombol dan alur kerja
 
-| Tombol atau kontrol | Perilaku |
-| --- | --- |
-| **Nilai Mata Pelajaran** / **Ekskul, Akhlak & Absensi** | Mengganti kelompok kolom yang ditampilkan; perubahan pada sel mengikuti aturan simpan dan kunci masing-masing. |
-| **Impor DKN Excel** | Admin membuka impor untuk kelas dan mapel. Pilih file lalu **Terapkan ke Leger**; **Unduh Contoh DKN** membuat template dan **Batal** menutup modal. |
-| **Kunci leger / Buka kunci leger** | Mengubah status kunci rombel/periode dan membatasi atau membuka kembali perubahan yang dilindungi. |
-| **Ekspor leger Excel** | Mengunduh rekap rombel aktif. |
-| **Cetak raport PDF** | Membuka halaman Raport; ikon cetak pada baris membuka pratinjau siswa. |
-| **Simpan leger** | Meminta penyelesaian perubahan nilai yang masih tertunda untuk rombel aktif; pesan berhasil ditampilkan setelah proses tersebut selesai. Data pendukung mengikuti alur penyimpanannya sendiri sebagaimana diterangkan di bawah. |
-| Filter kelas, bagian, pencarian, status dan pagination | Mengatur siswa yang ditampilkan; pilih rombel yang benar sebelum mengubah nilai atau kunci. |
+| Tombol atau kontrol                                     | Perilaku                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nilai Mata Pelajaran** / **Ekskul, Akhlak & Absensi** | Mengganti kelompok kolom yang ditampilkan; perubahan pada sel mengikuti aturan simpan dan kunci masing-masing.                                                                                                                  |
+| **Impor DKN Excel**                                     | Admin membuka impor untuk kelas dan mapel. Pilih file lalu **Terapkan ke Leger**; **Unduh Contoh DKN** membuat template dan **Batal** menutup modal.                                                                            |
+| **Kunci leger / Buka kunci leger**                      | Mengubah status kunci rombel/periode dan membatasi atau membuka kembali perubahan yang dilindungi.                                                                                                                              |
+| **Ekspor leger Excel**                                  | Mengunduh rekap rombel aktif.                                                                                                                                                                                                   |
+| **Cetak raport PDF**                                    | Membuka halaman Raport; ikon cetak pada baris membuka pratinjau siswa.                                                                                                                                                          |
+| **Simpan leger**                                        | Meminta penyelesaian perubahan nilai yang masih tertunda untuk rombel aktif; pesan berhasil ditampilkan setelah proses tersebut selesai. Data pendukung mengikuti alur penyimpanannya sendiri sebagaimana diterangkan di bawah. |
+| Filter kelas, bagian, pencarian, status dan pagination  | Mengatur siswa yang ditampilkan; pilih rombel yang benar sebelum mengubah nilai atau kunci.                                                                                                                                     |
 
 **Cakupan:** Pemeriksaan dan koreksi nilai oleh Admin dan Wali Kelas.
 
@@ -79,6 +79,6 @@ Frontend menghitung total, rata-rata, kelengkapan, dan peringkat dari mapel akti
 
 Siswa yang belum memiliki nilai pada mapel aktif tidak diberi peringkat dan tidak masuk daftar sepuluh besar; nilai nol yang tercatat tetap dihitung. Siswa dengan nilai sebagian tetap diperingkat menggunakan aturan total dan rata-rata saat ini, sehingga peringkat dapat berubah ketika nilai lain diisi. Jika total dan rata-rata sama, urutannya mengikuti urutan data. **Peringkat 10 Besar Kelas** kini berada di menu **Nilai Terbaik**, bersama kartu tiga siswa teratas, bukan di bawah tabel Leger. Petunjuk Wali Kelas tetap berada pada Leger.
 
-**Cek hasil.** Uji nilai 0, sel kosong, desimal, dan nilai seri. Gunakan Leger terkunci untuk memeriksa bahwa edit dan setoran tertolak. Periksa hasil koreksi dari sesi Wali Kelas setelah Admin menyimpan. [Rincian kontrol](../perilaku-frontend-radistes.md#leger)
+**Cek hasil.** Uji nilai 0, sel kosong, desimal, dan nilai seri. Gunakan Leger terkunci untuk memeriksa bahwa edit dan setoran tertolak. Periksa hasil koreksi dari sesi Wali Kelas setelah Admin menyimpan. [Rincian kontrol](../perilaku-frontend-radister.md#leger)
 
 **Wali aktif:** ketika sesi Wali mengirim heartbeat dalam 90 detik terakhir, Leger Admin menjadi hanya baca tanpa tombol untuk melewati penahanan. Edit nilai/data pendukung, impor DKN, simpan dan buka/tutup kunci ditahan selama Wali aktif; ekspor dan pratinjau tetap tersedia. Ketika status belum selesai diperiksa atau gagal dimuat, perubahan juga ditahan. Status diperiksa sekitar setiap 30 detik; setelah Wali logout atau heartbeat kedaluwarsa, perubahan tersedia kembali sesudah pemeriksaan berhasil. Ini penahanan antarmuka berdasarkan status kehadiran, bukan kunci transaksi server dan bukan bukti Wali sedang mengedit. Atas permintaan pemilik 14 Desember 2026, tombol Saya mengerti, lanjutkan dihapus. Uji browser dummy memeriksa aktif, tidak aktif dan kegagalan pemuatan.

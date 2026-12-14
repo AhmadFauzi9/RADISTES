@@ -1,18 +1,147 @@
-'use client';
-import { useState } from 'react';
+"use client";
+import { useState } from "react";
 
-export default function BulkTeacherEditModal({ title = 'Edit Guru Terpilih', teachers, classes, subjects, catalog, busy, uncertain, catalogBlocked, onSave, onClose }) {
-  const [rows, setRows] = useState(() => teachers.map(teacher => ({
-    id: teacher.id, nama: teacher.nama, kode: teacher.kodeKurikulum || '', originalName: teacher.nama,
-    originalCode: teacher.kodeKurikulum || '', originalIDs: (teacher.assignments || []).map(item => item.id),
-    assignments: (teacher.assignments || []).map(item => ({ rombel: item.classId, mapel_kode: item.subjectKey })),
-  })));
-  const change = (id, fn) => setRows(previous => previous.map(row => row.id === id ? fn(row) : row));
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form role="dialog" aria-modal="true" aria-labelledby="edit-guru-terpilih" onSubmit={async event => { event.preventDefault(); const remaining = await onSave(rows); if (remaining) setRows(previous => previous.filter(row => remaining.includes(row.id))); }} className="module-panel flex max-h-[90vh] w-full max-w-6xl flex-col gap-3 text-xs">
-    <h2 id="edit-guru-terpilih" className="text-base font-black">{title}</h2><p className="text-slate-600">Lengkapi kode guru dan nama, termasuk guru yang belum memiliki penugasan mapel. Kode kurikulum berupa angka dan tidak boleh dipakai guru lain. Setiap guru disimpan dalam satu transaksi; identitasnya juga digunakan pada data wali kelas yang terhubung.</p>
-    {uncertain && <p role="alert" className="text-amber-800">Hasil belum pasti. Muat ulang dan periksa data sebelum mencoba lagi.</p>}
-    {catalogBlocked && <p role="alert" className="text-amber-800">Katalog mata pelajaran belum pasti. Penyimpanan ditahan sampai katalog diperiksa.</p>}
-    <div className="min-h-0 overflow-auto"><table className="w-full min-w-[760px] text-left"><thead><tr><th className="p-2">Kode Guru</th><th className="p-2">Nama Lengkap</th><th className="p-2">Penugasan Kelas dan Mata Pelajaran</th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className="border-t align-top"><td className="p-2"><input aria-label={`Kode ${row.originalName}`} inputMode="numeric" pattern="[0-9]{1,16}" maxLength={16} className="module-control w-28" value={row.kode} disabled={busy} onChange={event => change(row.id, item => ({...item,kode:event.target.value}))} /></td><td className="p-2"><input aria-label={`Nama ${row.originalName}`} required maxLength={160} className="module-control w-full" value={row.nama} disabled={busy} onChange={event => change(row.id, item => ({...item,nama:event.target.value}))} /></td><td className="space-y-2 p-2">{row.assignments.map((assignment,index) => <div key={index} className="flex flex-wrap gap-2"><select aria-label={`Kelas penugasan ${index+1} ${row.originalName}`} required className="module-control" disabled={busy} value={assignment.rombel} onChange={event => change(row.id,item => ({...item,assignments:item.assignments.map((a,i) => i===index ? {...a,rombel:event.target.value}:a)}))}><option value="">Pilih kelas</option>{classes.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}</select><select aria-label={`Mapel penugasan ${index+1} ${row.originalName}`} required className="module-control min-w-44" disabled={busy} value={assignment.mapel_kode} onChange={event => change(row.id,item => ({...item,assignments:item.assignments.map((a,i) => i===index ? {...a,mapel_kode:event.target.value}:a)}))}><option value="">Pilih mata pelajaran</option>{subjects.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}{!subjects.some(item => item.key === assignment.mapel_kode) && assignment.mapel_kode && <option value={assignment.mapel_kode}>{catalog.find(item => item.id === assignment.mapel_kode)?.name || assignment.mapel_kode} (nonaktif)</option>}</select><button type="button" className="module-control text-rose-700" disabled={busy} onClick={() => change(row.id,item => ({...item,assignments:item.assignments.filter((_,i) => i!==index)}))} aria-label={`Hapus penugasan ${index+1} ${row.originalName}`}>Hapus</button></div>)}<button type="button" className="module-control" disabled={busy} onClick={() => change(row.id,item => ({...item,assignments:[...item.assignments,{rombel:'',mapel_kode:''}]}))}>Tambah penugasan</button></td></tr>)}</tbody></table></div>
-    <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={busy} onClick={onClose}>Batal</button><button type="submit" disabled={busy || uncertain || catalogBlocked} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">{busy ? 'Menyimpan...' : 'Simpan Perubahan'}</button></div>
-  </form></div>;
+export default function BulkTeacherEditModal({
+  title = "Edit Guru Terpilih",
+  teachers,
+  classes,
+  subjects,
+  catalog,
+  busy,
+  uncertain,
+  catalogBlocked,
+  onSave,
+  onClose,
+}) {
+  const [rows, setRows] = useState(() =>
+    teachers.map((teacher) => ({
+      id: teacher.id,
+      nama: teacher.nama,
+      kode: teacher.kodeKurikulum || "",
+      originalName: teacher.nama,
+      originalCode: teacher.kodeKurikulum || "",
+      originalIDs: (teacher.assignments || []).map((item) => item.id),
+      assignments: (teacher.assignments || []).map((item) => ({
+        rombel: item.classId,
+        mapel_kode: item.subjectKey,
+      })),
+    })),
+  );
+  const change = (id, fn) =>
+    setRows((previous) =>
+      previous.map((row) => (row.id === id ? fn(row) : row)),
+    );
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-5">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-guru-terpilih"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const remaining = await onSave(rows);
+          if (remaining)
+            setRows((previous) =>
+              previous.filter((row) => remaining.includes(row.id)),
+            );
+        }}
+        className="flex max-h-[90vh] w-full max-w-xl flex-col gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-xs shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h2 id="edit-guru-terpilih" className="text-base font-black text-slate-800">
+            {title}
+          </h2>
+          <button
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="neutral"
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            data-tooltip="Tutup Modal"
+            aria-label="Tutup Modal"
+          >
+            <i aria-hidden="true" className="fa-solid fa-xmark" />
+          </button>
+        </div>
+        {uncertain && (
+          <p role="alert" className="text-amber-800">
+            Hasil belum pasti. Muat ulang dan periksa data sebelum mencoba lagi.
+          </p>
+        )}
+        {catalogBlocked && (
+          <p role="alert" className="text-amber-800">
+            Katalog mata pelajaran belum pasti. Penyimpanan ditahan sampai
+            katalog diperiksa.
+          </p>
+        )}
+        <div className="min-h-0 overflow-auto rounded-xl border border-slate-200 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/70">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50 text-[11px] font-bold text-slate-600">
+              <tr>
+                <th className="w-32 p-2.5">Kode Guru</th>
+                <th className="p-2.5">Nama Lengkap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-t align-top">
+                  <td className="p-2">
+                    <input
+                      aria-label={`Kode ${row.originalName}`}
+                      inputMode="numeric"
+                      pattern="[0-9]{1,16}"
+                      maxLength={16}
+                      className="module-control w-28"
+                      value={row.kode}
+                      disabled={busy}
+                      onChange={(event) =>
+                        change(row.id, (item) => ({
+                          ...item,
+                          kode: event.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td className="p-2">
+                    <input
+                      aria-label={`Nama ${row.originalName}`}
+                      required
+                      maxLength={160}
+                      className="module-control w-full"
+                      value={row.nama}
+                      disabled={busy}
+                      onChange={(event) =>
+                        change(row.id, (item) => ({
+                          ...item,
+                          nama: event.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex justify-end gap-2 border-t pt-3">
+          <button
+            type="button"
+            className="module-control"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={busy || uncertain || catalogBlocked}
+            className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50"
+          >
+            {busy ? "Menyimpan..." : "Simpan Perubahan"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }

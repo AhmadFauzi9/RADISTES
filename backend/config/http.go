@@ -8,15 +8,15 @@ import (
 )
 
 func HTTP() (addr string, secureCookies bool, err error) {
-	addr = os.Getenv("RADISTES_ADDR")
+	addr = os.Getenv("RADISTER_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
 	secureCookies = true
-	if value := os.Getenv("RADISTES_SECURE_COOKIE"); value != "" {
+	if value := os.Getenv("RADISTER_SECURE_COOKIE"); value != "" {
 		secureCookies, err = strconv.ParseBool(value)
 		if err != nil {
-			return "", false, fmt.Errorf("RADISTES_SECURE_COOKIE harus true atau false")
+			return "", false, fmt.Errorf("RADISTER_SECURE_COOKIE harus true atau false")
 		}
 	}
 	host, _, err := net.SplitHostPort(addr)

@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"sync"
 
-	"radistes/backend/third_party/edwards25519"
+	"radister/backend/third_party/edwards25519"
 )
 
 // server pub keys registry

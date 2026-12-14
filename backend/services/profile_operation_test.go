@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"radistes/backend/migrations"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/migrations"
+	"radister/backend/third_party/mysql"
 )
 
 func TestProfileOperationsMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_PROFILE_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_PROFILE_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_PROFILE_TEST_DB_DSN to an empty _test_dev database")
+		t.Skip("set RADISTER_PROFILE_TEST_DB_DSN to an empty _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
@@ -36,7 +36,7 @@ func TestProfileOperationsMariaDB(t *testing.T) {
 	if err = migrations.Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
 	salt := make([]byte, 16)
 	hash, err := PasswordHash("AwalSintetis123!", salt)
 	if err != nil {

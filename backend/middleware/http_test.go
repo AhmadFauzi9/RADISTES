@@ -15,17 +15,17 @@ func TestProtect(t *testing.T) {
 		status                     int
 	}{
 		{"CLI request", "POST", "", "", 204},
-		{"same origin", "POST", "same-origin", "https://radistes.test", 204},
+		{"same origin", "POST", "same-origin", "https://radister.test", 204},
 		{"direct browser navigation", "POST", "none", "", 204},
 		{"cross-site post", "POST", "cross-site", "https://other.test", 403},
-		{"same-site different origin", "POST", "same-site", "https://other.radistes.test", 403},
+		{"same-site different origin", "POST", "same-site", "https://other.radister.test", 403},
 		{"cross-site read", "GET", "cross-site", "https://other.test", 204},
-		{"origin fallback accepted", "POST", "", "https://radistes.test", 204},
-		{"origin fallback rejected", "POST", "", "https://radistes.test:8443", 403},
+		{"origin fallback accepted", "POST", "", "https://radister.test", 204},
+		{"origin fallback rejected", "POST", "", "https://radister.test:8443", 403},
 		{"opaque origin", "POST", "", "null", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, "https://radistes.test/api/v1/auth/login", nil)
+			req := httptest.NewRequest(tc.method, "https://radister.test/api/v1/auth/login", nil)
 			req.Header.Set("Sec-Fetch-Site", tc.site)
 			req.Header.Set("Origin", tc.origin)
 			res := httptest.NewRecorder()

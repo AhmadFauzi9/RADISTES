@@ -2,6 +2,8 @@
 
 **Cakupan:** Penugasan wali dan akun guru oleh Admin.
 
+Untuk wali yang juga mengajar, ikuti [Alur Wali Kelas ke Guru Mapel](07-guru-mapel.md#alur-wali-kelas-ke-guru-mapel) untuk melengkapi kode kurikulum dan membuat penugasan mengajar pertama dengan akun yang sama.
+
 **Permintaan pemilik:** tampilkan modal loading dan tahan logout selama penyimpanan, serta upayakan pembatalan proses yang masih dapat dibatalkan jika browser ditutup. Fitur belum tersedia. Browser tertutup tidak selalu dapat dideteksi sebelum transaksi selesai; perubahan yang sudah tersimpan di server tidak otomatis dibatalkan. Status proses perlu diperiksa melalui mekanisme idempotensi yang direncanakan.
 
 **Keputusan pemilik:** perubahan penugasan yang belum disimpan tidak disimpan atau dibawa saat pengguna berpindah menu, halaman, periode, atau sesi. Perbandingan data terbaru berlaku selama modal masih terbuka pada konteks asal. Penyimpanan yang sudah dimulai mengikuti rencana modal loading dan penanganan idempotensi; permintaan yang telah diterima server mungkin tersimpan pada periode asal. Penyesuaian menyeluruh belum diverifikasi.
@@ -20,16 +22,16 @@ Portal wali memakai penugasan yang dikembalikan server untuk periode STS aktif. 
 
 ## Fungsi tombol dan alur kerja
 
-| Tombol atau kontrol | Perilaku untuk Admin |
-| --- | --- |
-| Kotak pilih baris / kepala tabel | Memilih rombel satu per satu atau semua baris pada halaman saat ini untuk tindakan terpilih. |
-| **Tambah Penugasan Wali Kelas** | Membuka formulir rombel kosong, nama dan telepon; **Simpan** mengirim penugasan dan **Batal** menutup formulir. |
-| **Edit Terpilih** | Membuka tabel nama dan telepon setiap rombel terpilih. Nama setiap baris wajib diisi. **Simpan Perubahan** mengirim satu batch; **Batal** menutup tanpa mengirim. Gunakan hapus untuk mengosongkan penugasan. |
-| **Hapus Terpilih** | Menampilkan konfirmasi untuk mengosongkan penugasan rombel yang dipilih. Konfirmasi mengirim perubahan; **Batal** membatalkannya. Akun guru tetap ada. |
-| **Ekspor Excel** | Mengunduh seluruh rombel yang tersedia, termasuk yang tersembunyi filter. |
-| **Impor Excel Wali Kelas** | Membuka modal pemilihan file. **Unduh Template Kelas** membuat template, **Terapkan Penugasan Wali Kelas** menyimpan hasil yang telah diperiksa, dan **Batal** menutup modal. |
-| **Ubah Penugasan Guru** / **Hapus Penugasan** | Ikon pada baris membuka formulir edit atau meminta konfirmasi hapus untuk rombel tersebut. |
-| Ikon mata / kunci pada kolom password | Mata menampilkan atau menyembunyikan sandi yang tersedia; kunci membuka konfirmasi reset sandi. Sandi lama yang tidak tersedia hanya dapat diganti lewat reset. |
+| Tombol atau kontrol                           | Perilaku untuk Admin                                                                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kotak pilih baris / kepala tabel              | Memilih rombel satu per satu atau semua baris pada halaman saat ini untuk tindakan terpilih.                                                                                                                  |
+| **Tambah Penugasan Wali Kelas**               | Membuka formulir rombel kosong, nama dan telepon; **Simpan** mengirim penugasan dan **Batal** menutup formulir.                                                                                               |
+| **Edit Terpilih**                             | Membuka tabel nama dan telepon setiap rombel terpilih. Nama setiap baris wajib diisi. **Simpan Perubahan** mengirim satu batch; **Batal** menutup tanpa mengirim. Gunakan hapus untuk mengosongkan penugasan. |
+| **Hapus Terpilih**                            | Menampilkan konfirmasi untuk mengosongkan penugasan rombel yang dipilih. Konfirmasi mengirim perubahan; **Batal** membatalkannya. Akun guru tetap ada.                                                        |
+| **Ekspor Excel**                              | Mengunduh seluruh rombel yang tersedia, termasuk yang tersembunyi filter.                                                                                                                                     |
+| **Impor Excel Wali Kelas**                    | Membuka modal pemilihan file. **Unduh Template Kelas** membuat template, **Terapkan Penugasan Wali Kelas** menyimpan hasil yang telah diperiksa, dan **Batal** menutup modal.                                 |
+| **Ubah Penugasan Guru** / **Hapus Penugasan** | Ikon pada baris membuka formulir edit atau meminta konfirmasi hapus untuk rombel tersebut.                                                                                                                    |
+| Ikon mata / kunci pada kolom password         | Mata menampilkan atau menyembunyikan sandi yang tersedia; kunci membuka konfirmasi reset sandi. Sandi lama yang tidak tersedia hanya dapat diganti lewat reset.                                               |
 
 Edit terpilih diperiksa berdasarkan kode dan memakai pemeriksaan perubahan asal yang sama dengan penyimpanan wali lainnya; pengujian interaktif browser untuk tombol baru masih diperlukan.
 
@@ -75,11 +77,8 @@ Impor memproses penugasan yang valid meskipun ada baris gagal. Daftar kesalahan 
 
 1. Klik **Impor Excel Wali Kelas**, lalu pilih **Unduh Template Kelas**. Template memuat kelas dari master bersama. Nama dan nomor telepon yang belum tersimpan untuk periode aktif kosong pada template.
 
-Kolom kelas menerima variasi penulisan angka Arab/Romawi: `7-A`, `VII A`, `VII-A`, `VIIA` dan `7A` menjadi `7A`; `VIII-B` menjadi `8B`, dan `IX C` menjadi `9C`. Spasi, huruf kecil serta pemisah titik, garis bawah, garis miring atau tanda hubung dinormalisasi. Kelas hasil normalisasi tetap harus tersedia di Master Kelas. Jika satu file memuat `VII-A` dan `7A`, keduanya ditandai sebagai kelas ganda beserta nomor baris; baris kelas lain tetap dapat diproses. Format ambigu seperti `7A/7B` atau `7AA` ditolak dengan keterangan, bukan ditebak. Baris tanpa nama wali tetap dilewati.
-2. Isi kelas, nama wali, dan nomor telepon. Unggah file, lalu periksa pratinjau agar kelas dan nama terbaca di kolom yang tepat.
-   Baris template tanpa nama wali dilewati dan tidak menghapus penugasan. Jika nama wali terisi tetapi kelas kosong atau tidak ada di master kelas, nomor baris kesalahan ditampilkan; baris valid lainnya tetap dapat diterapkan.
-3. Klik **Terapkan Penugasan Wali Kelas**. Go menyimpan setiap baris valid secara terpisah dan membuat akun untuk guru yang belum memilikinya. Kesalahan server, termasuk konflik penugasan, ditampilkan per baris. Jika nama cocok dengan beberapa guru, periksa identitas guru dan gunakan edit penugasan untuk memilihnya. Jika hasil proses belum pasti, gunakan **Ulangi Proses** pada periode yang sama; pengulangan memakai identitas dan isi kiriman yang sama.
-4. Gunakan **Ekspor Excel** jika membutuhkan salinan daftar penugasan. File ekspor mengambil seluruh rombel yang tersedia di tabel, termasuk yang tersembunyi oleh filter.
+Kolom kelas menerima variasi penulisan angka Arab/Romawi: `7-A`, `VII A`, `VII-A`, `VIIA` dan `7A` menjadi `7A`; `VIII-B` menjadi `8B`, dan `IX C` menjadi `9C`. Spasi, huruf kecil serta pemisah titik, garis bawah, garis miring atau tanda hubung dinormalisasi. Kelas hasil normalisasi tetap harus tersedia di Master Kelas. Jika satu file memuat `VII-A` dan `7A`, keduanya ditandai sebagai kelas ganda beserta nomor baris; baris kelas lain tetap dapat diproses. Format ambigu seperti `7A/7B` atau `7AA` ditolak dengan keterangan, bukan ditebak. Baris tanpa nama wali tetap dilewati. 2. Isi kelas, nama wali, dan nomor telepon. Unggah file, lalu periksa pratinjau agar kelas dan nama terbaca di kolom yang tepat.
+Baris template tanpa nama wali dilewati dan tidak menghapus penugasan. Jika nama wali terisi tetapi kelas kosong atau tidak ada di master kelas, nomor baris kesalahan ditampilkan; baris valid lainnya tetap dapat diterapkan. 3. Klik **Terapkan Penugasan Wali Kelas**. Go menyimpan setiap baris valid secara terpisah dan membuat akun untuk guru yang belum memilikinya. Kesalahan server, termasuk konflik penugasan, ditampilkan per baris. Jika nama cocok dengan beberapa guru, periksa identitas guru dan gunakan edit penugasan untuk memilihnya. Jika hasil proses belum pasti, gunakan **Ulangi Proses** pada periode yang sama; pengulangan memakai identitas dan isi kiriman yang sama. 4. Gunakan **Ekspor Excel** jika membutuhkan salinan daftar penugasan. File ekspor mengambil seluruh rombel yang tersedia di tabel, termasuk yang tersembunyi oleh filter.
 
 ## Bagikan sandi awal
 
@@ -92,6 +91,6 @@ Kolom kelas menerima variasi penulisan angka Arab/Romawi: `7-A`, `VII A`, `VII-A
 
 - [Halaman Wali Kelas](../../frontend/src/app/wali-kelas/page.jsx) berisi filter, pagination, edit, dan ekspor. [Modal Impor](../../frontend/src/components/wali/ImportWaliKelasModal.jsx) membaca Excel. [AppContext](../../frontend/src/context/AppContext.jsx) mengelola penugasan di tampilan.
 - [Kolom akun guru](../../frontend/src/components/auth/TeacherPasswordCell.jsx) membaca `GET /api/v1/akun-guru` dan memakai `POST /api/v1/akun-guru/{kode}/password-sementara` untuk reset. Pembuatan akun wali baru dilakukan oleh API penugasan saat simpan atau impor. [Controller akun guru Go](../../backend/controllers/auth/teacher_accounts.go)
-- Sandi tersimpan terenkripsi dengan kunci berkas `.radistes-teacher-key` di direktori kerja backend atau lokasi `RADISTES_TEACHER_KEY_FILE`. Cadangkan kunci tersebut secara terpisah dan lindungi aksesnya; jika kunci hilang, sandi terenkripsi tidak dapat dibaca lagi dan harus direset. Admin yang dapat mengakses daftar akun dapat membaca sandi guru.
+- Sandi tersimpan terenkripsi dengan kunci berkas `.radister-teacher-key` di direktori kerja backend atau lokasi `RADISTER_TEACHER_KEY_FILE`. Cadangkan kunci tersebut secara terpisah dan lindungi aksesnya; jika kunci hilang, sandi terenkripsi tidak dapat dibaca lagi dan harus direset. Admin yang dapat mengakses daftar akun dapat membaca sandi guru.
 - Simpan menggunakan `POST /api/v1/wali/penugasan`; impor menggunakan `POST /api/v1/wali/penugasan/impor`. Impor memakai nomor baris dan identitas proses, serta menyimpan keberhasilan per kelas dan hasil gagal tanpa menyimpan sandi dalam catatan proses. Username dan password tidak dimasukkan dalam formulir atau template. Respons akun baru hanya dikirim kepada Admin setelah transaksi berhasil.
-- Uji filter, edit, hapus satu dan banyak, serta impor pada rombel contoh. Periksa pratinjau sebelum menerapkan Excel dan periksa kembali hasil dari sesi Admin serta akun wali yang ditugaskan. [Rincian kontrol dan perilaku impor saat ini](../perilaku-frontend-radistes.md#data-master-wali-kelas)
+- Uji filter, edit, hapus satu dan banyak, serta impor pada rombel contoh. Periksa pratinjau sebelum menerapkan Excel dan periksa kembali hasil dari sesi Admin serta akun wali yang ditugaskan. [Rincian kontrol dan perilaku impor saat ini](../perilaku-frontend-radister.md#data-master-wali-kelas)

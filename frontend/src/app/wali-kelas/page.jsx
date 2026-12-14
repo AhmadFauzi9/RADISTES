@@ -783,7 +783,7 @@ export default function WaliKelasPage() {
                     />
                   </td>
                   <td className="text-center font-mono font-semibold text-slate-500">{startIndex + idx + 1}</td>
-                  <td className="text-center font-black text-brand-700 bg-brand-50/50">{cls.nama}{isSuperAdmin && waliPresence.includes(cls.id) && <span className="ml-1 inline-block rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">Wali aktif</span>}</td>
+                  <td className="whitespace-nowrap text-center font-black text-brand-700 bg-brand-50/50">{cls.nama}{isSuperAdmin && waliPresence.includes(cls.id) && <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-emerald-800"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />online</span>}</td>
                   <td className="font-bold text-slate-800">
                     <div className="flex items-center gap-1.5">
                       <i className="fa-solid fa-chalkboard-user text-slate-400 text-xs"></i>

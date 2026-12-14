@@ -5,23 +5,61 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"radistes/backend/helper"
+	"radister/backend/helper"
 )
 
 var mapelKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 var curriculumCodePattern = regexp.MustCompile(`^[0-9]{1,16}$`)
+
+const maxMapelAssignmentsPerRequest = 1000
+
+func validateMapelAssignmentRequest(year, semester string, count int) error {
+	if !waliYearPattern.MatchString(year) {
+		return &WaliInputError{Message: "Tahun ajaran tidak valid. Gunakan format seperti 2026/2027."}
+	}
+	if semester != "GANJIL" && semester != "GENAP" {
+		return &WaliInputError{Message: "Semester tidak valid. Pilih GANJIL atau GENAP."}
+	}
+	if count == 0 {
+		return &WaliInputError{Message: "Tidak ada penugasan untuk disimpan."}
+	}
+	if count > maxMapelAssignmentsPerRequest {
+		return &WaliInputError{Message: fmt.Sprintf("Kiriman berisi %d penugasan; maksimal %d penugasan dalam satu kali impor.", count, maxMapelAssignmentsPerRequest)}
+	}
+	return nil
+}
+
 var degreeSuffixPattern = regexp.MustCompile(`(?i)^(?:s\.?\s*pd|m\.?\s*pd|s\.?\s*ag|m\.?\s*ag|s\.?\s*kom|s\.?\s*si|s\.?\s*sos|s\.?\s*e|m\.?\s*si|gr)(?:[.\s,]|$)`)
 
 func teacherNameIdentity(name string) string {
 	name = strings.ToLower(strings.Join(strings.Fields(name), " "))
 	if comma := strings.IndexByte(name, ','); comma >= 0 && degreeSuffixPattern.MatchString(strings.TrimSpace(name[comma+1:])) {
-		return strings.TrimSpace(name[:comma])
+		name = strings.TrimSpace(name[:comma])
 	}
-	return name
+	for i, char := range name {
+		if char == ' ' && degreeSuffixPattern.MatchString(strings.TrimSpace(name[i+1:])) {
+			name = strings.TrimSpace(name[:i])
+			break
+		}
+	}
+	words := strings.Fields(name)
+	if len(words) > 1 && (words[0] == "h." || words[0] == "h" || words[0] == "haji") {
+		words = words[1:]
+	}
+	if len(words) > 1 {
+		switch strings.TrimSuffix(words[0], ".") {
+		case "m", "moh", "muh", "moch", "muhammad", "mohammad", "mohamad":
+			words[0] = "muhammad"
+		}
+	}
+	// Word boundaries in school exports may differ, e.g. Nugroheti/Nugro Heti.
+	return strings.Join(words, "")
 }
 
 type MapelInput struct {
@@ -30,6 +68,14 @@ type MapelInput struct {
 	TeacherCode string `json:"kode_guru,omitempty"`
 	Class       string `json:"rombel"`
 	Subject     string `json:"mapel_kode"`
+}
+
+// TeacherIdentityInput carries optional shared identity changes alongside an
+// assignment edit. Pointers distinguish an omitted field from an invalid empty
+// value.
+type TeacherIdentityInput struct {
+	Name       *string
+	SchoolCode *string
 }
 
 // RegisterMapelTeacher creates or links the shared teacher and account without an assignment.
@@ -53,7 +99,7 @@ func RegisterMapelTeacher(ctx context.Context, db *sql.DB, schoolCode, name, sel
 		return tx.Commit()
 	}
 	var ownerCode, ownerName string
-	err = tx.QueryRowContext(ctx, "SELECT kode,nama FROM guru WHERE kode_kurikulum=? FOR UPDATE", schoolCode).Scan(&ownerCode, &ownerName)
+	err = tx.QueryRowContext(ctx, "SELECT CAST(id AS CHAR),nama FROM guru WHERE kode_kurikulum=? FOR UPDATE", schoolCode).Scan(&ownerCode, &ownerName)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -89,19 +135,52 @@ func SaveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 // SaveMapelAssignmentsChecked prevents an editor from replacing assignments
 // changed since the form was loaded. The expected IDs must be supplied for edits.
 func SaveMapelAssignmentsChecked(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, operations ...*IdempotentOperation) error {
+	return SaveMapelAssignmentsCheckedWithIdentity(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs, TeacherIdentityInput{}, operations...)
+}
+
+func SaveMapelAssignmentsCheckedWithIdentity(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, identity TeacherIdentityInput, operations ...*IdempotentOperation) error {
+	if replaceTeacher != "" {
+		if id, err := strconv.ParseUint(replaceTeacher, 10, 64); err != nil || id == 0 {
+			return &WaliInputError{Message: "Identitas guru berubah; muat ulang halaman sebelum menyimpan."}
+		}
+	}
 	if replaceTeacher != "" || replaceSubject != "" {
-		if replaceTeacher == "" || replaceSubject == "" || expectedIDs == nil || len(*expectedIDs) == 0 {
+		if replaceTeacher == "" || replaceSubject == "" || expectedIDs == nil || (len(*expectedIDs) == 0 && identity.Name == nil && identity.SchoolCode == nil) {
 			return &WaliInputError{Message: "Data penugasan asal tidak lengkap; muat ulang sebelum menyimpan."}
 		}
 	}
-	return saveMapelAssignments(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs, operations...)
+	return saveMapelAssignmentsWithIdentity(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs, identity, operations...)
 }
 
 func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, operations ...*IdempotentOperation) error {
+	return saveMapelAssignmentsWithIdentity(ctx, db, year, semester, rows, replaceTeacher, replaceSubject, expectedIDs, TeacherIdentityInput{}, operations...)
+}
+
+func saveMapelAssignmentsWithIdentity(ctx context.Context, db *sql.DB, year, semester string, rows []MapelInput, replaceTeacher, replaceSubject string, expectedIDs *[]uint64, identity TeacherIdentityInput, operations ...*IdempotentOperation) error {
 	year = strings.TrimSpace(year)
 	semester = strings.ToUpper(strings.TrimSpace(semester))
-	if !waliYearPattern.MatchString(year) || (semester != "GANJIL" && semester != "GENAP") || len(rows) == 0 || len(rows) > 100 {
-		return &WaliInputError{Message: "Tahun, semester, atau jumlah penugasan tidak valid."}
+	var identityName, identityCode string
+	if identity.Name != nil {
+		identityName = strings.TrimSpace(*identity.Name)
+		if identityName == "" || utf8.RuneCountInString(identityName) > 160 {
+			return &WaliInputError{Message: "Nama guru wajib diisi dan maksimal 160 karakter."}
+		}
+	}
+	if identity.SchoolCode != nil {
+		identityCode = strings.TrimSpace(*identity.SchoolCode)
+		if !curriculumCodePattern.MatchString(identityCode) {
+			return &WaliInputError{Message: "Kode kurikulum harus berupa angka 1–16 digit."}
+		}
+	}
+	if (identity.Name != nil || identity.SchoolCode != nil) && replaceTeacher == "" {
+		return &WaliInputError{Message: "Identitas guru hanya dapat diubah melalui penugasan guru yang sedang diedit."}
+	}
+	validationCount := len(rows)
+	if validationCount == 0 && (identity.Name != nil || identity.SchoolCode != nil) {
+		validationCount = 1
+	}
+	if err := validateMapelAssignmentRequest(year, semester, validationCount); err != nil {
+		return err
 	}
 	for i := range rows {
 		row := &rows[i]
@@ -110,7 +189,7 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		row.TeacherCode = strings.TrimSpace(row.TeacherCode)
 		row.Class = strings.ToUpper(strings.TrimSpace(row.Class))
 		row.Subject = strings.TrimSpace(row.Subject)
-		if row.Code == "" || len(row.Code) > 64 || row.Name == "" || utf8.RuneCountInString(row.Name) > 160 || !waliClassPattern.MatchString(row.Class) || !mapelKeyPattern.MatchString(row.Subject) {
+		if (row.Code == "" && row.TeacherCode == "") || len(row.Code) > 64 || row.Name == "" || utf8.RuneCountInString(row.Name) > 160 || !waliClassPattern.MatchString(row.Class) || !mapelKeyPattern.MatchString(row.Subject) {
 			return &WaliInputError{Row: i + 1, Message: "Kode guru, nama, kelas, atau mapel tidak valid."}
 		}
 		if replaceTeacher != "" && row.TeacherCode != replaceTeacher {
@@ -142,6 +221,37 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 	if err = tx.QueryRowContext(ctx, "SELECT id FROM periode_penilaian WHERE tahun_ajaran_id=? AND semester=? AND jenis='STS' FOR UPDATE", yearID, semester).Scan(&periodID); err != nil {
 		return err
 	}
+	var identityTeacherID uint64
+	if identity.Name != nil || identity.SchoolCode != nil {
+		var oldName string
+		var oldCode sql.NullString
+		if err = tx.QueryRowContext(ctx, "SELECT id,nama,kode_kurikulum FROM guru WHERE id=? FOR UPDATE", replaceTeacher).Scan(&identityTeacherID, &oldName, &oldCode); errors.Is(err, sql.ErrNoRows) {
+			return &WaliInputError{Message: "Guru yang sedang diedit tidak ditemukan."}
+		} else if err != nil {
+			return err
+		}
+		if identity.SchoolCode != nil && (!oldCode.Valid || oldCode.String != identityCode) {
+			var owner uint64
+			e := tx.QueryRowContext(ctx, "SELECT id FROM guru WHERE kode_kurikulum=? FOR UPDATE", identityCode).Scan(&owner)
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return e
+			}
+			if e == nil && owner != identityTeacherID {
+				return &WaliInputError{Message: "Kode kurikulum sudah digunakan guru lain."}
+			}
+		}
+		if identity.Name != nil && identityName != oldName {
+			candidates, e := waliCandidates(ctx, tx, identityName)
+			if e != nil {
+				return e
+			}
+			for _, candidate := range candidates {
+				if candidate.ID != identityTeacherID {
+					return &WaliInputError{Message: "Nama cocok dengan guru lain; periksa identitas sebelum menyimpan."}
+				}
+			}
+		}
+	}
 	if replaceTeacher != "" && replaceSubject != "" {
 		if !mapelKeyPattern.MatchString(replaceSubject) {
 			return &WaliInputError{Message: "Mapel asal tidak valid."}
@@ -154,7 +264,7 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 				}
 				expected[id] = true
 			}
-			current, e := tx.QueryContext(ctx, `SELECT p.id FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id WHERE p.aktif=TRUE AND p.periode_id=? AND g.kode=? AND p.mapel_kode=? FOR UPDATE`, periodID, replaceTeacher, replaceSubject)
+			current, e := tx.QueryContext(ctx, `SELECT p.id FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id WHERE p.aktif=TRUE AND p.periode_id=? AND CAST(g.id AS CHAR)=? AND p.mapel_kode=? FOR UPDATE`, periodID, replaceTeacher, replaceSubject)
 			if e != nil {
 				return e
 			}
@@ -180,7 +290,7 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 				return &WaliInputError{Message: "Penugasan telah berubah; muat ulang sebelum menyimpan."}
 			}
 		}
-		result, deleteErr := tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id SET p.aktif=FALSE WHERE p.aktif=TRUE AND p.periode_id=? AND g.kode=? AND p.mapel_kode=?`, periodID, replaceTeacher, replaceSubject)
+		result, deleteErr := tx.ExecContext(ctx, `UPDATE penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id SET p.aktif=FALSE WHERE p.aktif=TRUE AND p.periode_id=? AND CAST(g.id AS CHAR)=? AND p.mapel_kode=?`, periodID, replaceTeacher, replaceSubject)
 		if deleteErr != nil {
 			return deleteErr
 		}
@@ -199,13 +309,16 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		// An input name never overwrites the canonical teacher name on this path.
 		if curriculumCodePattern.MatchString(row.Code) {
 			var ownerCode, ownerName string
-			err = tx.QueryRowContext(ctx, "SELECT kode,nama FROM guru WHERE kode_kurikulum=? FOR UPDATE", row.Code).Scan(&ownerCode, &ownerName)
+			err = tx.QueryRowContext(ctx, "SELECT CAST(id AS CHAR),nama FROM guru WHERE kode_kurikulum=? FOR UPDATE", row.Code).Scan(&ownerCode, &ownerName)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			if err == nil {
 				if row.TeacherCode != "" && row.TeacherCode != ownerCode {
 					return &WaliInputError{Row: i + 1, Message: "Kode kurikulum milik guru lain."}
+				}
+				if teacherNameIdentity(row.Name) != teacherNameIdentity(ownerName) {
+					return &WaliInputError{Row: i + 1, Message: fmt.Sprintf("Kode kurikulum %s terdaftar atas nama %s, tetapi nama pada kiriman adalah %s. Periksa identitas guru.", row.Code, ownerName, row.Name)}
 				}
 				row.TeacherCode, row.Name = ownerCode, ownerName
 			}
@@ -272,13 +385,34 @@ func saveMapelAssignments(ctx context.Context, db *sql.DB, year, semester string
 		var existingTeacher uint64
 		err = tx.QueryRowContext(ctx, `SELECT guru_id FROM penugasan_guru_mapel WHERE aktif=TRUE AND periode_id=? AND rombel_id=? AND mapel_kode=? AND guru_id<>? LIMIT 1 FOR UPDATE`, periodID, classID, row.Subject, teacherID).Scan(&existingTeacher)
 		if err == nil {
-			return &WaliInputError{Row: i + 1, Message: "Mata pelajaran ini sudah ditugaskan kepada guru lain di kelas dan periode tersebut."}
+			var existingName string
+			if err = tx.QueryRowContext(ctx, "SELECT nama FROM guru WHERE id=?", existingTeacher).Scan(&existingName); err != nil {
+				return err
+			}
+			return &WaliInputError{Row: i + 1, Message: fmt.Sprintf("Kelas %s, mapel %s pada %s semester %s sudah ditugaskan kepada %s (ID %d). Kiriman ini untuk %s, kode kurikulum %s. Periksa penugasan yang sudah tersimpan.", row.Class, row.Subject, year, semester, existingName, existingTeacher, row.Name, row.Code)}
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO penugasan_guru_mapel (periode_id,guru_id,rombel_id,mapel_kode) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE aktif=TRUE`, periodID, teacherID, classID, row.Subject); err != nil {
 			return err
+		}
+	}
+	if identityTeacherID != 0 {
+		if identity.Name != nil && identity.SchoolCode != nil {
+			_, err = tx.ExecContext(ctx, "UPDATE guru SET nama=?,kode_kurikulum=? WHERE id=?", identityName, identityCode, identityTeacherID)
+		} else if identity.Name != nil {
+			_, err = tx.ExecContext(ctx, "UPDATE guru SET nama=? WHERE id=?", identityName, identityTeacherID)
+		} else {
+			_, err = tx.ExecContext(ctx, "UPDATE guru SET kode_kurikulum=? WHERE id=?", identityCode, identityTeacherID)
+		}
+		if err != nil {
+			return err
+		}
+		if identity.Name != nil {
+			if _, err = tx.ExecContext(ctx, "UPDATE akun SET nama=? WHERE guru_id=? AND is_admin=FALSE", identityName, identityTeacherID); err != nil {
+				return err
+			}
 		}
 	}
 	return finishTeacherMutation(ctx, tx, operations)
@@ -326,7 +460,10 @@ func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowR
 	var id uint64
 	var code, name string
 	if row.TeacherCode != "" {
-		err := tx.QueryRowContext(ctx, "SELECT id,kode,nama FROM guru WHERE kode=? FOR UPDATE", row.TeacherCode).Scan(&id, &code, &name)
+		if teacherID, err := strconv.ParseUint(row.TeacherCode, 10, 64); err != nil || teacherID == 0 {
+			return 0, &WaliInputError{Message: "Identitas guru berubah; muat ulang halaman sebelum menyimpan."}
+		}
+		err := tx.QueryRowContext(ctx, "SELECT id,CAST(id AS CHAR),nama FROM guru WHERE id=? FOR UPDATE", row.TeacherCode).Scan(&id, &code, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, &WaliInputError{Message: "Guru yang dipilih tidak ditemukan."}
 		}
@@ -377,15 +514,7 @@ func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowR
 			code = candidates[0].Kode
 			name = candidates[0].Nama
 		} else {
-			var existingName string
-			err = tx.QueryRowContext(ctx, "SELECT nama FROM guru WHERE kode=? FOR UPDATE", row.Code).Scan(&existingName)
-			if err == nil {
-				return 0, &WaliInputError{Message: "Kode guru sudah digunakan oleh guru lain."}
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return 0, err
-			}
-			result, err := tx.ExecContext(ctx, "INSERT INTO guru (kode,nama) VALUES (?,?)", row.Code, row.Name)
+			result, err := tx.ExecContext(ctx, "INSERT INTO guru (nama) VALUES (?)", row.Name)
 			if err != nil {
 				return 0, err
 			}
@@ -394,7 +523,7 @@ func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowR
 				return 0, err
 			}
 			id = uint64(newID)
-			code = row.Code
+			code = fmt.Sprint(id)
 			name = row.Name
 		}
 	}

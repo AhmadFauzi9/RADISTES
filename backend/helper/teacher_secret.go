@@ -22,7 +22,7 @@ func ProfileRequestFingerprint(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("radistes.profile.password.request.v1\x00"))
+	mac.Write([]byte("radister.profile.password.request.v1\x00"))
 	mac.Write(data)
 	return mac.Sum(nil), nil
 }
@@ -30,9 +30,9 @@ func ProfileRequestFingerprint(data []byte) ([]byte, error) {
 func teacherKey(create bool) ([]byte, error) {
 	teacherKeyMutex.Lock()
 	defer teacherKeyMutex.Unlock()
-	path := os.Getenv("RADISTES_TEACHER_KEY_FILE")
+	path := os.Getenv("RADISTER_TEACHER_KEY_FILE")
 	if path == "" {
-		path = ".radistes-teacher-key"
+		path = ".radister-teacher-key"
 	}
 	key, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) && create {

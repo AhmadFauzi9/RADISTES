@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 func TestTeachersRequiresAdmin(t *testing.T) {

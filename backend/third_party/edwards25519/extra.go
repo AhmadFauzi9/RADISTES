@@ -10,7 +10,7 @@ package edwards25519
 import (
 	"errors"
 
-	"radistes/backend/third_party/edwards25519/field"
+	"radister/backend/third_party/edwards25519/field"
 )
 
 // ExtendedCoordinates returns v in extended coordinates (X:Y:Z:T) where

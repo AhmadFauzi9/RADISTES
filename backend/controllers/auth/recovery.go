@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/middleware"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/middleware"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func (c *Controller) RecoveryStatus(w http.ResponseWriter, r *http.Request, account models.Account) {

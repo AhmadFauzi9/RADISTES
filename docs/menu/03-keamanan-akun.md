@@ -2,14 +2,14 @@
 
 ## Fungsi tombol
 
-| Tombol | Perilaku untuk Admin |
-| --- | --- |
-| **Siapkan Google Authenticator** / **Aktifkan Authenticator** | Memulai penyiapan dan mengaktifkannya setelah kode enam digit diverifikasi. |
-| **Verifikasi Email Pemulihan** / **Ganti Email Pemulihan** | Membuka formulir pendaftaran atau penggantian email. **Kirim Kode ke Email** meminta kode; **Verifikasi Email** memeriksa kode yang diterima. |
-| **Ganti HP Authenticator** | Membuka pemindahan: **Verifikasi HP Lama** memeriksa bukti lama, lalu **Konfirmasi HP Baru** menyelesaikan pemindahan. **Kembali** kembali ke langkah sebelumnya; **Batal** menutup formulir. |
-| **Buat Kode Cadangan Baru** | Setelah verifikasi, mengganti kode cadangan. **Saya Sudah Menyimpan Kode** menutup tampilan kode yang baru dibuat. |
-| **Kirim kode email / Kirim ulang kode email** | Pada halaman lupa password, meminta kode email untuk pemulihan sesuai batas waktu dan jumlah permintaan server. |
-| **Reset Password** | Mengirim bukti pemulihan dan password baru; setelah berhasil pengguna masuk kembali. |
+| Tombol                                                        | Perilaku untuk Admin                                                                                                                                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Siapkan Google Authenticator** / **Aktifkan Authenticator** | Memulai penyiapan dan mengaktifkannya setelah kode enam digit diverifikasi.                                                                                                                   |
+| **Verifikasi Email Pemulihan** / **Ganti Email Pemulihan**    | Membuka formulir pendaftaran atau penggantian email. **Kirim Kode ke Email** meminta kode; **Verifikasi Email** memeriksa kode yang diterima.                                                 |
+| **Ganti HP Authenticator**                                    | Membuka pemindahan: **Verifikasi HP Lama** memeriksa bukti lama, lalu **Konfirmasi HP Baru** menyelesaikan pemindahan. **Kembali** kembali ke langkah sebelumnya; **Batal** menutup formulir. |
+| **Buat Kode Cadangan Baru**                                   | Setelah verifikasi, mengganti kode cadangan. **Saya Sudah Menyimpan Kode** menutup tampilan kode yang baru dibuat.                                                                            |
+| **Kirim kode email / Kirim ulang kode email**                 | Pada halaman lupa password, meminta kode email untuk pemulihan sesuai batas waktu dan jumlah permintaan server.                                                                               |
+| **Reset Password**                                            | Mengirim bukti pemulihan dan password baru; setelah berhasil pengguna masuk kembali.                                                                                                          |
 
 **Cakupan:** Pemulihan dan keamanan akun Admin.
 
@@ -51,13 +51,13 @@
 
 ## Alur data dan letak kode
 
-| Bagian | Letak | Tugas |
-| --- | --- | --- |
-| Tampilan Admin | [Keamanan Akun](../../frontend/src/app/keamanan-akun/page.jsx), [kartu pemulihan](../../frontend/src/components/auth/AdminRecoverySettings.jsx), [ganti HP](../../frontend/src/components/auth/AuthenticatorRotation.jsx) | Menampilkan status, QR, form verifikasi, dan kode cadangan saat diterbitkan. |
-| Tampilan sebelum login | [Lupa Password](../../frontend/src/app/lupa-password/page.jsx) | Meminta kode email dan mengirim data reset. |
-| Backend | [Controller pemulihan](../../backend/controllers/auth/recovery.go), [layanan pemulihan](../../backend/services/recovery.go), [ganti HP](../../backend/services/authenticator_rotation.go) | Memeriksa hak akses Admin, password, dan kode. Saat ganti HP, server menyiapkan QR, pergantian kunci, dan pembaruan kode cadangan. |
-| Email dan penyimpanan | [Pengirim SMTP](../../backend/config/recovery_mail.go), [tabel pemulihan](../../backend/migrations/004_pemulihan_admin.sql) | Mengirim kode dan menyimpan konfigurasi pemulihan. |
+| Bagian                 | Letak                                                                                                                                                                                                                     | Tugas                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Tampilan Admin         | [Keamanan Akun](../../frontend/src/app/keamanan-akun/page.jsx), [kartu pemulihan](../../frontend/src/components/auth/AdminRecoverySettings.jsx), [ganti HP](../../frontend/src/components/auth/AuthenticatorRotation.jsx) | Menampilkan status, QR, form verifikasi, dan kode cadangan saat diterbitkan.                                                       |
+| Tampilan sebelum login | [Lupa Password](../../frontend/src/app/lupa-password/page.jsx)                                                                                                                                                            | Meminta kode email dan mengirim data reset.                                                                                        |
+| Backend                | [Controller pemulihan](../../backend/controllers/auth/recovery.go), [layanan pemulihan](../../backend/services/recovery.go), [ganti HP](../../backend/services/authenticator_rotation.go)                                 | Memeriksa hak akses Admin, password, dan kode. Saat ganti HP, server menyiapkan QR, pergantian kunci, dan pembaruan kode cadangan. |
+| Email dan penyimpanan  | [Pengirim SMTP](../../backend/config/recovery_mail.go), [tabel pemulihan](../../backend/migrations/004_pemulihan_admin.sql)                                                                                               | Mengirim kode dan menyimpan konfigurasi pemulihan.                                                                                 |
 
 API pengaturan dimulai dari `GET /api/v1/me/recovery`. Penyiapan HP memakai `POST /api/v1/me/recovery/authenticator` dan `/authenticator/confirm`. Untuk ganti HP, gunakan `/authenticator/rotate` dan `/authenticator/rotate/confirm` dengan awalan yang sama. Reset dari layar login memakai `POST /api/v1/auth/recovery/reset`, sedangkan permintaan kode email memakai `POST /api/v1/auth/recovery/email`.
 
-**Cek hasil.** Pakai akun uji untuk mencoba kode yang salah, kode yang benar, dan konfirmasi dari sesi berbeda. Sesudah ganti HP, cek bahwa kode dari HP baru bisa dipakai untuk pemulihan, kode lama ditolak, dan email masih terverifikasi. Gunakan email uji saat memeriksa pengiriman SMTP sungguhan. [Uji pemulihan MariaDB](../../backend/cmd/radistes/recovery_test.go)
+**Cek hasil.** Pakai akun uji untuk mencoba kode yang salah, kode yang benar, dan konfirmasi dari sesi berbeda. Sesudah ganti HP, cek bahwa kode dari HP baru bisa dipakai untuk pemulihan, kode lama ditolak, dan email masih terverifikasi. Gunakan email uji saat memeriksa pengiriman SMTP sungguhan. [Uji pemulihan MariaDB](../../backend/cmd/radister/recovery_test.go)

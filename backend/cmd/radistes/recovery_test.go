@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"radistes/backend/routes"
-	"radistes/backend/services"
+	"radister/backend/routes"
+	"radister/backend/services"
 )
 
 type testEmail struct{ to, code string }

@@ -93,8 +93,25 @@ export function downloadTeacherAssignmentTemplate(options, showToast) {
 }
 
 export function readTeacherAssignmentRows(XLSX, buffer) {
+  return readTeacherAssignmentWorkbook(XLSX, buffer).sheets[0].rows;
+}
+
+export function readTeacherAssignmentWorkbook(XLSX, buffer) {
   const workbook = XLSX.read(buffer);
-  const sheet = workbook.Sheets[inputSheetName] ?? workbook.Sheets[workbook.SheetNames[0]];
+  const primary = workbook.Sheets[inputSheetName] ? inputSheetName : workbook.SheetNames[0];
+  const sheets = [];
+  for (const name of [primary, ...workbook.SheetNames.filter(name => name !== primary)]) {
+    try {
+      const rows = readAssignmentSheet(XLSX, workbook.Sheets[name]).map(row => ({ ...row, sheetName: name }));
+      if (name === primary || rows.length) sheets.push({ name, rows });
+    } catch (error) {
+      if (name === primary || /penugasan|verifikasi/i.test(name)) throw new Error(`Lembar ${name}: ${error.message}`);
+    }
+  }
+  return { primary, sheets };
+}
+
+function readAssignmentSheet(XLSX, sheet) {
   if (!sheet) throw new Error('File Excel tidak berisi lembar penugasan.');
 
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, range: 0, defval: '', raw: false, blankrows: true });
@@ -125,8 +142,10 @@ export function readTeacherAssignmentRows(XLSX, buffer) {
 export function findAssignmentSubject(subjects, value, codeOnly = false) {
   const label = String(value ?? '').trim().toLowerCase();
   const byCode = subjects.find(subject => subject.short.toLowerCase() === label);
-  if (codeOnly) return byCode;
+  // Historical export code; resolve only to the same active arts subject.
+  const legacyArts = label === 'sbp' ? subjects.find(subject => subject.short.toLowerCase() === 'sbk') : label === 'sbk' ? subjects.find(subject => subject.key === 'seni' && subject.short.toLowerCase() === 'sbp') : undefined;
+  if (codeOnly) return byCode ?? legacyArts;
   return subjects.find(subject => subject.key.toLowerCase() === label)
-    ?? byCode
+    ?? byCode ?? legacyArts
     ?? subjects.find(subject => subject.name.toLowerCase() === label);
 }

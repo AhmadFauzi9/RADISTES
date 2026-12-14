@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/middleware"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/middleware"
+	"radister/backend/models"
 )
 
 // Presence means a non-admin teacher session has recently sent a heartbeat;

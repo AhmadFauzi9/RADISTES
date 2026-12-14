@@ -14,11 +14,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"radistes/backend/helper"
-	"radistes/backend/middleware"
-	"radistes/backend/models"
-	"radistes/backend/services"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/helper"
+	"radister/backend/middleware"
+	"radister/backend/models"
+	"radister/backend/services"
+	"radister/backend/third_party/mysql"
 )
 
 const photoLimit = 1 << 20

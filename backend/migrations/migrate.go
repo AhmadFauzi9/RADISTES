@@ -22,7 +22,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	// MariaDB associates advisory locks with a connection, so use the same
 	// connection for acquiring the lock, applying SQL, and releasing it.
 	var lock sql.NullInt64
-	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK(CONCAT('radistes:', SHA1(DATABASE())), 10)").Scan(&lock); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK(CONCAT('radister:', SHA1(DATABASE())), 10)").Scan(&lock); err != nil {
 		return err
 	}
 	if lock.Int64 != 1 {
@@ -31,7 +31,7 @@ func Apply(ctx context.Context, db *sql.DB) error {
 	defer func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		_, _ = conn.ExecContext(cleanup, "SELECT RELEASE_LOCK(CONCAT('radistes:', SHA1(DATABASE())))")
+		_, _ = conn.ExecContext(cleanup, "SELECT RELEASE_LOCK(CONCAT('radister:', SHA1(DATABASE())))")
 	}()
 
 	if _, err := conn.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -53,6 +53,11 @@ func Apply(ctx context.Context, db *sql.DB) error {
 		}
 		if applied {
 			continue
+		}
+		if name == "038_hapus_kode_guru.sql" {
+			if err := migrateTeacherIdentity(ctx, conn); err != nil {
+				return fmt.Errorf("migrasi %s: %w", name, err)
+			}
 		}
 		body, err := files.ReadFile(name)
 		if err != nil {

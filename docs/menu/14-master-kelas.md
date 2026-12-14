@@ -6,6 +6,8 @@
 | --- | --- |
 | Pilihan **Tingkat** dan **Bagian** | Menentukan kelas baru; pratinjau memperlihatkan gabungan pilihan. |
 | **Tambah** pada Master Kelas | Mengirim kelas baru ke server setelah validasi. |
+| **Unduh Template** | Mengunduh template Excel dengan tiga kolom `KELAS 7`, `KELAS 8`, dan `KELAS 9`, sesuai format daftar kelas sekolah. Kelas 7 dan 8 dapat diisi A–P, sedangkan kelas 9 dapat diisi A–R. |
+| **Impor Master Kelas** | Membaca template tiga kolom tersebut maupun format tabel `Tingkat`/`Bagian`/`Kelas`, menormalkan kode kelas seperti `7A`, menolak format tidak valid, duplikasi, dan kelas yang sudah ada, lalu menampilkan hanya baris yang gagal. Baris valid dikirim dalam kelompok kecil dengan identitas idempoten masing-masing; kegagalan satu baris tidak membatalkan baris lain. |
 | **Hapus Kelas** | Membuka konfirmasi penghapusan; server menolak kelas yang sudah dipakai. **Batal** membatalkan. |
 
 **Cakupan:** Admin mengatur satu daftar kelas bersama untuk semua tahun ajaran. Penugasan dan data rombel tetap mengikuti tahun ajaran dan periode.

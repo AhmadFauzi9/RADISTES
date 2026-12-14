@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io/fs"
 
-	"radistes/backend/third_party/godotenv"
+	"radister/backend/third_party/godotenv"
 )
 
 func LoadEnv() error {

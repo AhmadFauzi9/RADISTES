@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // CancelStudentOperation serializes with student writes through the account

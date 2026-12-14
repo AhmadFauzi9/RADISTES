@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
+	"radister/backend/helper"
+	"radister/backend/models"
 )
 
 func (c Controller) ListPeriods(w http.ResponseWriter, r *http.Request, a models.Account) {

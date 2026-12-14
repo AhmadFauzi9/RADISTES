@@ -12,13 +12,13 @@
 
 ## Fungsi tombol dan alur kerja
 
-| Tombol atau kontrol | Perilaku untuk Admin |
-| --- | --- |
-| **Tambah Mata Pelajaran** | Membuka formulir mapel baru. Isi kode dan nama, tentukan induk serta status aktif, lalu **Simpan**; **Batal** menutup formulir tanpa mengirim. |
-| Kotak aktif di Leger | Mengaktifkan atau menonaktifkan mapel untuk Leger, dengan aturan hubungan induk dan submapel. |
-| **Pindah ke atas** / **Pindah ke bawah** | Mengubah urutan mapel; tombol batas atas atau bawah tidak dapat digunakan. |
-| **Edit mata pelajaran** | Membuka formulir kode, nama dan induk. **Simpan** mengirim perubahan; **Batal** menutup formulir. |
-| **Hapus mata pelajaran** | Membuka konfirmasi; **Hapus** menyembunyikan mapel dari katalog dan **Batal** membatalkan. Identitas untuk rujukan lama dipertahankan. |
+| Tombol atau kontrol                      | Perilaku untuk Admin                                                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tambah Mata Pelajaran**                | Membuka formulir mapel baru. Isi kode dan nama, tentukan induk serta status aktif, lalu **Simpan**; **Batal** menutup formulir tanpa mengirim. |
+| Kotak aktif di Leger                     | Mengaktifkan atau menonaktifkan mapel untuk Leger, dengan aturan hubungan induk dan submapel.                                                  |
+| **Pindah ke atas** / **Pindah ke bawah** | Mengubah urutan mapel; tombol batas atas atau bawah tidak dapat digunakan.                                                                     |
+| **Edit mata pelajaran**                  | Membuka formulir kode, nama dan induk. **Simpan** mengirim perubahan; **Batal** menutup formulir.                                              |
+| **Hapus mata pelajaran**                 | Membuka konfirmasi; **Hapus** menyembunyikan mapel dari katalog dan **Batal** membatalkan. Identitas untuk rujukan lama dipertahankan.         |
 
 Perubahan warna tombol tambah saat hover telah diperiksa pada kode; tampilan browser masih perlu diperiksa.
 
@@ -44,4 +44,4 @@ Pada sesi yang sama, Guru Mapel, Setor Nilai, Leger, Raport dan Nilai Terbaik me
 
 Modul tersebut juga menunggu jika katalog belum selesai dimuat. Jika pemuatan gagal atau katalog belum disiapkan, periksa koneksi dan persiapan Admin lalu muat ulang; keadaan ini tidak berarti tidak ada mata pelajaran atau penugasan.
 
-**Cek hasil.** Ubah susunan dua mapel, lalu buka Leger dan periksa urutannya. Aktifkan induk dan submapel secara bergantian. [Rincian kontrol](../perilaku-frontend-radistes.md#data-master-mata-pelajaran)
+**Cek hasil.** Ubah susunan dua mapel, lalu buka Leger dan periksa urutannya. Aktifkan induk dan submapel secara bergantian. [Rincian kontrol](../perilaku-frontend-radister.md#data-master-mata-pelajaran)

@@ -41,7 +41,7 @@
 }
 
 @media screen {
-  .radistes-content :is(button, a).module-action,
+  .radister-content :is(button, a).module-action,
   .module-action,
   :is(button, a)[data-module-action] {
     @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border p-0 text-sm transition cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600;
@@ -72,55 +72,55 @@
   }
 
   [data-module-action][data-action-variant="soft"]:not(:disabled) {
-    color: var(--action-color, theme('colors.brand.700'));
+    color: var(--action-color, theme("colors.brand.700"));
     border-color: color-mix(in srgb, currentColor 20%, transparent);
-    background-color: var(--action-background, theme('colors.brand.50'));
+    background-color: var(--action-background, theme("colors.brand.50"));
   }
 
   [data-module-action][data-action-variant="soft"]:not(:disabled):hover {
-    background-color: var(--action-background-hover, theme('colors.brand.100'));
+    background-color: var(--action-background-hover, theme("colors.brand.100"));
   }
 
   [data-action-variant="soft"][data-action-tone="success"] {
-    --action-color: theme('colors.emerald.700');
-    --action-background: theme('colors.emerald.50');
-    --action-background-hover: theme('colors.emerald.100');
+    --action-color: theme("colors.emerald.700");
+    --action-background: theme("colors.emerald.50");
+    --action-background-hover: theme("colors.emerald.100");
   }
 
   [data-action-variant="soft"][data-action-tone="info"] {
-    --action-color: theme('colors.blue.700');
-    --action-background: theme('colors.blue.50');
-    --action-background-hover: theme('colors.blue.100');
+    --action-color: theme("colors.blue.700");
+    --action-background: theme("colors.blue.50");
+    --action-background-hover: theme("colors.blue.100");
   }
 
   [data-action-variant="soft"][data-action-tone="print"] {
-    --action-color: theme('colors.fuchsia.700');
-    --action-background: theme('colors.fuchsia.50');
-    --action-background-hover: theme('colors.fuchsia.100');
+    --action-color: theme("colors.fuchsia.700");
+    --action-background: theme("colors.fuchsia.50");
+    --action-background-hover: theme("colors.fuchsia.100");
   }
 
   [data-action-variant="soft"][data-action-tone="send"] {
-    --action-color: theme('colors.teal.700');
-    --action-background: theme('colors.teal.50');
-    --action-background-hover: theme('colors.teal.100');
+    --action-color: theme("colors.teal.700");
+    --action-background: theme("colors.teal.50");
+    --action-background-hover: theme("colors.teal.100");
   }
 
   [data-action-variant="soft"][data-action-tone="warning"] {
-    --action-color: theme('colors.amber.700');
-    --action-background: theme('colors.amber.50');
-    --action-background-hover: theme('colors.amber.100');
+    --action-color: theme("colors.amber.700");
+    --action-background: theme("colors.amber.50");
+    --action-background-hover: theme("colors.amber.100");
   }
 
   [data-action-variant="soft"][data-action-tone="danger"] {
-    --action-color: theme('colors.rose.700');
-    --action-background: theme('colors.rose.50');
-    --action-background-hover: theme('colors.rose.100');
+    --action-color: theme("colors.rose.700");
+    --action-background: theme("colors.rose.50");
+    --action-background-hover: theme("colors.rose.100");
   }
 
   [data-action-variant="soft"][data-action-tone="neutral"] {
-    --action-color: theme('colors.slate.700');
-    --action-background: theme('colors.slate.50');
-    --action-background-hover: theme('colors.slate.100');
+    --action-color: theme("colors.slate.700");
+    --action-background: theme("colors.slate.50");
+    --action-background-hover: theme("colors.slate.100");
   }
 
   .module-table-compact > thead > tr > th {
@@ -145,7 +145,7 @@
 }
 
 :root {
-  --font-sans: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
 body {
@@ -187,6 +187,34 @@ aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   margin-top: 0 !important;
 }
 
+/* Scrollbar tipis transparan (overlay) untuk semua modal */
+[role="dialog"] ::-webkit-scrollbar,
+[role="dialog"].custom-scrollbar::-webkit-scrollbar,
+.fixed.inset-0 ::-webkit-scrollbar,
+.fixed.inset-0 .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+[role="dialog"] ::-webkit-scrollbar-track,
+[role="dialog"].custom-scrollbar::-webkit-scrollbar-track,
+.fixed.inset-0 ::-webkit-scrollbar-track,
+.fixed.inset-0 .custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+[role="dialog"] ::-webkit-scrollbar-thumb,
+[role="dialog"].custom-scrollbar::-webkit-scrollbar-thumb,
+.fixed.inset-0 ::-webkit-scrollbar-thumb,
+.fixed.inset-0 .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.55);
+  border-radius: 9999px;
+}
+[role="dialog"] ::-webkit-scrollbar-thumb:hover,
+[role="dialog"].custom-scrollbar::-webkit-scrollbar-thumb:hover,
+.fixed.inset-0 ::-webkit-scrollbar-thumb:hover,
+.fixed.inset-0 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.8);
+}
+
 /* Use the printable A4 width when measuring and exporting reports. */
 .raport-export {
   position: fixed;
@@ -222,12 +250,12 @@ aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     margin: 0 !important;
     padding: 0 !important;
   }
-  
+
   .no-print,
   .raport-export {
     display: none !important;
   }
-  
+
   .print-only {
     display: block !important;
   }
@@ -237,19 +265,19 @@ aside.bg-slate-900 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   }
 
   [data-raport-preview],
-  .radistes-layout:has(.raport-print-job) {
+  .radister-layout:has(.raport-print-job) {
     display: block;
     min-height: 0;
     overflow: visible;
   }
 
-  .radistes-layout:has(.raport-print-job) > :not(main),
-  .radistes-layout:has(.raport-print-job) > main > :not(.radistes-main-content),
+  .radister-layout:has(.raport-print-job) > :not(main),
+  .radister-layout:has(.raport-print-job) > main > :not(.radister-main-content),
   .raport-print-page:has(.raport-print-job) > :not(.raport-print-job) {
     display: none;
   }
 
-  .radistes-layout:has(.raport-print-job) > main {
+  .radister-layout:has(.raport-print-job) > main {
     padding: 0;
   }
 

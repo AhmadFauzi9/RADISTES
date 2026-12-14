@@ -36,9 +36,10 @@ export const MATA_PELAJARAN = [
   { key: 'bing', code: '8', name: "Bahasa Inggris", short: 'BING', group: 'Umum', kkm: 70 },
   { key: 'penjas', code: '9', name: "Pendidikan Jasmani, Olahraga, dan Kesehatan", short: 'PJOK', group: 'Umum', kkm: 70 },
   { key: 'tik', code: '10', name: "Teknologi Informasi dan Komunikasi / Informatika", short: 'INFO', group: 'Pilihan', kkm: 70 },
-  { key: 'seni', code: '11', name: "Seni Budaya / Prakarya", short: 'SBP', group: 'Umum', kkm: 70 },
-  { key: 'bdaerah', code: '12.a', name: "Mulok: Bahasa Daerah", short: 'BD', group: 'Mulok', kkm: 70 },
-  { key: 'kenuan', code: '12.b', name: "Mulok: Ke-NU-an", short: 'NU', group: 'Mulok', kkm: 70 },
+  { key: 'seni', code: '11', name: "Seni Budaya Keterampilan", short: 'SBK', group: 'Umum', kkm: 70 },
+  { key: 'bdaerah', code: '12.a', name: "Mulok: Bahasa Daerah", short: 'BD', group: 'Mulok', kkm: 70, active: false },
+  { key: 'albalaghy', code: '12.b', name: "Mulok: Al Balaghy", short: 'AB', group: 'Mulok', kkm: 70 },
+  { key: 'kenuan', code: '12.c', name: "Mulok: Ke-NU-an", short: 'NU', group: 'Mulok', kkm: 70 },
 ];
 
 const LEGACY_PAI_KEYS = ['qurdist', 'aqidah', 'fiqih', 'ski'];

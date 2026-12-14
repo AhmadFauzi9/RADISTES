@@ -20,20 +20,20 @@ import (
 	"testing"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/middleware"
-	"radistes/backend/migrations"
-	"radistes/backend/models"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/helper"
+	"radister/backend/middleware"
+	"radister/backend/migrations"
+	"radister/backend/models"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
+	"radister/backend/third_party/mysql"
 )
 
 func TestStudentManagementMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_STUDENT_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_STUDENT_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_STUDENT_TEST_DB_DSN to a fresh _test_dev database")
+		t.Skip("set RADISTER_STUDENT_TEST_DB_DSN to a fresh _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
@@ -44,7 +44,7 @@ func TestStudentManagementMariaDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
 	ctx := context.Background()
 	var n int
 	if err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()").Scan(&n); err != nil || n != 0 {

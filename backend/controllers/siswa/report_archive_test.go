@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func TestArchiveHandlersRejectInvalidInput(t *testing.T) {

@@ -6,16 +6,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"radistes/backend/migrations"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/migrations"
+	"radister/backend/third_party/mysql"
 	"strings"
 	"testing"
 )
 
 func TestTeacherOperationsMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_TEACHER_ONCE_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_TEACHER_ONCE_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_TEACHER_ONCE_TEST_DB_DSN to fresh _test_dev database")
+		t.Skip("set RADISTER_TEACHER_ONCE_TEST_DB_DSN to fresh _test_dev database")
 	}
 	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {
@@ -27,7 +27,7 @@ func TestTeacherOperationsMariaDB(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := context.Background()
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", filepath.Join(t.TempDir(), "key"))
 	var count int
 	if err = db.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()`).Scan(&count); err != nil || count != 0 {
 		t.Fatal("database must be empty")

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"strings"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // Private source format for a single locked STS class. A consistent read is

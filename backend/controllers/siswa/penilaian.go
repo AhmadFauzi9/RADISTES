@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func gradeFailure(w http.ResponseWriter, err error) {
@@ -190,7 +190,7 @@ func (c Controller) ReadSubmissionStatuses(w http.ResponseWriter, r *http.Reques
 		helper.Problem(w, http.StatusBadRequest, "ID periode tidak valid.")
 		return
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.kode,g.nama,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim,s.id,DATE_FORMAT(s.dikirim_pada,'%Y-%m-%dT%H:%i:%s.%fZ'),(SELECT COUNT(*) FROM detail_setoran_nilai detail WHERE detail.setoran_id=s.id) FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id LEFT JOIN setoran_nilai s ON s.penugasan_id=p.id AND s.revisi=d.revisi_terkirim WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,CAST(g.id AS CHAR),g.nama,r.kode,p.mapel_kode,COALESCE(d.revisi,0),d.revisi_terkirim,s.id,DATE_FORMAT(s.dikirim_pada,'%Y-%m-%dT%H:%i:%s.%fZ'),(SELECT COUNT(*) FROM detail_setoran_nilai detail WHERE detail.setoran_id=s.id) FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id JOIN rombel r ON r.id=p.rombel_id LEFT JOIN draft_penilaian d ON d.penugasan_id=p.id LEFT JOIN setoran_nilai s ON s.penugasan_id=p.id AND s.revisi=d.revisi_terkirim WHERE p.aktif=TRUE AND p.periode_id=? AND (? OR p.guru_id=? OR EXISTS (SELECT 1 FROM penugasan_wali w WHERE w.periode_id=p.periode_id AND w.rombel_id=p.rombel_id AND w.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali w2 WHERE w2.periode_id=w.periode_id AND w2.guru_id=w.guru_id)=1)) ORDER BY p.id`, period, a.Admin, a.GuruID, a.GuruID)
 	if err != nil {
 		gradeFailure(w, err)
 		return

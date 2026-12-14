@@ -2,15 +2,15 @@
 
 ## Fungsi tombol dan alur kerja
 
-| Tombol atau kontrol | Perilaku |
-| --- | --- |
-| Pilihan kelas, bagian dan mapel | Guru memilih penugasan yang akan diisi; Admin menggunakan filter pada tabel pemantauan. |
-| **Terapkan nilai ke semua siswa** | Guru memilih kolom dan angka isi cepat, lalu menerapkannya ke semua siswa dalam rombel, termasuk halaman tabel lain. |
-| **Unduh Template DKN** | Mengunduh template untuk kelas dan mapel yang dipilih. |
-| **Impor Nilai DKN** | Membuka modal unggah. **Unduh Contoh DKN** menyediakan template, **Masukkan ke Draf** memasukkan nilai yang diterima ke draft, dan **Batal** menutup modal. Draft harus disimpan untuk bertahan di server. |
-| **Simpan Draft Nilai** | Menyimpan isian draft; langkah ini belum mengirim nilai ke Leger. |
-| **Kirim Nilai ke Wali Kelas** | Mengirim draft yang memenuhi syarat; server memeriksa kelengkapan, revisi, penugasan dan kunci sebelum memperbarui nilai Leger. |
-| **Ekspor Excel** pada tabel Admin | Mengunduh data pemantauan sesuai filter. |
+| Tombol atau kontrol               | Perilaku                                                                                                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pilihan kelas, bagian dan mapel   | Guru memilih penugasan yang akan diisi; Admin menggunakan filter pada tabel pemantauan.                                                                                                                    |
+| **Terapkan nilai ke semua siswa** | Guru memilih kolom dan angka isi cepat, lalu menerapkannya ke semua siswa dalam rombel, termasuk halaman tabel lain.                                                                                       |
+| **Unduh Template DKN**            | Mengunduh template untuk kelas dan mapel yang dipilih.                                                                                                                                                     |
+| **Impor Nilai DKN**               | Membuka modal unggah. **Unduh Contoh DKN** menyediakan template, **Masukkan ke Draf** memasukkan nilai yang diterima ke draft, dan **Batal** menutup modal. Draft harus disimpan untuk bertahan di server. |
+| **Simpan Draft Nilai**            | Menyimpan isian draft; langkah ini belum mengirim nilai ke Leger.                                                                                                                                          |
+| **Kirim Nilai ke Wali Kelas**     | Mengirim draft yang memenuhi syarat; server memeriksa kelengkapan, revisi, penugasan dan kunci sebelum memperbarui nilai Leger.                                                                            |
+| **Ekspor Excel** pada tabel Admin | Mengunduh data pemantauan sesuai filter.                                                                                                                                                                   |
 
 **Cakupan:** Pengisian dan pengiriman nilai guru serta pemantauan Admin.
 
@@ -59,15 +59,13 @@ Jika file memiliki kolom **UH 1–5** dan **NILAI STS**, impor mengenalinya berd
 
 Jika hasil simpan draft atau kirim nilai belum pasti, aplikasi menahan perubahan dan menawarkan **Periksa Status**, **Ulangi Proses** dengan ID dan isi yang sama, atau **Tutup Proses**. Penutupan menunggu proses yang sedang berjalan: jika belum tersimpan, proses dibatalkan dan kiriman terlambat ditolak; jika sudah tersimpan, hasilnya tetap berlaku. Status belum tersedia sendiri tidak berarti proses telah batal. Permintaan sementara tersimpan di profil browser per akun dan pemberitahuan dikirim ke tab lain pada profil yang sama. Setelah proses selesai, muat ulang dan periksa draft serta status setoran. Jika hak penugasan dicabut, penutupan tidak menampilkan hasil yang sudah tersimpan; hubungi Admin untuk memastikannya. Mekanisme ini belum diuji menyeluruh dengan browser terhubung.
 
-Jika katalog mata pelajaran yang pernah dimuat menjadi belum pasti, tabel Setor Nilai tetap dapat dilihat dengan peringatan. Guru dapat memilih kelas dan mata pelajaran untuk membaca data, tetapi pengisian, impor, unduh template, simpan draft dan kirim nilai ditahan. Admin dapat melihat dan menyaring status setoran, tetapi ekspor ditahan. Pilih **Coba muat katalog lagi** setelah masalah teratasi. Jika katalog belum pernah berhasil dimuat pada sesi tersebut, tabel tidak ditampilkan dan tersedia pilihan mencoba lagi.
-3. Periksa **Rata-rata** dan **Ketercapaian**. Klik **Simpan Draft Nilai** jika ingin melanjutkan nanti.
-4. Jika isian seluruh rombel sudah valid, pilih **Kirim Nilai ke Wali Kelas**. Periksa status **Sudah dikirim**. Jika ada perubahan setelah kirim, kirim ulang setelah selesai.
+Jika katalog mata pelajaran yang pernah dimuat menjadi belum pasti, tabel Setor Nilai tetap dapat dilihat dengan peringatan. Guru dapat memilih kelas dan mata pelajaran untuk membaca data, tetapi pengisian, impor, unduh template, simpan draft dan kirim nilai ditahan. Admin dapat melihat dan menyaring status setoran, tetapi ekspor ditahan. Pilih **Coba muat katalog lagi** setelah masalah teratasi. Jika katalog belum pernah berhasil dimuat pada sesi tersebut, tabel tidak ditampilkan dan tersedia pilihan mencoba lagi. 3. Periksa **Rata-rata** dan **Ketercapaian**. Klik **Simpan Draft Nilai** jika ingin melanjutkan nanti. 4. Jika isian seluruh rombel sudah valid, pilih **Kirim Nilai ke Wali Kelas**. Periksa status **Sudah dikirim**. Jika ada perubahan setelah kirim, kirim ulang setelah selesai.
 
 **Contoh.** Isi cepat **UH 1** dengan `75` untuk satu rombel. Pindah ke halaman siswa berikutnya dan periksa bahwa UH 1 juga berubah. Isi STS sesuai nilai masing-masing siswa sebelum mengirim.
 
 ### Draft yang tersimpan di browser lama
 
-**Keputusan pemilik, 10 Desember 2026:** nilai draft lama di browser adalah data contoh dan boleh dihapus. Saat aplikasi dibuka, aplikasi mencoba menghapus kunci `radistes_grade_draft:` di penyimpanan lokal browser dan alamat aplikasi yang sedang digunakan. Pembersihan berlaku pada masing-masing profil browser setelah aplikasi dibuka; profil lain dibersihkan saat aplikasi dibuka di sana. Jika akses penyimpanan gagal, aplikasi menampilkan peringatan. Draft baru di database tidak dihapus; guru tetap menyimpan draft melalui tombol **Simpan Draft Nilai**.
+**Keputusan pemilik, 10 Desember 2026:** nilai draft lama di browser adalah data contoh dan boleh dihapus. Saat aplikasi dibuka, aplikasi mencoba menghapus kunci `radister_grade_draft:` di penyimpanan lokal browser dan alamat aplikasi yang sedang digunakan. Pembersihan berlaku pada masing-masing profil browser setelah aplikasi dibuka; profil lain dibersihkan saat aplikasi dibuka di sana. Jika akses penyimpanan gagal, aplikasi menampilkan peringatan. Draft baru di database tidak dihapus; guru tetap menyimpan draft melalui tombol **Simpan Draft Nilai**.
 
 ## Untuk Admin
 
@@ -79,7 +77,7 @@ Jika katalog mata pelajaran yang pernah dimuat menjadi belum pasti, tabel Setor 
 
 - [Halaman Setor Nilai](../../frontend/src/app/setor-nilai/page.jsx) dan [tabel Admin](../../frontend/src/components/grades/SubmissionTable.jsx) menampilkan dua alur tersebut.
 - [API](../../frontend/src/lib/authApi.js), [aturan DKN](../../frontend/src/lib/dknScores.js), dan [modal impor](../../frontend/src/components/import/ImportDknModal.jsx) menangani data yang diisi atau diunggah. [Pembersihan draft lama](../../frontend/src/lib/gradeDraftStorage.js) hanya menyasar kunci browser dengan awalan tersebut.
-- Uji draft setelah muat ulang, kirim dengan isian lengkap, edit setelah kirim, lalu kirim ulang. Coba juga saat Leger terkunci. [Kontrol guru](../perilaku-frontend-radistes.md#setor-nilai-untuk-guru) · [Kontrol Admin](../perilaku-frontend-radistes.md#setor-nilai-untuk-admin) · [Modal Impor DKN](../perilaku-frontend-radistes.md#modal-impor-dkn)
+- Uji draft setelah muat ulang, kirim dengan isian lengkap, edit setelah kirim, lalu kirim ulang. Coba juga saat Leger terkunci. [Kontrol guru](../perilaku-frontend-radister.md#setor-nilai-untuk-guru) · [Kontrol Admin](../perilaku-frontend-radister.md#setor-nilai-untuk-admin) · [Modal Impor DKN](../perilaku-frontend-radister.md#modal-impor-dkn)
 
 **Pemulihan draft dan kirim nilai:** jika hasil belum pasti, gunakan Periksa Status, Ulangi Proses atau Tutup Proses. Pemeriksaan/pengulangan yang berhasil memuat ulang draft server pada halaman yang sama dan menghapus isian lokal dari proses yang dipulihkan. Proses yang dibatalkan sebelum tersimpan menolak kiriman terlambat; proses yang sudah tersimpan tetap berlaku. Jika penugasan dicabut, hasil tidak ditampilkan tetapi pemilik proses dapat menutupnya. Permintaan sementara tersimpan pada profil browser asal; draft yang sudah di server dapat dibaca dari profil/perangkat lain dengan akun dan penugasan yang sah.
 

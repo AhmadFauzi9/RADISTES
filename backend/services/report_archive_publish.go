@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 const reportArchiveTemplateVersion = "raport-sts-v3"

@@ -11,20 +11,20 @@ import (
 	"testing"
 	"time"
 
-	"radistes/backend/third_party/godotenv"
+	"radister/backend/third_party/godotenv"
 )
 
 // This opt-in probe authenticates and quits. It deliberately never issues MAIL,
 // RCPT or DATA, so no message can be delivered to an external recipient.
 func TestConfiguredSMTPConnection(t *testing.T) {
-	if os.Getenv("RADISTES_SMTP_PROBE") != "1" {
-		t.Skip("set RADISTES_SMTP_PROBE=1 to check configured SMTP without sending mail")
+	if os.Getenv("RADISTER_SMTP_PROBE") != "1" {
+		t.Skip("set RADISTER_SMTP_PROBE=1 to check configured SMTP without sending mail")
 	}
 	values, err := godotenv.Read("../.env")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"RADISTES_SMTP_ADDR", "RADISTES_SMTP_FROM", "RADISTES_SMTP_USERNAME", "RADISTES_SMTP_PASSWORD"} {
+	for _, key := range []string{"RADISTER_SMTP_ADDR", "RADISTER_SMTP_FROM", "RADISTER_SMTP_USERNAME", "RADISTER_SMTP_PASSWORD"} {
 		t.Setenv(key, values[key])
 	}
 	mailer, ok := RecoveryMailer().(recoverySMTP)

@@ -2,17 +2,17 @@
 
 ## Tombol dashboard dan navigasi bersama
 
-| Tombol atau kontrol | Perilaku |
-| --- | --- |
-| **Perluas sidebar / Ciutkan sidebar** | Mengubah lebar menu samping; nama ikon muncul sebagai petunjuk saat menu diciutkan. |
-| Item sidebar | Membuka halaman yang tersedia untuk peran akun. **Keluar dari Akun** menjalankan logout. |
-| **Informasi akun** | Membuka menu akun untuk menuju profil, keamanan atau aktivitas sesuai peran, serta logout. |
-| **Notifikasi Setoran Nilai Masuk** | Admin/Wali membuka daftar setoran yang belum dibaca dan dapat menandai setiap kiriman sebagai dibaca untuk akun sendiri. |
-| **Pencarian cepat** | Memfilter data yang telah dimuat untuk akun dan periode; Escape menutup hasil. |
-| **Penugasan sebelumnya / berikutnya** dan **Jeda / Lanjutkan** | Mengendalikan pergantian kartu peringkat penugasan guru. |
-| **Pratinjau Raport Juara 1** | Membuka pratinjau raport siswa peringkat pertama pada kartu yang menyediakannya. |
-| Tautan **Setor Nilai**, **Leger** atau **Cetak Raport PDF** pada dashboard | Membuka halaman tujuan sesuai tautan dan hak akses akun. |
-| **Coba lagi** pada peringatan data siswa dan nilai | Meminta ulang data siswa dan nilai untuk konteks yang aktif. Badge merah **Gagal memuat** menandai kegagalan. |
+| Tombol atau kontrol                                                        | Perilaku                                                                                                                 |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Perluas sidebar / Ciutkan sidebar**                                      | Mengubah lebar menu samping; nama ikon muncul sebagai petunjuk saat menu diciutkan.                                      |
+| Item sidebar                                                               | Membuka halaman yang tersedia untuk peran akun. **Keluar dari Akun** menjalankan logout.                                 |
+| **Informasi akun**                                                         | Membuka menu akun untuk menuju profil, keamanan atau aktivitas sesuai peran, serta logout.                               |
+| **Notifikasi Setoran Nilai Masuk**                                         | Admin/Wali membuka daftar setoran yang belum dibaca dan dapat menandai setiap kiriman sebagai dibaca untuk akun sendiri. |
+| **Pencarian cepat**                                                        | Memfilter data yang telah dimuat untuk akun dan periode; Escape menutup hasil.                                           |
+| **Penugasan sebelumnya / berikutnya** dan **Jeda / Lanjutkan**             | Mengendalikan pergantian kartu peringkat penugasan guru.                                                                 |
+| **Pratinjau Raport Juara 1**                                               | Membuka pratinjau raport siswa peringkat pertama pada kartu yang menyediakannya.                                         |
+| Tautan **Setor Nilai**, **Leger** atau **Cetak Raport PDF** pada dashboard | Membuka halaman tujuan sesuai tautan dan hak akses akun.                                                                 |
+| **Coba lagi** pada peringatan data siswa dan nilai                         | Meminta ulang data siswa dan nilai untuk konteks yang aktif. Badge merah **Gagal memuat** menandai kegagalan.            |
 
 Pada ringkasan kelas Wali, siswa yang sudah memiliki nilai nol tetap dihitung dalam rata-rata kelas dan rentang nilai. Siswa yang belum memiliki nilai pada mapel aktif tidak disertakan; jika belum ada nilai, ringkasan menampilkan `—`. Rata-rata tiap siswa tetap menggunakan perhitungan Leger, termasuk pembagi seluruh mapel aktif.
 
@@ -66,4 +66,4 @@ Kolom **Pencarian cepat** di navbar mencari nama, NIS/NISN, kelas, atau mapel pa
 
 Halaman Dashboard dan Nilai Terbaik membaca akun, pilihan penugasan, dan nilai di AppContext. [Dashboard](../../frontend/src/app/page.jsx) · [Nilai Terbaik](../../frontend/src/app/nilai-terbaik/page.jsx) · [AppContext](../../frontend/src/context/AppContext.jsx)
 
-**Cek hasil.** Bandingkan Dashboard Admin, Wali Kelas, dan Guru Mapel. Untuk guru yang mengampu dua rombel, uji perpindahan otomatis, panah, dan jeda. [Rincian kontrol](../perilaku-frontend-radistes.md#dashboard-dan-nilai-terbaik)
+**Cek hasil.** Bandingkan Dashboard Admin, Wali Kelas, dan Guru Mapel. Untuk guru yang mengampu dua rombel, uji perpindahan otomatis, panah, dan jeda. [Rincian kontrol](../perilaku-frontend-radister.md#dashboard-dan-nilai-terbaik)

@@ -46,7 +46,7 @@ func ListPeriods(ctx context.Context, db *sql.DB, a Account) ([]Period, error) {
 
 func ListClasses(ctx context.Context, db *sql.DB, a Account, periodeID uint64) ([]Class, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT r.id, r.kode, g.nama, g.id, k.telepon, g.kode
+		SELECT r.id, r.kode, g.nama, g.id, k.telepon, CAST(g.id AS CHAR)
 		FROM rombel r
 		JOIN periode_penilaian p ON p.tahun_ajaran_id = r.tahun_ajaran_id
 		LEFT JOIN penugasan_wali w ON w.rombel_id = r.id AND w.periode_id = p.id

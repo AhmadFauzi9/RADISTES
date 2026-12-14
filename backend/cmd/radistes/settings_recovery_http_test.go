@@ -7,20 +7,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"radistes/backend/middleware"
-	"radistes/backend/migrations"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
-	"radistes/backend/third_party/mysql"
+	"radister/backend/middleware"
+	"radister/backend/migrations"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
+	"radister/backend/third_party/mysql"
 	"strings"
 	"testing"
 )
 
 func TestSettingsRecoveryHTTPMariaDB(t *testing.T) {
-	dsn := os.Getenv("RADISTES_SETTINGS_TEST_DB_DSN")
+	dsn := os.Getenv("RADISTER_SETTINGS_TEST_DB_DSN")
 	if dsn == "" {
-		t.Skip("set RADISTES_SETTINGS_TEST_DB_DSN to a fresh _test_dev database")
+		t.Skip("set RADISTER_SETTINGS_TEST_DB_DSN to a fresh _test_dev database")
 	}
 	cfg, e := mysql.ParseDSN(dsn)
 	if e != nil || !strings.HasSuffix(cfg.DBName, "_test_dev") {

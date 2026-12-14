@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 // Teachers reads identities shared by wali and subject-teacher workflows.
@@ -17,9 +17,15 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 		helper.Problem(w, http.StatusForbidden, "Daftar guru hanya tersedia untuk Admin.")
 		return
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT g.id, g.kode, g.nama, g.kode_kurikulum,
-		EXISTS(SELECT 1 FROM penugasan_wali w WHERE w.guru_id=g.id)
-		FROM guru g ORDER BY g.nama,g.id`)
+	inactive := r.URL.Query().Get("status") == "nonaktif"
+	accountPredicate := "(a.id IS NULL OR a.aktif=TRUE)"
+	if inactive {
+		accountPredicate = "a.id IS NOT NULL AND a.aktif=FALSE"
+	}
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT g.id, CAST(g.id AS CHAR), g.nama, g.kode_kurikulum,
+		EXISTS(SELECT 1 FROM penugasan_wali w WHERE w.guru_id=g.id), a.username, a.aktif
+		FROM guru g LEFT JOIN akun a ON a.guru_id=g.id AND a.is_admin=FALSE
+		WHERE `+accountPredicate+` AND NOT EXISTS (SELECT 1 FROM penggabungan_identitas_guru m WHERE m.guru_asal_id=g.id) ORDER BY g.nama,g.id`)
 	if err != nil {
 		helper.InternalError(w, "baca guru", err)
 		return
@@ -31,18 +37,26 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 		Name       string  `json:"nama"`
 		SchoolCode *string `json:"kode_kurikulum"`
 		EverWali   bool    `json:"pernah_wali"`
+		Username   string  `json:"username"`
+		Active     bool    `json:"aktif"`
 	}
 	items := []teacher{}
 	for rows.Next() {
 		var item teacher
 		var schoolCode sql.NullString
-		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &schoolCode, &item.EverWali); err != nil {
+		var username sql.NullString
+		var active sql.NullBool
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &schoolCode, &item.EverWali, &username, &active); err != nil {
 			helper.InternalError(w, "baca guru", err)
 			return
 		}
 		if schoolCode.Valid {
 			item.SchoolCode = &schoolCode.String
 		}
+		if username.Valid {
+			item.Username = username.String
+		}
+		item.Active = !inactive && (!active.Valid || active.Bool)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -51,6 +65,37 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	helper.JSON(w, http.StatusOK, map[string]any{"guru": items})
+}
+
+// ActivateTeacher restores login access for an account previously deactivated
+// by Admin. Credentials are intentionally not restored: Admin must issue a new
+// password from Guru Mapel before the teacher can log in.
+func (c Controller) ActivateTeacher(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !account.Admin {
+		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengaktifkan akun guru.")
+		return
+	}
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil || id == 0 {
+		helper.Problem(w, http.StatusBadRequest, "ID guru tidak valid.")
+		return
+	}
+	op, err := teacherOperation(r, account, "guru.aktifkan", id)
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
+	err = services.ActivateTeacherAccount(r.Context(), c.DB, id, op)
+	if errors.Is(err, sql.ErrNoRows) {
+		helper.Problem(w, http.StatusNotFound, "Akun guru nonaktif tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	helper.JSON(w, http.StatusOK, map[string]any{"ok": true, "password_perlu_diatur_ulang": true})
 }
 
 func (c Controller) AddTeacher(w http.ResponseWriter, r *http.Request, account models.Account) {
@@ -121,7 +166,8 @@ func (c Controller) EditTeacher(w http.ResponseWriter, r *http.Request, account 
 	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// DeleteTeacher removes an unassigned teacher and its account in one transaction.
+// DeleteTeacher removes an unused teacher, or revokes a teacher account while
+// preserving the identity and academic history when beserta_penugasan=1.
 func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, account models.Account) {
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat menghapus guru.")
@@ -132,18 +178,30 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		helper.Problem(w, http.StatusBadRequest, "ID guru tidak valid.")
 		return
 	}
-	op, err := teacherOperation(r, account, "guru.hapus", id)
+	includeAssignments := r.URL.Query().Get("beserta_penugasan") == "1"
+	var payload any = id
+	if includeAssignments {
+		payload = struct {
+			ID                 uint64
+			IncludeAssignments bool
+		}{id, true}
+	}
+	op, err := teacherOperation(r, account, "guru.hapus", payload)
 	if err != nil {
 		studentFailure(w, err)
 		return
 	}
-	err = services.DeleteTeacher(r.Context(), c.DB, id, op)
+	if includeAssignments {
+		err = services.DeactivateTeacherAndAssignments(r.Context(), c.DB, id, op)
+	} else {
+		err = services.DeleteTeacher(r.Context(), c.DB, id, op)
+	}
 	if errors.Is(err, services.ErrTeacherAssigned) {
 		helper.Problem(w, http.StatusConflict, "Guru masih memiliki penugasan aktif pada suatu periode dan tidak dapat dihapus.")
 		return
 	}
 	if errors.Is(err, services.ErrTeacherHistory) {
-		helper.Problem(w, http.StatusConflict, "Guru tidak memiliki penugasan aktif, tetapi memiliki riwayat nilai atau pengaturan raport yang harus dipertahankan.")
+		helper.Problem(w, http.StatusConflict, "Identitas guru memiliki rujukan yang tidak dapat diubah.")
 		return
 	}
 	if err != nil {

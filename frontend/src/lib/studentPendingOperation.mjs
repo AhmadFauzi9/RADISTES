@@ -1,88 +1,149 @@
-import { trackMutation } from './pendingMutations.mjs';
-import { newOperationKey } from './retryOperation.mjs';
-import { studentMutationOnce, readAdminOperation, readStudentEditOperation, cancelStudentOperation, closeStudentOperation } from './authApi.js';
+import { trackMutation } from "./pendingMutations.mjs";
+import { newOperationKey } from "./retryOperation.mjs";
+import {
+  studentMutationOnce,
+  readAdminOperation,
+  readStudentEditOperation,
+  cancelStudentOperation,
+  closeStudentOperation,
+} from "./authApi.js";
 
-const databaseName = 'radistes-student-pending-v1';
-const storeName = 'operations';
-const channelName = 'radistes-student-pending-v1';
-const kinds = new Set(['tambah','edit','biodata','akhiri','impor-biodata']);
+const databaseName = "radister-student-pending-v1";
+const storeName = "operations";
+const channelName = "radister-student-pending-v1";
+const kinds = new Set(["tambah", "edit", "biodata", "akhiri", "impor-biodata"]);
 
 function notifyPendingChange(accountId) {
-  if (typeof BroadcastChannel === 'undefined') return;
+  if (typeof BroadcastChannel === "undefined") return;
   try {
     const channel = new BroadcastChannel(channelName);
     channel.postMessage({ accountId: String(accountId) });
     channel.close();
-  } catch { /* Storage remains authoritative; focus also refreshes it. */ }
+  } catch {
+    /* Storage remains authoritative; focus also refreshes it. */
+  }
 }
 
 export function subscribeStudentOperations(accountId, onChange) {
-  if (!accountId || typeof BroadcastChannel === 'undefined') return () => {};
+  if (!accountId || typeof BroadcastChannel === "undefined") return () => {};
   try {
     const channel = new BroadcastChannel(channelName);
-    channel.onmessage = event => { if (event.data?.accountId === String(accountId)) onChange(); };
+    channel.onmessage = (event) => {
+      if (event.data?.accountId === String(accountId)) onChange();
+    };
     return () => channel.close();
-  } catch { return () => {}; }
+  } catch {
+    return () => {};
+  }
 }
 
 function openDatabase() {
-  return new Promise((resolve,reject) => {
-    if (!globalThis.indexedDB) return reject(new Error('Penyimpanan pemulihan siswa tidak tersedia.'));
-    const request = indexedDB.open(databaseName,1);
+  return new Promise((resolve, reject) => {
+    if (!globalThis.indexedDB)
+      return reject(new Error("Penyimpanan pemulihan siswa tidak tersedia."));
+    const request = indexedDB.open(databaseName, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(storeName);
-    request.onerror = () => reject(request.error || new Error('Penyimpanan pemulihan siswa gagal dibuka.'));
-    request.onblocked = () => reject(new Error('Penyimpanan pemulihan siswa sedang digunakan tab lain.'));
+    request.onerror = () =>
+      reject(
+        request.error || new Error("Penyimpanan pemulihan siswa gagal dibuka."),
+      );
+    request.onblocked = () =>
+      reject(
+        new Error("Penyimpanan pemulihan siswa sedang digunakan tab lain."),
+      );
     request.onsuccess = () => resolve(request.result);
   });
 }
 
 async function transact(accountId, mode, action) {
-  if (!accountId) throw new Error('Identitas akun tidak tersedia.');
+  if (!accountId) throw new Error("Identitas akun tidak tersedia.");
   const db = await openDatabase();
-  try { return await new Promise((resolve,reject) => {
-    const tx = db.transaction(storeName,mode), request = action(tx.objectStore(storeName),String(accountId));
-    tx.oncomplete = () => resolve(request.result);
-    tx.onerror = () => {};
-    tx.onabort = () => reject(tx.error || request.error || new Error('Penyimpanan pemulihan siswa dibatalkan.'));
-  }); } finally { db.close(); }
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, mode),
+        request = action(tx.objectStore(storeName), String(accountId));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = () => {};
+      tx.onabort = () =>
+        reject(
+          tx.error ||
+            request.error ||
+            new Error("Penyimpanan pemulihan siswa dibatalkan."),
+        );
+    });
+  } finally {
+    db.close();
+  }
 }
 
 function validate(record, accountId) {
-  if (!record || record.accountId !== String(accountId) || !kinds.has(record.kind) || !Array.isArray(record.args) || !/^[a-f0-9]{32}$/.test(record.key || '')) throw new Error('Catatan pemulihan siswa tidak valid.');
+  if (
+    !record ||
+    record.accountId !== String(accountId) ||
+    !kinds.has(record.kind) ||
+    !Array.isArray(record.args) ||
+    !/^[a-f0-9]{32}$/.test(record.key || "")
+  )
+    throw new Error("Catatan pemulihan siswa tidak valid.");
   return record;
 }
 
 export async function readPendingStudentOperation(accountId) {
-  const record = await transact(accountId,'readonly',(store,key) => store.get(key));
-  return record ? validate(record,accountId) : null;
+  const record = await transact(accountId, "readonly", (store, key) =>
+    store.get(key),
+  );
+  return record ? validate(record, accountId) : null;
 }
 
 async function clear(accountId, operationKey) {
-  await transact(accountId,'readwrite',(store,key) => {
+  await transact(accountId, "readwrite", (store, key) => {
     const request = store.get(key);
-    request.onsuccess = () => { if (request.result?.key === operationKey) store.delete(key); };
+    request.onsuccess = () => {
+      if (request.result?.key === operationKey) store.delete(key);
+    };
     return request;
   });
   notifyPendingChange(accountId);
 }
 
 async function startStudentOperationInternal(accountId, kind, args) {
-  const record = validate({accountId:String(accountId),kind,args,key:newOperationKey()},accountId);
-  try { await transact(accountId,'readwrite',(store,key) => store.add(record,key)); notifyPendingChange(accountId); }
-  catch (cause) {
-    const pending = cause?.name === 'ConstraintError';
-    const error = new Error(pending ? 'Proses siswa sebelumnya belum selesai. Periksa Data Siswa.' : 'Penyimpanan pemulihan siswa tidak tersedia atau penuh. Perubahan belum dikirim.');
+  const record = validate(
+    { accountId: String(accountId), kind, args, key: newOperationKey() },
+    accountId,
+  );
+  try {
+    await transact(accountId, "readwrite", (store, key) =>
+      store.add(record, key),
+    );
+    notifyPendingChange(accountId);
+  } catch (cause) {
+    const pending = cause?.name === "ConstraintError";
+    const error = new Error(
+      pending
+        ? "Proses siswa sebelumnya belum selesai. Periksa Data Siswa."
+        : "Penyimpanan pemulihan siswa tidak tersedia atau penuh. Perubahan belum dikirim.",
+    );
     error.status = 412;
     if (pending) error.pendingStudent = true;
     throw error;
   }
   try {
-    const result = await studentMutationOnce(record.kind,record.args,record.key);
+    const result = await studentMutationOnce(
+      record.kind,
+      record.args,
+      record.key,
+    );
     await clear(accountId, record.key);
     return result;
   } catch (error) {
     if (error?.status && error.status !== 408 && error.status < 500) {
-      try { await clear(accountId, record.key); } catch { throw new Error('Hasil proses perlu diperiksa karena penyimpanan browser tidak tersedia.'); }
+      try {
+        await clear(accountId, record.key);
+      } catch {
+        throw new Error(
+          "Hasil proses perlu diperiksa karena penyimpanan browser tidak tersedia.",
+        );
+      }
     }
     throw error;
   }
@@ -90,52 +151,103 @@ async function startStudentOperationInternal(accountId, kind, args) {
 
 async function retryPendingStudentOperationInternal(accountId) {
   const record = await readPendingStudentOperation(accountId);
-  if (!record) throw new Error('Proses siswa tidak ditemukan.');
+  if (!record) throw new Error("Proses siswa tidak ditemukan.");
   // A previous request may still be running, so even a later rejection is not
   // sufficient evidence to discard the original operation.
-  const result = await studentMutationOnce(record.kind,record.args,record.key);
+  const result = await studentMutationOnce(
+    record.kind,
+    record.args,
+    record.key,
+  );
   await clear(accountId, record.key);
   return result;
 }
 
 export async function checkPendingStudentOperation(accountId) {
   const record = await readPendingStudentOperation(accountId);
-  if (!record) throw new Error('Proses siswa tidak ditemukan.');
-  const response = record.kind === 'edit' || record.kind === 'biodata' ? await readStudentEditOperation(record.key) : await readAdminOperation(record.key);
-  const expectedKind = {tambah:'siswa.tambah',akhiri:'siswa.akhiri','impor-biodata':'siswa.impor_biodata',edit:'siswa.perubahan',biodata:'siswa.perubahan'}[record.kind];
-  if (response?.status !== 'selesai' || response.jenis !== expectedKind || !response?.hasil || (record.kind === 'impor-biodata' ? !Number.isSafeInteger(response.hasil.updated) || response.hasil.updated < 0 : response.hasil.ok !== true)) throw new Error('Hasil proses siswa tidak lengkap atau tidak sesuai.');
+  if (!record) throw new Error("Proses siswa tidak ditemukan.");
+  const response =
+    record.kind === "edit" || record.kind === "biodata"
+      ? await readStudentEditOperation(record.key)
+      : await readAdminOperation(record.key);
+  const expectedKind = {
+    tambah: "siswa.tambah",
+    akhiri: "siswa.akhiri",
+    "impor-biodata": "siswa.impor_biodata",
+    edit: "siswa.perubahan",
+    biodata: "siswa.perubahan",
+  }[record.kind];
+  if (
+    response?.status !== "selesai" ||
+    response.jenis !== expectedKind ||
+    !response?.hasil ||
+    (record.kind === "impor-biodata"
+      ? !Number.isSafeInteger(response.hasil.updated) ||
+        response.hasil.updated < 0
+      : response.hasil.ok !== true)
+  )
+    throw new Error("Hasil proses siswa tidak lengkap atau tidak sesuai.");
   await clear(accountId, record.key);
   return response;
 }
 
 async function cancelPendingStudentOperationInternal(accountId) {
   const record = await readPendingStudentOperation(accountId);
-  if (!record) throw new Error('Proses siswa tidak ditemukan.');
+  if (!record) throw new Error("Proses siswa tidak ditemukan.");
   let response;
-  try { response = await cancelStudentOperation(record.key); }
-  catch (error) {
+  try {
+    response = await cancelStudentOperation(record.key);
+  } catch (error) {
     if (error.status !== 403) throw error;
     response = await closeStudentOperation(record.key);
   }
-  const expectedKind = {tambah:'siswa.tambah',akhiri:'siswa.akhiri','impor-biodata':'siswa.impor_biodata',edit:'siswa.edit',biodata:'siswa.biodata'}[record.kind];
-  if (response?.status !== 'ditutup' && response?.status !== 'dibatalkan' && !(response?.status === 'selesai' && response.jenis === expectedKind && response.hasil && (record.kind === 'impor-biodata' ? Number.isSafeInteger(response.hasil.updated) && response.hasil.updated >= 0 : response.hasil.ok === true))) throw new Error('Hasil proses siswa tidak lengkap atau tidak sesuai.');
+  const expectedKind = {
+    tambah: "siswa.tambah",
+    akhiri: "siswa.akhiri",
+    "impor-biodata": "siswa.impor_biodata",
+    edit: "siswa.edit",
+    biodata: "siswa.biodata",
+  }[record.kind];
+  if (
+    response?.status !== "ditutup" &&
+    response?.status !== "dibatalkan" &&
+    !(
+      response?.status === "selesai" &&
+      response.jenis === expectedKind &&
+      response.hasil &&
+      (record.kind === "impor-biodata"
+        ? Number.isSafeInteger(response.hasil.updated) &&
+          response.hasil.updated >= 0
+        : response.hasil.ok === true)
+    )
+  )
+    throw new Error("Hasil proses siswa tidak lengkap atau tidak sesuai.");
   await clear(accountId, record.key);
   return response;
 }
 
 async function closePendingStudentOperationInternal(accountId) {
   const record = await readPendingStudentOperation(accountId);
-  if (!record) throw new Error('Proses siswa tidak ditemukan.');
+  if (!record) throw new Error("Proses siswa tidak ditemukan.");
   const response = await closeStudentOperation(record.key);
-  if (response?.status !== 'ditutup') throw new Error('Hasil penutupan proses tidak sesuai.');
+  if (response?.status !== "ditutup")
+    throw new Error("Hasil penutupan proses tidak sesuai.");
   await clear(accountId, record.key);
   return response;
 }
 
-export function startStudentOperation(...args) { return trackMutation(() => startStudentOperationInternal(...args)); }
+export function startStudentOperation(...args) {
+  return trackMutation(() => startStudentOperationInternal(...args));
+}
 
-export function retryPendingStudentOperation(...args) { return trackMutation(() => retryPendingStudentOperationInternal(...args)); }
+export function retryPendingStudentOperation(...args) {
+  return trackMutation(() => retryPendingStudentOperationInternal(...args));
+}
 
-export function cancelPendingStudentOperation(...args) { return trackMutation(() => cancelPendingStudentOperationInternal(...args)); }
+export function cancelPendingStudentOperation(...args) {
+  return trackMutation(() => cancelPendingStudentOperationInternal(...args));
+}
 
-export function closePendingStudentOperation(...args) { return trackMutation(() => closePendingStudentOperationInternal(...args)); }
+export function closePendingStudentOperation(...args) {
+  return trackMutation(() => closePendingStudentOperationInternal(...args));
+}

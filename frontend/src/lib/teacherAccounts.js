@@ -2,14 +2,25 @@ export function normalizeTeacherName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-// Only remove a recognized degree suffix; keep the full name otherwise.
+// Use the same title and abbreviated given-name rules as the Go service.
 export function teacherNameIdentity(name) {
   const normalized = normalizeTeacherName(name);
   const comma = normalized.indexOf(',');
-  if (comma < 0) return normalized;
-  const suffix = normalized.slice(comma + 1).trim();
+  const suffix = comma < 0 ? '' : normalized.slice(comma + 1).trim();
   const degree = /^(?:s\.?\s*pd|m\.?\s*pd|s\.?\s*ag|m\.?\s*ag|s\.?\s*kom|s\.?\s*si|s\.?\s*sos|s\.?\s*e|m\.?\s*si|gr)(?:[.\s,]|$)/i;
-  return degree.test(suffix) ? normalized.slice(0, comma).trim() : normalized;
+  let base = comma >= 0 && degree.test(suffix) ? normalized.slice(0, comma).trim() : normalized;
+  for (let i = 0; i < base.length; i++) {
+    if (base[i] === ' ' && degree.test(base.slice(i + 1).trim())) {
+      base = base.slice(0, i).trim();
+      break;
+    }
+  }
+  const words = base.split(/\s+/);
+  if (words.length > 1 && ['h.', 'h', 'haji'].includes(words[0])) words.shift();
+  if (words.length > 1 && ['m', 'moh', 'muh', 'moch', 'muhammad', 'mohammad', 'mohamad'].includes(words[0].replace(/\.$/, ''))) {
+    words[0] = 'muhammad';
+  }
+  return words.join('');
 }
 
 export function teacherAccountsByIdentity(accounts, name) {

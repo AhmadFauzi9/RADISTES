@@ -34,10 +34,10 @@ type TeacherAccount struct {
 
 func TeacherAccounts(ctx context.Context, db *sql.DB) ([]TeacherAccount, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT g.kode, g.nama, a.username, a.password_guru_terenkripsi
+		SELECT CAST(g.id AS CHAR), g.nama, a.username, a.password_guru_terenkripsi
 		FROM guru g JOIN akun a ON a.guru_id = g.id
 		WHERE a.is_admin = FALSE AND a.aktif = TRUE
-		ORDER BY g.kode
+		ORDER BY CAST(g.id AS CHAR)
 	`)
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func LoginCredentials(ctx context.Context, db *sql.DB, username string) (id uint
 func SessionAccount(ctx context.Context, db *sql.DB, tokenHash [32]byte) (Account, error) {
 	var a Account
 	err := db.QueryRowContext(ctx, `
-		SELECT a.id, a.guru_id, COALESCE(g.kode, ''), a.username, COALESCE(a.username_awal, ''), a.nama, a.is_admin,
+		SELECT a.id, a.guru_id, COALESCE(CAST(g.id AS CHAR), ''), a.username, COALESCE(a.username_awal, ''), a.nama, a.is_admin,
 			TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(6), s.expires_at) DIV 1000
         FROM sesi s JOIN akun a ON a.id = s.akun_id LEFT JOIN guru g ON g.id = a.guru_id
         WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(6) AND a.aktif = TRUE

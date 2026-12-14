@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func (c *Controller) SetupStatus(w http.ResponseWriter, r *http.Request) {

@@ -5,21 +5,21 @@ import (
 	"net/http"
 	"os"
 
-	"radistes/backend/config"
-	"radistes/backend/controllers"
-	"radistes/backend/controllers/auth"
-	"radistes/backend/controllers/siswa"
-	"radistes/backend/controllers/wali"
-	"radistes/backend/middleware"
-	"radistes/backend/services"
+	"radister/backend/config"
+	"radister/backend/controllers"
+	"radister/backend/controllers/auth"
+	"radister/backend/controllers/siswa"
+	"radister/backend/controllers/wali"
+	"radister/backend/middleware"
+	"radister/backend/services"
 )
 
 func New(db *sql.DB, secureCookies bool) http.Handler {
-	return NewWithRecovery(db, secureCookies, services.NewRecovery(db, os.Getenv("RADISTES_RECOVERY_KEY"), config.RecoveryMailer()))
+	return NewWithRecovery(db, secureCookies, services.NewRecovery(db, os.Getenv("RADISTER_RECOVERY_KEY"), config.RecoveryMailer()))
 }
 
 func NewWithRecovery(db *sql.DB, secureCookies bool, recovery *services.Recovery) http.Handler {
-	accounts := auth.New(db, secureCookies, os.Getenv("RADISTES_SETUP_TOKEN"), recovery)
+	accounts := auth.New(db, secureCookies, os.Getenv("RADISTER_SETUP_TOKEN"), recovery)
 	students := siswa.Controller{DB: db}
 	homeroom := wali.Controller{DB: db}
 
@@ -57,6 +57,7 @@ func NewWithRecovery(db *sql.DB, secureCookies bool, recovery *services.Recovery
 	mux.HandleFunc("POST /api/v1/operasi-guru/{proses}/tutup", middleware.RequireSession(db, students.CloseTeacherOperation))
 	mux.HandleFunc("POST /api/v1/guru", middleware.RequireSession(db, students.AddTeacher))
 	mux.HandleFunc("PUT /api/v1/guru/{id}", middleware.RequireSession(db, students.EditTeacher))
+	mux.HandleFunc("PATCH /api/v1/guru/{id}/aktifkan", middleware.RequireSession(db, students.ActivateTeacher))
 	mux.HandleFunc("DELETE /api/v1/guru/{id}", middleware.RequireSession(db, students.DeleteTeacher))
 	mux.HandleFunc("GET /api/v1/guru-mapel", middleware.RequireSession(db, students.SubjectTeacherAssignments))
 	mux.HandleFunc("POST /api/v1/guru-mapel", middleware.RequireSession(db, students.SaveSubjectTeacherAssignments))

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 type Controller struct{ DB *sql.DB }

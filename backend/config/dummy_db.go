@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"radistes/backend/third_party/mysql"
+	"radister/backend/third_party/mysql"
 )
 
 // OpenDummyDatabase creates a separate test database on the configured server.

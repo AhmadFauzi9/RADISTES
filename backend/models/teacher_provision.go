@@ -6,16 +6,17 @@ import (
 	"errors"
 	"fmt"
 
-	"radistes/backend/third_party/mysql"
+	"radister/backend/third_party/mysql"
 )
 
 type UnregisteredTeacher struct {
 	ID   uint64
 	Code string
+	Name string
 }
 
 func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]UnregisteredTeacher, error) {
-	rows, err := db.QueryContext(ctx, `SELECT g.id, g.kode FROM guru g
+	rows, err := db.QueryContext(ctx, `SELECT g.id, CAST(g.id AS CHAR), g.nama FROM guru g
 		WHERE NOT EXISTS (SELECT 1 FROM akun a WHERE a.guru_id = g.id)
 		ORDER BY g.id LIMIT ?`, limit)
 	if err != nil {
@@ -25,7 +26,7 @@ func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]Unregis
 	var teachers []UnregisteredTeacher
 	for rows.Next() {
 		var teacher UnregisteredTeacher
-		if err := rows.Scan(&teacher.ID, &teacher.Code); err != nil {
+		if err := rows.Scan(&teacher.ID, &teacher.Code, &teacher.Name); err != nil {
 			return nil, err
 		}
 		teachers = append(teachers, teacher)

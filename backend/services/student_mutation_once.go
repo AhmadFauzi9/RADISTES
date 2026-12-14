@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // studentAdminMutation keeps the operation result and student change in the

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"radistes/backend/models"
+	"radister/backend/models"
 )
 
 // CloseGradeOperation serializes against the operation row. A cancellation

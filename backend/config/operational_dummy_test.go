@@ -31,12 +31,12 @@ import (
 	"testing"
 	"time"
 
-	"radistes/backend/config"
-	"radistes/backend/migrations"
-	"radistes/backend/routes"
-	"radistes/backend/seed"
-	"radistes/backend/services"
-	"radistes/backend/third_party/godotenv"
+	"radister/backend/config"
+	"radister/backend/migrations"
+	"radister/backend/routes"
+	"radister/backend/seed"
+	"radister/backend/services"
+	"radister/backend/third_party/godotenv"
 )
 
 type dummyEmail struct {
@@ -65,7 +65,7 @@ func startDummySMTP(t *testing.T, certificate tls.Certificate) (string, <-chan d
 				defer connection.Close()
 				connection.SetDeadline(time.Now().Add(15 * time.Second))
 				wire := textproto.NewConn(connection)
-				wire.PrintfLine("220 dummy.radistes.test ESMTP")
+				wire.PrintfLine("220 dummy.radister.test ESMTP")
 				secure, loggedIn := false, false
 				recipient := ""
 				for {
@@ -76,7 +76,7 @@ func startDummySMTP(t *testing.T, certificate tls.Certificate) (string, <-chan d
 					command := strings.ToUpper(strings.SplitN(line, " ", 2)[0])
 					switch command {
 					case "EHLO":
-						wire.PrintfLine("250-dummy.radistes.test")
+						wire.PrintfLine("250-dummy.radister.test")
 						if !secure {
 							wire.PrintfLine("250-STARTTLS")
 						}
@@ -106,16 +106,16 @@ func startDummySMTP(t *testing.T, certificate tls.Certificate) (string, <-chan d
 					case "MAIL":
 						if !secure || !loggedIn {
 							wire.PrintfLine("530 Authentication required")
-						} else if line != "MAIL FROM:<noreply@radistes.test>" {
+						} else if line != "MAIL FROM:<noreply@radister.test>" {
 							wire.PrintfLine("550 Dummy sender only")
 						} else {
 							wire.PrintfLine("250 Sender accepted")
 						}
 					case "RCPT":
-						if !secure || !loggedIn || line != "RCPT TO:<admin-uji@radistes.test>" {
+						if !secure || !loggedIn || line != "RCPT TO:<admin-uji@radister.test>" {
 							wire.PrintfLine("550 Dummy recipient only")
 						} else {
-							recipient = "admin-uji@radistes.test"
+							recipient = "admin-uji@radister.test"
 							wire.PrintfLine("250 Recipient accepted")
 						}
 					case "DATA":
@@ -190,9 +190,9 @@ func dummyTOTP(t *testing.T, secret string, offset int64) string {
 }
 
 func TestOperationalDummySMTP(t *testing.T) {
-	name := os.Getenv("RADISTES_OPERATIONAL_TEST_DB_NAME")
+	name := os.Getenv("RADISTER_OPERATIONAL_TEST_DB_NAME")
 	if name == "" {
-		t.Skip("set RADISTES_OPERATIONAL_TEST_DB_NAME to a new, empty _test_dev database")
+		t.Skip("set RADISTER_OPERATIONAL_TEST_DB_NAME to a new, empty _test_dev database")
 	}
 	values, err := godotenv.Read("../.env")
 	if err != nil {
@@ -201,7 +201,7 @@ func TestOperationalDummySMTP(t *testing.T) {
 	for _, key := range []string{"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"} {
 		t.Setenv(key, values[key])
 	}
-	t.Setenv("RADISTES_DB_DSN", "")
+	t.Setenv("RADISTER_DB_DSN", "")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	db, err := config.OpenDummyDatabase(ctx, name)
@@ -217,7 +217,7 @@ func TestOperationalDummySMTP(t *testing.T) {
 	if err = os.MkdirAll(filepath.Join(output, "mailbox"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RADISTES_TEACHER_KEY_FILE", filepath.Join(output, "teacher.key"))
+	t.Setenv("RADISTER_TEACHER_KEY_FILE", filepath.Join(output, "teacher.key"))
 	if err = migrations.Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -242,26 +242,26 @@ func TestOperationalDummySMTP(t *testing.T) {
 	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",x509usefallbackroots=1")
 	x509.SetFallbackRoots(pool)
 	address, mailbox, authenticated := startDummySMTP(t, certificate)
-	t.Setenv("RADISTES_SMTP_ADDR", address)
-	t.Setenv("RADISTES_SMTP_FROM", "noreply@radistes.test")
-	t.Setenv("RADISTES_SMTP_USERNAME", "smtp-dummy")
-	t.Setenv("RADISTES_SMTP_PASSWORD", "SmtpDummy123!")
+	t.Setenv("RADISTER_SMTP_ADDR", address)
+	t.Setenv("RADISTER_SMTP_FROM", "noreply@radister.test")
+	t.Setenv("RADISTER_SMTP_USERNAME", "smtp-dummy")
+	t.Setenv("RADISTER_SMTP_PASSWORD", "SmtpDummy123!")
 	mailer := config.RecoveryMailer()
 	if mailer == nil {
 		t.Fatal("SMTP configuration rejected")
 	}
 	wrongCertificate, _ := dummyTLS(t)
 	wrongAddress, _, _ := startDummySMTP(t, wrongCertificate)
-	t.Setenv("RADISTES_SMTP_ADDR", wrongAddress)
-	if err = config.RecoveryMailer().SendCode(ctx, "admin-uji@radistes.test", "Uji sertifikat", "000000"); err == nil {
+	t.Setenv("RADISTER_SMTP_ADDR", wrongAddress)
+	if err = config.RecoveryMailer().SendCode(ctx, "admin-uji@radister.test", "Uji sertifikat", "000000"); err == nil {
 		t.Fatal("untrusted SMTP certificate accepted")
 	}
-	t.Setenv("RADISTES_SMTP_ADDR", address)
-	t.Setenv("RADISTES_SMTP_PASSWORD", "SalahDummy123!")
-	if err = config.RecoveryMailer().SendCode(ctx, "admin-uji@radistes.test", "Uji autentikasi", "000000"); err == nil {
+	t.Setenv("RADISTER_SMTP_ADDR", address)
+	t.Setenv("RADISTER_SMTP_PASSWORD", "SalahDummy123!")
+	if err = config.RecoveryMailer().SendCode(ctx, "admin-uji@radister.test", "Uji autentikasi", "000000"); err == nil {
 		t.Fatal("wrong SMTP credentials accepted")
 	}
-	t.Setenv("RADISTES_SMTP_PASSWORD", "SmtpDummy123!")
+	t.Setenv("RADISTER_SMTP_PASSWORD", "SmtpDummy123!")
 	key := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
 	recovery := services.NewRecovery(db, key, config.RecoveryMailer())
 	// Real TCP HTTP and SMTP listeners exercise cookies, authentication and mail.
@@ -313,7 +313,7 @@ func TestOperationalDummySMTP(t *testing.T) {
 		t.Helper()
 		select {
 		case email := <-mailbox:
-			if !email.TLS || !email.Authenticated || email.Recipient != "admin-uji@radistes.test" {
+			if !email.TLS || !email.Authenticated || email.Recipient != "admin-uji@radister.test" {
 				t.Fatal("mail security or recipient mismatch")
 			}
 			match := regexp.MustCompile(`Kode RADISTER Anda: ([0-9]{6})`).FindStringSubmatch(email.Data)
@@ -338,12 +338,12 @@ func TestOperationalDummySMTP(t *testing.T) {
 	setup := call(client, "POST", "/me/recovery/authenticator", map[string]string{"password": "AdminUji123!"}, 200)
 	secret := setup["kunci"].(string)
 	call(client, "POST", "/me/recovery/authenticator/confirm", map[string]string{"tiket": setup["tiket"].(string), "kode": dummyTOTP(t, secret, -1)}, 200)
-	call(client, "POST", "/me/recovery/email", map[string]string{"password": "AdminUji123!", "email": "admin-uji@radistes.test", "kode": dummyTOTP(t, secret, 0)}, 204)
+	call(client, "POST", "/me/recovery/email", map[string]string{"password": "AdminUji123!", "email": "admin-uji@radister.test", "kode": dummyTOTP(t, secret, 0)}, 204)
 	verification := readMail("01-verifikasi.eml")
 	call(client, "POST", "/me/recovery/email/confirm", map[string]string{"kode": "salah"}, 403)
 	call(client, "POST", "/me/recovery/email/confirm", map[string]string{"kode": verification}, 204)
 	status = call(client, "GET", "/me/recovery", nil, 200)
-	if status["email_terverifikasi"] != "admin-uji@radistes.test" {
+	if status["email_terverifikasi"] != "admin-uji@radister.test" {
 		t.Fatal("email not verified")
 	}
 	call(anonymous, "POST", "/auth/recovery/email", map[string]string{"username": "admin-uji"}, 204)

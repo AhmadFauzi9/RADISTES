@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"radistes/backend/helper"
-	"radistes/backend/models"
-	"radistes/backend/services"
+	"radister/backend/helper"
+	"radister/backend/models"
+	"radister/backend/services"
 )
 
 func (c Controller) SubjectTeacherAssignments(w http.ResponseWriter, r *http.Request, account models.Account) {
@@ -25,7 +25,7 @@ func (c Controller) SubjectTeacherAssignments(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.id,g.kode,g.nama,r.kode,p.mapel_kode
+	rows, err := c.DB.QueryContext(r.Context(), `SELECT p.id,g.id,CAST(g.id AS CHAR),g.nama,r.kode,p.mapel_kode
 		FROM penugasan_guru_mapel p JOIN guru g ON g.id=p.guru_id
 		JOIN rombel r ON r.id=p.rombel_id JOIN periode_penilaian per ON per.id=p.periode_id
 		WHERE p.aktif=TRUE AND p.periode_id=? AND r.tahun_ajaran_id=per.tahun_ajaran_id AND (? OR g.id=?)
@@ -72,8 +72,10 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 		ReplaceTeacher string                `json:"ganti_guru,omitempty"`
 		ReplaceSubject string                `json:"ganti_mapel,omitempty"`
 		ExpectedIDs    *[]uint64             `json:"penugasan_asal_ids,omitempty"`
+		Name           *string               `json:"nama,omitempty"`
+		SchoolCode     *string               `json:"kode_kurikulum,omitempty"`
 	}
-	if !helper.ReadJSON(w, r, 128<<10, &input) {
+	if !helper.ReadJSON(w, r, 1<<20, &input) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
@@ -82,7 +84,7 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 		studentFailure(w, err)
 		return
 	}
-	err = services.SaveMapelAssignmentsChecked(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs, op)
+	err = services.SaveMapelAssignmentsCheckedWithIdentity(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs, services.TeacherIdentityInput{Name: input.Name, SchoolCode: input.SchoolCode}, op)
 	var invalid *services.WaliInputError
 	if errors.As(err, &invalid) {
 		helper.JSON(w, http.StatusUnprocessableEntity, invalid)
