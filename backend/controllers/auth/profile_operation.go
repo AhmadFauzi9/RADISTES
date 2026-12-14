@@ -12,7 +12,7 @@ import (
 )
 
 func profileRequestOwner(w http.ResponseWriter, r *http.Request, account models.Account) bool {
-	if r.Header.Get("Idempotency-Key") != "" && r.Header.Get("X-Radistes-Account") != strconv.FormatUint(account.ID, 10) {
+	if r.Header.Get("Idempotency-Key") != "" && r.Header.Get("X-Radister-Account") != strconv.FormatUint(account.ID, 10) {
 		helper.Problem(w, http.StatusConflict, "Akun berubah. Muat ulang Profil sebelum menyimpan.")
 		return false
 	}

@@ -1,4 +1,4 @@
-// seed-dummy creates a persistent, separate database for manual RADISTES testing.
+// seed-dummy creates a persistent, separate database for manual RADISTER testing.
 package main
 
 import (

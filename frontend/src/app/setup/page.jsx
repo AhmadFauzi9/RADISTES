@@ -58,7 +58,7 @@ export default function SetupPage() {
           <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-2xl bg-brand-600">
             <i aria-hidden="true" className="fa-solid fa-user-shield text-xl" />
           </div>
-          <h1 className="text-lg font-black">Setup Admin RADISTES</h1>
+          <h1 className="text-lg font-black">Setup Admin RADISTER</h1>
           <p className="text-xs text-slate-400">Buat akun Admin pertama untuk portal.</p>
         </header>
         <div className="space-y-4 p-6 text-xs">

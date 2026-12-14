@@ -142,7 +142,7 @@ export default function AdminRecoverySettings() {
         </span>
         <div className="min-w-0 space-y-1">
           <h2 id="admin-recovery-heading" className="text-base font-bold tracking-tight text-slate-950">Pengaturan Pemulihan Akun Admin</h2>
-          <p className="text-xs leading-relaxed text-slate-600">Atur cara masuk kembali ke RADISTES jika lupa password.</p>
+          <p className="text-xs leading-relaxed text-slate-600">Atur cara masuk kembali ke RADISTER jika lupa password.</p>
         </div>
       </div>
       {!status && !error && <p role="status" className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">Memuat pengaturan pemulihan…</p>}
@@ -182,9 +182,9 @@ export default function AdminRecoverySettings() {
         <form key={mode} onSubmit={submit} method="post" aria-labelledby="recovery-form-heading" className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
           <h3 id="recovery-form-heading" className="text-sm font-semibold text-slate-900">{formTitle}</h3>
           {mode === 'email' && (
-            <p className="text-xs text-slate-600">Masukkan password yang biasa Anda pakai untuk masuk ke RADISTES dan kode terbaru dari Google Authenticator. Langkah ini hanya untuk mendaftarkan alamat penerima kode.</p>
+            <p className="text-xs text-slate-600">Masukkan password yang biasa Anda pakai untuk masuk ke RADISTER dan kode terbaru dari Google Authenticator. Langkah ini hanya untuk mendaftarkan alamat penerima kode.</p>
           )}
-          {mode === 'email/confirm' && <p className="text-xs text-slate-600">Buka kotak masuk email, lalu masukkan 6 angka dari pesan RADISTES.</p>}
+          {mode === 'email/confirm' && <p className="text-xs text-slate-600">Buka kotak masuk email, lalu masukkan 6 angka dari pesan RADISTER.</p>}
           {mode === 'backup' && <p className="text-xs text-slate-600">Gunakan kode Authenticator yang baru berganti.</p>}
           {setup && (
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
@@ -197,7 +197,7 @@ export default function AdminRecoverySettings() {
             </div>
           )}
           <div className={`grid gap-3 ${mode === 'email' ? 'sm:grid-cols-2 lg:grid-cols-3' : mode === 'backup' ? 'sm:grid-cols-2' : 'max-w-sm'}`}>
-            {requiresPassword && <Field label="Password RADISTES Saat Ini" name="password" type="password" autoComplete="current-password" disabled={busy} />}
+            {requiresPassword && <Field label="Password RADISTER Saat Ini" name="password" type="password" autoComplete="current-password" disabled={busy} />}
             {mode === 'email' && <Field label="Alamat Email Penerima Kode" name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} />}
             {mode !== 'authenticator' && <Field label={mode === 'email/confirm' ? 'Kode dari email' : 'Kode Google Authenticator'}
               name="kode" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" disabled={busy} />}

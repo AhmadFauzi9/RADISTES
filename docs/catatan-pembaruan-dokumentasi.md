@@ -1,8 +1,8 @@
-# Catatan Pembaruan Dokumentasi RADISTES
+# Catatan Pembaruan Dokumentasi RADISTER
 
 **Tanggal:** 2–3 Desember 2026  
 **Jenis pekerjaan:** penyelarasan dokumentasi dengan pola teknis-operasional SI-MATSAMA.  
-**Cakupan:** dokumentasi proyek RADISTES di root, `backend/README.md`, dan `docs/`. Dokumentasi paket pihak ketiga di `backend/third_party/` adalah dokumentasi bawaan dependensi dan tidak diubah.
+**Cakupan:** dokumentasi proyek RADISTER di root, `backend/README.md`, dan `docs/`. Dokumentasi paket pihak ketiga di `backend/third_party/` adalah dokumentasi bawaan dependensi dan tidak diubah.
 
 ## Dasar dan perubahan
 

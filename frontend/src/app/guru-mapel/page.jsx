@@ -107,6 +107,7 @@ export default function GuruMapelPage() {
   const [selectedDetailKeys, setSelectedDetailKeys] = useState([]);
   const [selectedTeachers, setSelectedTeachers] = useState([]);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [singleTeacherEditId, setSingleTeacherEditId] = useState(null);
   const bulkEditBaseline = useRef(null);
   const scopeRef = useRef("");
   scopeRef.current = `${currentUser?.id ?? ""}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
@@ -324,6 +325,8 @@ export default function GuruMapelPage() {
     if (previousScope.current === scopeRef.current) return;
     previousScope.current = scopeRef.current;
     setEditing(null);
+    setBulkEditOpen(false);
+    setSingleTeacherEditId(null);
     setEditingConflict(false);
     setComparison(null);
     editingBaselineRef.current = null;
@@ -572,7 +575,7 @@ export default function GuruMapelPage() {
           else showToast(`${row.originalName}: ${error.message}`, "warning");
         }
       }
-      setSelectedTeachers(remaining);
+      if (singleTeacherEditId === null) setSelectedTeachers(remaining);
       if (!remaining.length) setBulkEditOpen(false);
       if (completed) {
         refreshTeachers();
@@ -1703,6 +1706,7 @@ export default function GuruMapelPage() {
               !selectedTeachers.length
             }
             onClick={() => {
+              setSingleTeacherEditId(null);
               bulkEditBaseline.current = {
                 teachers: teachersList,
                 scope: scopeRef.current,
@@ -1986,10 +1990,25 @@ export default function GuruMapelPage() {
                             )
                           }
                           onClick={() => openEdit(teacher)}
-                          data-tooltip="Edit Penugasan"
+                          data-tooltip={(teacher.assignments || []).some((item) => activeSubjectKeys.has(item.subjectKey)) ? "Edit Penugasan" : "Belum ada penugasan mapel aktif; gunakan Edit Data Guru untuk mengisi kode"}
                           aria-label={`Edit penugasan ${teacher.nama}`}
                         >
                           <i aria-hidden="true" className="fa-solid fa-pen" />
+                        </button>
+                        <button
+                          data-module-action
+                          data-action-tone="primary"
+                          type="button"
+                          disabled={teachersUnavailable || bulkDeleting || assignmentSaving || assignmentUncertain}
+                          onClick={() => {
+                            bulkEditBaseline.current = { teachers: teachersList, scope: scopeRef.current };
+                            setSingleTeacherEditId(teacher.id);
+                            setBulkEditOpen(true);
+                          }}
+                          data-tooltip="Edit Data Guru"
+                          aria-label={`Edit data guru ${teacher.nama}`}
+                        >
+                          <i aria-hidden="true" className="fa-solid fa-user-pen" />
                         </button>
                         <button
                           data-module-action
@@ -2030,8 +2049,9 @@ export default function GuruMapelPage() {
       {/* Detail menampilkan semua penugasan, termasuk yang tersembunyi filter tabel. */}
       {bulkEditOpen && (
         <BulkTeacherEditModal
+          title={singleTeacherEditId === null ? "Edit Guru Terpilih" : "Edit Data Guru"}
           teachers={teachersList.filter((teacher) =>
-            selectedTeachers.includes(teacher.id),
+            singleTeacherEditId === null ? selectedTeachers.includes(teacher.id) : teacher.id === singleTeacherEditId,
           )}
           classes={allClasses}
           subjects={allMapel}

@@ -40,7 +40,7 @@ export default function AppLayout({ children }) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white text-xs">
         <i className="fa-solid fa-spinner fa-spin text-2xl mr-2 text-brand-500"></i>
-        <span>Memuat RADISTES...</span>
+        <span>Memuat RADISTER...</span>
       </div>
     );
   }
@@ -84,8 +84,8 @@ export default function AppLayout({ children }) {
         </div>
       <footer className="w-full border-t border-slate-200 bg-white py-3 px-4 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>&copy; {academicYearsLoaded && !academicYearsError && schoolSettings.tahunAjaran ? `${schoolSettings.tahunAjaran} ` : ''}<strong>{schoolSettings.namaMadrasah || 'RADISTES'}</strong></span>
-          <span className="text-[11px] text-slate-400 font-mono">RADISTES v1.0 (Next.js & Tailwind CSS)</span>
+          <span>&copy; {academicYearsLoaded && !academicYearsError && schoolSettings.tahunAjaran ? `${schoolSettings.tahunAjaran} ` : ''}<strong>{schoolSettings.namaMadrasah || 'RADISTER'}</strong></span>
+          <span className="text-[11px] text-slate-400 font-mono">RADISTER v1.0 (Next.js & Tailwind CSS)</span>
         </div>
       </footer>
       </main>

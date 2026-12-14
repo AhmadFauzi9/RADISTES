@@ -20,7 +20,7 @@ export default function LoginModal() {
             </div>
             <div>
               <h3 className="font-bold text-slate-800 text-sm sm:text-base">Ganti Akun & Role Guru</h3>
-              <p className="text-[11px] text-slate-500">Pilih profil role untuk mensimulasikan hak akses di aplikasi RADISTES</p>
+              <p className="text-[11px] text-slate-500">Pilih profil role untuk mensimulasikan hak akses di aplikasi RADISTER</p>
             </div>
           </div>
           <button

@@ -1,4 +1,4 @@
-# Data dummy RADISTES
+# Data dummy RADISTER
 
 Dataset fiktif ini dibuat atas instruksi pemilik pada 13 Desember 2026 sebagai pengganti salinan data sekolah untuk pengujian. Database **`radistes_dummy_test_dev`** terpisah dari database aplikasi `radistes`.
 
@@ -91,7 +91,7 @@ Pengujian memakai implementasi SMTP aplikasi melalui server penerima loopback: S
 
 Bukti tersimpan pada [hasil uji lokal](operasional/hasil-uji.txt), [email verifikasi](operasional/mailbox/01-verifikasi.eml), dan [email pemulihan](operasional/mailbox/02-pemulihan.eml). Kedua email adalah arsip pengujian; kode di dalamnya bukan kode masuk aplikasi yang sedang aktif.
 
-Probe terpisah memakai konfigurasi SMTP dari `.env`: koneksi, TLS/sertifikat dan autentikasi **lulus**. Probe hanya melakukan koneksi, login dan QUIT, tanpa MAIL/RCPT/DATA. Lihat [hasil probe konfigurasi](operasional/smtp-konfigurasi.txt). Pada 14 Desember 2026, pemilik menentukan tujuan `ahmad.uzzi9@gmail.com`. Satu email berjudul **Uji SMTP RADISTES - Data Dummy** dikirim dan diterima server SMTP setelah DATA selesai. Lihat [isi email](operasional/email-uji-20261214.eml) dan [catatan penerimaan SMTP](operasional/email-uji-20261214-receipt.json). Pengiriman tidak diulang otomatis. Pemilik mengutip isi pesan pada 14 Desember 2026, sehingga penerimaan email terkonfirmasi. Folder inbox atau spam tidak disebutkan. Butir layanan operasional sudah dicentang; respons SMTP saja sebelumnya tidak dianggap bukti penerimaan.
+Probe terpisah memakai konfigurasi SMTP dari `.env`: koneksi, TLS/sertifikat dan autentikasi **lulus**. Probe hanya melakukan koneksi, login dan QUIT, tanpa MAIL/RCPT/DATA. Lihat [hasil probe konfigurasi](operasional/smtp-konfigurasi.txt). Pada 14 Desember 2026, pemilik menentukan tujuan `ahmad.uzzi9@gmail.com`. Satu email berjudul **Uji SMTP RADISTER - Data Dummy** dikirim dan diterima server SMTP setelah DATA selesai. Lihat [isi email](operasional/email-uji-20261214.eml) dan [catatan penerimaan SMTP](operasional/email-uji-20261214-receipt.json). Pengiriman tidak diulang otomatis. Pemilik mengutip isi pesan pada 14 Desember 2026, sehingga penerimaan email terkonfirmasi. Folder inbox atau spam tidak disebutkan. Butir layanan operasional sudah dicentang; respons SMTP saja sebelumnya tidak dianggap bukti penerimaan.
 
 Untuk mengulang uji dummy dari folder `backend`, pilih nama database baru:
 

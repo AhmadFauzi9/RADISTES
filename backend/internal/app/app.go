@@ -51,7 +51,7 @@ func Run(args []string) error {
 		if err := migrations.Apply(ctx, db); err != nil {
 			return err
 		}
-		log.Print("Migrasi RADISTES selesai.")
+		log.Print("Migrasi RADISTER selesai.")
 		return nil
 	case "seed-admin", "seed-superuser":
 		return prepareAdmin(ctx, db, database, true)
@@ -127,7 +127,7 @@ func serve(db *sql.DB) error {
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		log.Printf("API RADISTES mendengarkan di %s", addr)
+		log.Printf("API RADISTER mendengarkan di %s", addr)
 		done <- app.ListenAndServe()
 	}()
 	select {

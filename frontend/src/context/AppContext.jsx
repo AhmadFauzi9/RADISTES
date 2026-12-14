@@ -712,7 +712,7 @@ export function AppProvider({ children }) {
       await signOut();
       clearLocalSession();
       setSessionExpired(false);
-      showToast('Anda telah logout dari sistem RADISTES.', 'info');
+      showToast('Anda telah logout dari sistem RADISTER.', 'info');
     } catch {
       showToast('Logout gagal. Periksa koneksi dan coba lagi.', 'warning');
     } finally {

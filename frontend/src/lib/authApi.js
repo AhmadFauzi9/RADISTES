@@ -27,7 +27,7 @@ async function sendAuthRequest(path, options = {}) {
     signal,
     cache: 'no-store',
     credentials: 'same-origin',
-    ...((body !== undefined || idempotencyKey || expectedAccountId) && { headers: { ...(body !== undefined && { 'Content-Type': contentType }), ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }), ...(expectedAccountId && {'X-Radistes-Account':String(expectedAccountId)}) } }),
+    ...((body !== undefined || idempotencyKey || expectedAccountId) && { headers: { ...(body !== undefined && { 'Content-Type': contentType }), ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }), ...(expectedAccountId && {'X-Radister-Account':String(expectedAccountId)}) } }),
     ...(body !== undefined && {
       body: contentType === 'application/json' ? JSON.stringify(body) : body,
     }),
@@ -35,7 +35,7 @@ async function sendAuthRequest(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && requiresSession) window.dispatchEvent(new Event(sessionRejectedEvent));
     const payload = await response.json().catch(() => null);
-    const error = new Error(payload?.error || 'Server RADISTES belum bisa dihubungi.');
+    const error = new Error(payload?.error || 'Server RADISTER belum bisa dihubungi.');
     error.status = response.status;
     error.details = payload;
     throw error;

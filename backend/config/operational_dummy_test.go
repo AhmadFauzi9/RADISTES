@@ -153,7 +153,7 @@ func dummyTLS(t *testing.T) (tls.Certificate, *x509.Certificate) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	template := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "RADISTES dummy SMTP"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	template := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: "RADISTER dummy SMTP"}, NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestOperationalDummySMTP(t *testing.T) {
 			if !email.TLS || !email.Authenticated || email.Recipient != "admin-uji@radistes.test" {
 				t.Fatal("mail security or recipient mismatch")
 			}
-			match := regexp.MustCompile(`Kode RADISTES Anda: ([0-9]{6})`).FindStringSubmatch(email.Data)
+			match := regexp.MustCompile(`Kode RADISTER Anda: ([0-9]{6})`).FindStringSubmatch(email.Data)
 			if len(match) != 2 {
 				t.Fatal("email does not contain a code")
 			}

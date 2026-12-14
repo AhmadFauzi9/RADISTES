@@ -1,4 +1,4 @@
-# Alur Penggunaan RADISTES
+# Alur Penggunaan RADISTER
 
 **Cakupan:** urutan penggunaan dan hasil yang diharapkan. Alur ini bukan bukti integrasi menyeluruh; periksa status penyimpanan dan integrasi pada [panduan menu](menu/README.md) sebelum melakukan uji lintas akun atau perangkat.
 
@@ -13,7 +13,7 @@ Ikuti panduan ini dari persiapan satu rombel sampai cetak raport STS. **Rombel**
 
 Commit `5ba399b` tetap menjadi acuan frontend, dengan perubahan yang telah diminta atau didelegasikan pemilik sepanjang pengembangan. Perbedaan dan batas pemeriksaannya dicatat dalam [perbandingan acuan](perbandingan-acuan-satu-rombel.md) dan [daftar persetujuan](../DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md). Untuk rincian tiap tombol, gunakan [Cara Kerja Frontend dan Panduan Uji](perilaku-frontend-radistes.md). Untuk urutan pengembangan backend dan aturan persetujuan perubahan frontend, gunakan [Master Plan Backend Go](../master%20plan.md).
 
-Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTES](menu/README.md).
+Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTER](menu/README.md).
 
 **Batas operasional:** draft, setoran, nilai Leger, data pendukung siswa, katalog mapel, pengaturan raport dan tanda tangan disimpan di server. Uji lintas sesi dilakukan dengan data sintetis dan belum menggantikan pemeriksaan sekolah sebelum pemakaian resmi.
 
@@ -32,7 +32,7 @@ Untuk langkah dan letak kode per menu, buka [Panduan Menu RADISTES](menu/README.
 
 ## Pemulihan password Admin
 
-Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa password, Anda perlu memasukkan **dua kode**. Kode pertama selalu diambil dari Google Authenticator di HP. Kode kedua boleh diambil dari email atau dari kode cadangan yang Anda simpan.
+Siapkan bagian ini saat Anda masih bisa masuk ke RADISTER. Nanti, jika lupa password, Anda perlu memasukkan **dua kode**. Kode pertama selalu diambil dari Google Authenticator di HP. Kode kedua boleh diambil dari email atau dari kode cadangan yang Anda simpan.
 
 | Yang Anda punya | Pilihan yang dipakai |
 | --- | --- |
@@ -43,16 +43,16 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa pass
 
 1. Masuk sebagai **Admin**. Klik nama akun di kanan atas, lalu pilih **Keamanan Akun**. Untuk mengganti password saat masih bisa masuk, pilih **Profil** dan isi bagian **Ganti Password Akun**.
 2. Klik **Siapkan Google Authenticator**. Masukkan password yang biasa Anda pakai untuk masuk, lalu klik **Lanjutkan**.
-3. Buka Google Authenticator di HP dan pakai aplikasi itu untuk memindai gambar kotak **QR** di layar RADISTES. Jika kamera tidak bisa memindai gambar, salin kunci yang tertulis di bawahnya dan pilih **berbasis waktu** di Google Authenticator.
-4. Masukkan 6 angka yang ditampilkan Google Authenticator ke RADISTES, lalu klik **Aktifkan Authenticator**. Kode 6 angka ini akan berganti setiap 30 detik dan tetap muncul meski HP tidak tersambung ke internet.
+3. Buka Google Authenticator di HP dan pakai aplikasi itu untuk memindai gambar kotak **QR** di layar RADISTER. Jika kamera tidak bisa memindai gambar, salin kunci yang tertulis di bawahnya dan pilih **berbasis waktu** di Google Authenticator.
+4. Masukkan 6 angka yang ditampilkan Google Authenticator ke RADISTER, lalu klik **Aktifkan Authenticator**. Kode 6 angka ini akan berganti setiap 30 detik dan tetap muncul meski HP tidak tersambung ke internet.
 5. Simpan **kode cadangan** yang muncul di tempat aman dan terpisah dari HP. Kode ini hanya ditampilkan sekali. Setelah menyimpannya, klik **Saya Sudah Menyimpan Kode**.
 
 ### 2. Verifikasi email pemulihan
 
-1. Jika tertulis **SMTP belum dikonfigurasi**, pengiriman email RADISTES belum disiapkan. Anda tetap bisa memakai Authenticator dan kode cadangan untuk reset. [Cara menyiapkan pengirim email](../backend/README.md#tambahkan-otp-email)
+1. Jika tertulis **SMTP belum dikonfigurasi**, pengiriman email RADISTER belum disiapkan. Anda tetap bisa memakai Authenticator dan kode cadangan untuk reset. [Cara menyiapkan pengirim email](../backend/README.md#tambahkan-otp-email)
 2. Di halaman **Keamanan Akun**, klik **Verifikasi Email Pemulihan** pada kartu **Email Pemulihan**. Jika email sudah terdaftar dan ingin diganti, klik **Ganti Email Pemulihan**.
-3. Di form **Verifikasi Alamat Email Pemulihan**, isi alamat email yang akan menerima kode, password RADISTES saat ini, dan kode Authenticator yang baru muncul. Klik **Kirim Kode ke Email**.
-4. Di form **Masukkan Kode dari Email**, ketik 6 angka dari pesan RADISTES, lalu klik **Verifikasi Email**. Jika berhasil, alamat email Anda akan tampil di **Pengaturan Pemulihan Akun Admin**.
+3. Di form **Verifikasi Alamat Email Pemulihan**, isi alamat email yang akan menerima kode, password RADISTER saat ini, dan kode Authenticator yang baru muncul. Klik **Kirim Kode ke Email**.
+4. Di form **Masukkan Kode dari Email**, ketik 6 angka dari pesan RADISTER, lalu klik **Verifikasi Email**. Jika berhasil, alamat email Anda akan tampil di **Pengaturan Pemulihan Akun Admin**.
 
 ### 3. Reset password saat lupa
 
@@ -64,13 +64,13 @@ Siapkan bagian ini saat Anda masih bisa masuk ke RADISTES. Nanti, jika lupa pass
 
 ### Jika kode gagal atau tidak diterima
 
-- **Kode Authenticator ditolak.** Pilih akun RADISTES di aplikasi dan tunggu sampai kodenya berganti. Jika masih gagal, cek apakah waktu otomatis di HP sudah aktif.
+- **Kode Authenticator ditolak.** Pilih akun RADISTER di aplikasi dan tunggu sampai kodenya berganti. Jika masih gagal, cek apakah waktu otomatis di HP sudah aktif.
 - **Kode email belum masuk.** Cek kotak masuk dan spam. Tunggu satu menit sebelum meminta kirim ulang. Pakai kode dari email yang paling baru. Jika email tidak bisa dibuka, pakai Authenticator dan kode cadangan.
-- **HP yang berisi Authenticator hilang.** Minta bantuan pengelola RADISTES untuk mengganti password. Setelah bisa masuk, siapkan kembali Authenticator dan email pemulihan. [Cara reset darurat](../backend/README.md#pemulihan-darurat-lewat-terminal)
+- **HP yang berisi Authenticator hilang.** Minta bantuan pengelola RADISTER untuk mengganti password. Setelah bisa masuk, siapkan kembali Authenticator dan email pemulihan. [Cara reset darurat](../backend/README.md#pemulihan-darurat-lewat-terminal)
 
 ### Ganti HP Authenticator dan lihat riwayat aktivitas
 
-- Di **Keamanan Akun**, pilih **Ganti HP Authenticator**. Isi password RADISTES dan kode yang sedang tampil di HP lama, lalu pilih **Verifikasi HP Lama**. Pindai QR di HP baru, isi kode dari HP baru, lalu pilih **Konfirmasi HP Baru** dalam 10 menit. Simpan kode cadangan baru yang muncul. Kode HP lama dan kode cadangan lama berhenti berlaku setelah konfirmasi berhasil. Jika HP lama hilang, gunakan jalur reset darurat lewat terminal. [Cara reset darurat](../backend/README.md#pemulihan-darurat-lewat-terminal)
+- Di **Keamanan Akun**, pilih **Ganti HP Authenticator**. Isi password RADISTER dan kode yang sedang tampil di HP lama, lalu pilih **Verifikasi HP Lama**. Pindai QR di HP baru, isi kode dari HP baru, lalu pilih **Konfirmasi HP Baru** dalam 10 menit. Simpan kode cadangan baru yang muncul. Kode HP lama dan kode cadangan lama berhenti berlaku setelah konfirmasi berhasil. Jika HP lama hilang, gunakan jalur reset darurat lewat terminal. [Cara reset darurat](../backend/README.md#pemulihan-darurat-lewat-terminal)
 - Di dropdown akun Admin, pilih **Aktivitas Akun**. Daftar menampilkan maksimal 200 kejadian milik Admin yang masuk: login dan perubahan sandi berhasil sejak fitur aktif, serta pemulihan berhasil yang tercatat. Percobaan gagal dan aktivitas lain belum dicatat. [Rincian](menu/04-riwayat-aktivitas.md)
 
 ## 1. Admin menyiapkan periode dan data

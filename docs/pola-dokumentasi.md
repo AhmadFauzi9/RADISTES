@@ -1,6 +1,6 @@
-# Pola Dokumentasi RADISTES
+# Pola Dokumentasi RADISTER
 
-Dokumen ini menjadi pedoman penulisan dokumentasi RADISTES, mengikuti pola dokumentasi teknis SI-MATSAMA. Gunakan bahasa Indonesia yang jelas, langkah yang dapat diikuti, dan bukti yang dapat diperiksa. Panduan untuk pengguna tetap disusun per menu dan disertai contoh.
+Dokumen ini menjadi pedoman penulisan dokumentasi RADISTER, mengikuti pola dokumentasi teknis SI-MATSAMA. Gunakan bahasa Indonesia yang jelas, langkah yang dapat diikuti, dan bukti yang dapat diperiksa. Panduan untuk pengguna tetap disusun per menu dan disertai contoh.
 
 ## Jenis dokumen
 

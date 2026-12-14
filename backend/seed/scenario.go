@@ -227,7 +227,7 @@ func Scenario(ctx context.Context, db *sql.DB, database string) (DummyManifest, 
 			result.Grades = append(result.Grades, DummyGrade{student.nis, student.name, s.name, values[0], values[1], values[2], values[3], values[4], values[5], final})
 		}
 	}
-	settings := map[string]string{"namaMadrasah": "MTs DATA UJI RADISTES - FIKTIF", "yayasan": "YAYASAN DATA DUMMY", "nsm": "000000000000", "npsn": "00000000", "alamatKop": "Jalan Data Uji Nomor 1, Kota Fiktif", "alamatLengkap": "Jalan Data Uji Nomor 1, Kota Fiktif", "judulRaport": "LAPORAN HASIL SUMATIF TENGAH SEMESTER", "semester": "GANJIL", "ujian": "STS", "tglRaport": "13 Desember 2026", "titimangsa": "Kota Fiktif", "kepalaMadrasah": "Kepala Madrasah Uji, M.Pd.", "nipyKepala": "00000000000001", "logoKop": dummyImage(false), "ttdKepala": dummyImage(true), "wajibPengembanganDiri": "true", "wajibAkhlak": "true", "wajibAbsensi": "true", "wajibCatatanWali": "true"}
+	settings := map[string]string{"namaMadrasah": "MTs DATA UJI RADISTER - FIKTIF", "yayasan": "YAYASAN DATA DUMMY", "nsm": "000000000000", "npsn": "00000000", "alamatKop": "Jalan Data Uji Nomor 1, Kota Fiktif", "alamatLengkap": "Jalan Data Uji Nomor 1, Kota Fiktif", "judulRaport": "LAPORAN HASIL SUMATIF TENGAH SEMESTER", "semester": "GANJIL", "ujian": "STS", "tglRaport": "13 Desember 2026", "titimangsa": "Kota Fiktif", "kepalaMadrasah": "Kepala Madrasah Uji, M.Pd.", "nipyKepala": "00000000000001", "logoKop": dummyImage(false), "ttdKepala": dummyImage(true), "wajibPengembanganDiri": "true", "wajibAkhlak": "true", "wajibAbsensi": "true", "wajibCatatanWali": "true"}
 	raw, e := json.Marshal(settings)
 	if e != nil {
 		return result, e

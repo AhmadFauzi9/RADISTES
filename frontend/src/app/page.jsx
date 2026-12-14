@@ -356,7 +356,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
                 <i className="fa-solid fa-diagram-project text-brand-600"></i>
-                Alur Kerja Aplikasi Raport Tengah Semester (RADISTES)
+                Alur Kerja Aplikasi Raport Tengah Semester (RADISTER)
               </h3>
               <span className="text-[11px] font-semibold text-slate-400">Flow Interaktif</span>
             </div>

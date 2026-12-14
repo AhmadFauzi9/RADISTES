@@ -95,8 +95,8 @@ func (r *Recovery) makeAuthenticatorSetup(username, scope string) (Authenticator
 		return AuthenticatorSetup{}, err
 	}
 	secret := recoveryBase32.EncodeToString(setup[8:])
-	query := url.Values{"secret": {secret}, "issuer": {"RADISTES"}, "period": {"30"}, "digits": {"6"}, "algorithm": {"SHA1"}}
-	uri := url.URL{Scheme: "otpauth", Host: "totp", Path: "/RADISTES:" + username, RawQuery: query.Encode()}
+	query := url.Values{"secret": {secret}, "issuer": {"RADISTER"}, "period": {"30"}, "digits": {"6"}, "algorithm": {"SHA1"}}
+	uri := url.URL{Scheme: "otpauth", Host: "totp", Path: "/RADISTER:" + username, RawQuery: query.Encode()}
 	return AuthenticatorSetup{Secret: secret, URI: uri.String(), Ticket: base64.RawURLEncoding.EncodeToString(ticket)}, nil
 }
 

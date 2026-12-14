@@ -1,7 +1,7 @@
 @echo off
-title RADISTES - Raport Digital STS (Sumatif Tengah Semester)
+title RADISTER - Raport Digital STS (Sumatif Tengah Semester)
 echo ========================================================
-echo   RADISTES - Raport Digital STS MTs Al Amiriyyah
+echo   RADISTER - Raport Digital STS MTs Al Amiriyyah
 echo   Struktur ExamLAN Pro + Next.js + TailwindCSS + FA
 echo ========================================================
 echo.

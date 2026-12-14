@@ -1,10 +1,10 @@
-# Master Plan Backend Go RADISTES
+# Master Plan Backend Go RADISTER
 
 **Jenis dokumen:** rencana dan pengendali ruang lingkup. Tahapan dan kriteria di bawah adalah target; keberadaan rencana atau API tidak membuktikan tahap selesai. Catat bukti implementasi dan pengujian aktual sebelum menyatakan suatu tahap selesai.
 
-Bangun backend Go untuk menjalankan alur RADISTES yang sudah disetujui. Selesaikan RADISTES sebagai aplikasi mandiri terlebih dahulu. Target pertama adalah **satu rombel dan satu periode STS**, dari penyiapan data sampai cetak raport A4.
+Bangun backend Go untuk menjalankan alur RADISTER yang sudah disetujui. Selesaikan RADISTER sebagai aplikasi mandiri terlebih dahulu. Target pertama adalah **satu rombel dan satu periode STS**, dari penyiapan data sampai cetak raport A4.
 
-Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yang dilakukan pengguna dan hasil yang harus terlihat, baca panduan frontend. [Alur Penggunaan RADISTES](docs/workflow-radistes.md) · [Cara Kerja Frontend dan Panduan Uji](docs/perilaku-frontend-radistes.md)
+Gunakan dokumen ini untuk menentukan pekerjaan backend. Untuk mengetahui apa yang dilakukan pengguna dan hasil yang harus terlihat, baca panduan frontend. [Alur Penggunaan RADISTER](docs/workflow-radistes.md) · [Cara Kerja Frontend dan Panduan Uji](docs/perilaku-frontend-radistes.md)
 
 ## 1. Kunci tampilan dan perilaku frontend
 
@@ -18,7 +18,7 @@ Bagian yang dilindungi meliputi tampilan halaman, menu dan rute, nama dan urutan
 
 1. Catat halaman dan peran yang terdampak. Tunjukkan perilaku saat ini, perubahan yang diusulkan, dan alasan backend membutuhkannya.
 2. Jelaskan dampaknya dengan contoh langkah, tangkapan layar, atau contoh data. Jika memungkinkan, jelaskan juga cara mempertahankan alur yang ada.
-3. Minta persetujuan pemilik RADISTES **sebelum** mengubah tampilan atau perilaku tersebut. Lanjutkan bagian backend yang mandiri sambil menunggu jawaban.
+3. Minta persetujuan pemilik RADISTER **sebelum** mengubah tampilan atau perilaku tersebut. Lanjutkan bagian backend yang mandiri sambil menunggu jawaban.
 4. Setelah disetujui, catat keputusan di perubahan atau pull request. Perbarui panduan dan skenario uji untuk perubahan tersebut. Jadikan commit hasil perubahan yang disetujui sebagai acuan berikutnya.
 
 ## 2. Tetapkan batas versi pertama
@@ -115,7 +115,7 @@ Rujukan kode. [Perhitungan DKN](frontend/src/lib/dknScores.js) · [Perhitungan L
 1. Jalankan `go test ./...` dan uji migrasi serta API yang berubah. Untuk perubahan integrasi, uji juga alur browser per peran. Jalankan `pnpm build` hanya jika diminta.
 2. Bandingkan halaman terkait dengan commit acuan dalam kondisi data yang setara. Periksa nama tombol, posisi, pesan, status, hasil perhitungan, dan hasil berkas sesuai alur terkait.
 3. Catat hasil uji, keputusan pemilik, dan bagian yang masih tertunda. Jika ada perubahan tampilan atau perilaku yang belum disetujui, selesaikan prosedur pada bagian 1 sebelum memasukkannya.
-4. Perbarui panduan menu pada perubahan yang sama dengan kode. Catat langkah penggunaan, contoh, letak file, API, cara menguji, dan status yang masih tertunda. [Panduan Menu RADISTES](docs/menu/README.md)
+4. Perbarui panduan menu pada perubahan yang sama dengan kode. Catat langkah penggunaan, contoh, letak file, API, cara menguji, dan status yang masih tertunda. [Panduan Menu RADISTER](docs/menu/README.md)
 
 Catatan penutupan harus menyebut scope, commit atau keadaan working tree, lingkungan dan data uji, perintah atau langkah, hasil aktual, serta lokasi bukti. Bedakan pemeriksaan statis, tes terisolasi, integrasi database, dan uji browser. Uji yang dilewati atau belum dijalankan dicatat apa adanya; keberadaan endpoint atau file tes bukan bukti tahap selesai.
 
@@ -133,11 +133,11 @@ Hal berikut perlu dikonfirmasi sebelum mengubah perilaku yang sudah terlihat ole
 | Siapa yang boleh membuka kunci, dan kapan raport resmi terbit | Pertahankan akses dan alur saat ini. Pratinjau dan cetak tersedia sebelum penguncian. Terbit resmi dan arsip versi ditetapkan terpisah. |
 | Bagaimana tombol tambah atau hapus menangani data sekolah | Tambah Siswa masih berupa contoh. Sebelum mengubah aksi yang terlihat, sepakati cara menambah, mengakhiri penugasan, atau menonaktifkan keanggotaan dengan riwayat tetap tersimpan. |
 
-## 8. Siapkan penggabungan dengan SI-MATSAMA setelah RADISTES mandiri
+## 8. Siapkan penggabungan dengan SI-MATSAMA setelah RADISTER mandiri
 
-1. **Buat batas modul siswa sejak awal.** Gunakan operasi baca seperti `AmbilSiswa(id)` dan `DaftarSiswaRombel(rombelID, periode)`. Untuk tahap awal, modul membaca database RADISTES. Modul nilai tetap memakai ID siswa lokal.
+1. **Buat batas modul siswa sejak awal.** Gunakan operasi baca seperti `AmbilSiswa(id)` dan `DaftarSiswaRombel(rombelID, periode)`. Untuk tahap awal, modul membaca database RADISTER. Modul nilai tetap memakai ID siswa lokal.
 2. **Audit SI-MATSAMA ketika siap.** Periksa ID, cakupan unik NIS dan NISN, data orang tua, riwayat rombel, dan akses API. Mulai dengan membaca satu rombel.
 3. **Cocokkan data uji.** Pakai NISN yang tersedia dan unik, lalu NIS dalam cakupan madrasah. Jika hasil meragukan, cocokkan secara manual sebelum mengubah sumber baca.
-4. **Buat pemetaan ID.** Simpan pasangan ID lokal RADISTES, sistem asal, dan ID siswa di SI-MATSAMA dengan batas keunikan. Contohnya, siswa RADISTES `125` dapat menunjuk ke siswa SI-MATSAMA `842`. Nilai lama tetap memakai ID RADISTES. Pertukaran data dimulai melalui API.
+4. **Buat pemetaan ID.** Simpan pasangan ID lokal RADISTER, sistem asal, dan ID siswa di SI-MATSAMA dengan batas keunikan. Contohnya, siswa RADISTER `125` dapat menunjuk ke siswa SI-MATSAMA `842`. Nilai lama tetap memakai ID RADISTER. Pertukaran data dimulai melalui API.
 5. **Alihkan sumber biodata bertahap.** Setelah hasil cocok, jadikan SI-MATSAMA sumber utama identitas dan biodata. Tentukan pemilik data rombel dan aturan koreksi setelah kedua aplikasi siap. Arsip raport yang telah diterbitkan tetap bergantung pada data periode asal.
-6. **Uji cadangan dan pemulihan.** Simpan tabel pemetaan, uji jika SI-MATSAMA lambat atau tidak dapat diakses, lalu siapkan pengembalian sumber baca ke data RADISTES bila pencocokan gagal. Jadwalkan integrasi login dan menu setelah pertukaran data lulus.
+6. **Uji cadangan dan pemulihan.** Simpan tabel pemetaan, uji jika SI-MATSAMA lambat atau tidak dapat diakses, lalu siapkan pengembalian sumber baca ke data RADISTER bila pencocokan gagal. Jadwalkan integrasi login dan menu setelah pertukaran data lulus.

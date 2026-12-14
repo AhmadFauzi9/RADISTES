@@ -110,10 +110,10 @@ export default function LupaPasswordPage() {
               <input name="konfirmasi" type="password" autoComplete="new-password" required className="module-control w-full" />
             </label>
             <button type="submit" disabled={busy} className={primaryButton}>Reset Password</button>
-            <p className="text-slate-600">Jika perangkat Authenticator hilang, hubungi pengelola server RADISTES.</p>
+            <p className="text-slate-600">Jika perangkat Authenticator hilang, hubungi pengelola server RADISTER.</p>
           </form>
         ) : options ? (
-          <p className="mb-4 text-xs text-slate-700">Pemulihan lewat browser belum tersedia. Hubungi pengelola server RADISTES.</p>
+          <p className="mb-4 text-xs text-slate-700">Pemulihan lewat browser belum tersedia. Hubungi pengelola server RADISTER.</p>
         ) : !error && <p role="status" className="text-xs text-slate-600">Memeriksa opsi pemulihan…</p>}
         <Link href="/login" className="mt-4 inline-block text-xs font-semibold text-brand-700 hover:underline">Kembali ke Login</Link>
       </div>

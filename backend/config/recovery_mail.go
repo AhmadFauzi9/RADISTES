@@ -74,7 +74,7 @@ func (m recoverySMTP) SendCode(ctx context.Context, to, subject, code string) er
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(writer, "From: RADISTES <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nKode RADISTES Anda: %s\r\n\r\nKode ini berlaku 5 menit. Abaikan pesan ini jika Anda tidak meminta kode.\r\n", m.from, to, subject, code); err != nil {
+	if _, err := fmt.Fprintf(writer, "From: RADISTER <%s>\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nKode RADISTER Anda: %s\r\n\r\nKode ini berlaku 5 menit. Abaikan pesan ini jika Anda tidak meminta kode.\r\n", m.from, to, subject, code); err != nil {
 		return err
 	}
 	if err := writer.Close(); err != nil {

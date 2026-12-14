@@ -323,7 +323,7 @@ function ProfileEditor({ currentUser }) {
           <section aria-labelledby="edit-password-heading" className="space-y-3 border-t border-slate-100 pt-4">
             <div className="space-y-1">
               <h2 id="edit-password-heading" className="text-base font-bold tracking-tight text-slate-950">Ganti Password Akun</h2>
-              <p className="text-xs text-slate-600">Ganti password yang Anda pakai untuk masuk ke RADISTES.</p>
+              <p className="text-xs text-slate-600">Ganti password yang Anda pakai untuk masuk ke RADISTER.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {passwordFields.map(({ name, label, autoComplete }) => (

@@ -8,7 +8,7 @@ HALAMAN ADMIN:
             4. jumlah rombel & jumlah rombel putra & jumlah rombel putri
             5. jumlah guru mapel yang sudah dan yang belum mengirim nilai ke wali kelas
             6. tahun aktif (ketika di tekan menuju pengaturan tahun aktif)
-        b). Alur Kerja Aplikasi Raport Tengah Semester (RADISTES) (seperti tampilan sekarang namun tidak ada peringkat)
+        b). Alur Kerja Aplikasi Raport Tengah Semester (RADISTER) (seperti tampilan sekarang namun tidak ada peringkat)
 2.  MENU Leger Nilai STS
     A.  Menampilkan tabel leger seluruh kelas (tab per kelas per tingkatan lengkap dengan search dan tombol toolbar):
     B.  Menampilkan tabel raport seluruh kelas (diberikan filter kelas bagian lengkap dengan search dan tombol toolbar)
@@ -35,7 +35,7 @@ HALAMAN GURU MAPEL:
             3. rata rata nilai dalam kelas
             4. nilai tertinggi/terendah
             5. kesiapan kirim ke wali kelas
-        c). (seperti tampilan sekarang namun tidak ada peringkat) Alur Kerja Aplikasi Raport Tengah Semester (RADISTES)
+        c). (seperti tampilan sekarang namun tidak ada peringkat) Alur Kerja Aplikasi Raport Tengah Semester (RADISTER)
 2.  MENU setor nilai (yang perlu di ubah)
     A.  Tampilan leger tidak boleh di atur halaman data siswa, tapi termasuk bagian independen dari halaman setor nila :
         a.  Form "Kelas yang Diampu"
@@ -79,7 +79,7 @@ HALAMAN WALI KELAS yang juga termasuk guru mapel
             3. rata rata nilai dalam kelas
             4. nilai tertinggi/terendah
             5. kesiapan kirim ke wali kelas
-        d). (seperti tampilan sekarang) Alur Kerja Aplikasi Raport Tengah Semester (RADISTES) & Peringkat Kelas
+        d). (seperti tampilan sekarang) Alur Kerja Aplikasi Raport Tengah Semester (RADISTER) & Peringkat Kelas
 2.  MENU Leger Nilai STS
     A.  hapus tombol "Import DKN Excel"
 3.  MENU Cetak Raport

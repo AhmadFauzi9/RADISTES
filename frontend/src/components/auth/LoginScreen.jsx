@@ -28,7 +28,7 @@ export default function LoginScreen() {
     try {
       await loginGuru(username.trim(), password);
     } catch (failure) {
-      setError(failure.status ? failure.message : 'Server RADISTES belum bisa dihubungi. Coba lagi.');
+      setError(failure.status ? failure.message : 'Server RADISTER belum bisa dihubungi. Coba lagi.');
     } finally {
       setIsSigningIn(false);
     }
@@ -42,11 +42,9 @@ export default function LoginScreen() {
         
         {/* Header Gelap */}
         <div className="bg-slate-950 p-6 text-center text-white">
-          <div className="w-12 h-12 bg-brand-600 rounded-2xl mx-auto flex items-center justify-center text-xl shadow-md border border-brand-500/30 mb-2.5">
-            <i className="fa-solid fa-book-open-reader"></i>
-          </div>
-          <h2 className="text-lg font-black tracking-tight flex items-center justify-center gap-1.5">
-            <span>RADISTES</span>
+          <img src="/logo/Logo RADISTER dengan Ikon Edukasi.png" alt="Logo RADISTER — Raport Digital Sumatif Tengah Semester" className="mx-auto mb-2.5 h-auto w-full max-w-[300px] object-contain" />
+          <h2 className="sr-only">
+            <span>RADISTER</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             {schoolSettings.namaMadrasah}
@@ -116,7 +114,7 @@ export default function LoginScreen() {
         </form>
 
         <div className="bg-slate-50 border-t border-slate-100 py-2.5 px-4 text-center text-[10px] text-slate-400">
-          RADISTES v1.0 • Portal Raport Tengah Semester
+          RADISTER v1.0 • Portal Raport Tengah Semester
         </div>
 
       </div>

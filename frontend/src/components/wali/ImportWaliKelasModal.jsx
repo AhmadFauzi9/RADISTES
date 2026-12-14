@@ -110,7 +110,7 @@ export default function ImportWaliKelasModal({ isOpen, onClose, onApply, isSavin
         
         {/* Header Modal */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <ModuleHeading compact label="Impor Excel" title="Impor Penugasan Wali Kelas" description="Unggah Excel pembagian tugas wali kelas." />
+          <ModuleHeading compact label="Impor Excel" title="Impor Penugasan Wali Kelas" description="Unggah Excel pembagian tugas wali kelas. Format kelas 7-A, VII A, VII-A, atau 7A dikenali sebagai 7A; kelas tetap harus terdaftar di master." />
           <button data-module-action data-action-variant="soft" data-action-tone="neutral"
             type="button"
             disabled={busy}

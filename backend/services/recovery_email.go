@@ -56,7 +56,7 @@ func (r *Recovery) BeginEmailVerification(ctx context.Context, id uint64, passwo
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return r.mail.SendCode(ctx, address, "Verifikasi email RADISTES", code)
+	return r.mail.SendCode(ctx, address, "Verifikasi email RADISTER", code)
 }
 
 func (r *Recovery) ConfirmEmail(ctx context.Context, id uint64, code string) error {
@@ -111,7 +111,7 @@ func (r *Recovery) SendResetEmail(ctx context.Context, username string) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return r.mail.SendCode(ctx, account.email, "Pemulihan password RADISTES", code)
+	return r.mail.SendCode(ctx, account.email, "Pemulihan password RADISTER", code)
 }
 
 func (r *Recovery) issueEmailCode(ctx context.Context, tx *sql.Tx, id uint64, purpose, address string, now time.Time) (string, error) {

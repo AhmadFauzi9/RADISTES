@@ -64,9 +64,9 @@ export default function AuthenticatorRotation({ onClose, onComplete }) {
         <h4 id="authenticator-rotation-step" ref={heading} tabIndex={-1} className="text-sm font-semibold text-slate-900">{stepTitles[step]}</h4>
         {!setup ? (
           <>
-            <p className="text-xs text-slate-600">Siapkan password RADISTES dan kode 6 digit yang sedang tampil di HP lama.</p>
+            <p className="text-xs text-slate-600">Siapkan password RADISTER dan kode 6 digit yang sedang tampil di HP lama.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <RotationField label="Password RADISTES Saat Ini" type="password" name="password" autoComplete="current-password" maxLength={1024} disabled={busy} />
+              <RotationField label="Password RADISTER Saat Ini" type="password" name="password" autoComplete="current-password" maxLength={1024} disabled={busy} />
               <CodeField label="Kode Authenticator dari HP Lama" disabled={busy} />
             </div>
           </>
@@ -81,7 +81,7 @@ export default function AuthenticatorRotation({ onClose, onComplete }) {
               </div>
             </div>
             <div className="max-w-sm"><CodeField label="Kode Authenticator dari HP Baru" disabled={busy} /></div>
-            <p className="text-xs text-slate-600">Setelah dikonfirmasi, kode dari HP lama berhenti berlaku dan RADISTES menampilkan kode cadangan baru.</p>
+            <p className="text-xs text-slate-600">Setelah dikonfirmasi, kode dari HP lama berhenti berlaku dan RADISTER menampilkan kode cadangan baru.</p>
           </>
         )}
         {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}

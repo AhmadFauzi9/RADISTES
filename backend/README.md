@@ -1,4 +1,4 @@
-# Backend Go RADISTES
+# Backend Go RADISTER
 
 Dataset manual satu rombel yang lengkap tersedia melalui `go run ./cmd/seed-dummy`. Perintah ini membuat database uji terpisah dan menolak data pokok yang sudah ada; tidak berjalan pada startup normal. Lihat [isi dataset, akun dan cara menjalankan aplikasi dummy](../data-uji/README.md).
 
@@ -61,7 +61,7 @@ Font Awesome dan berkas font-nya dimuat dari `frontend/public/vendor/fontawesome
 
 ## Buat Admin pertama saat startup
 
-Jalankan `go run main.go` dari folder `backend/`. Pada database baru, akun awal dibuat otomatis dengan username `jipau` dan password `jipau123`. Segera ubah password melalui Profil setelah login. Startup berikutnya melewati pembuatan akun jika sudah ada Admin. Untuk menggunakan kredensial lain saat pemasangan, isi ketiga variabel `RADISTES_ADMIN_*` sebelum startup pertama. RADISTES hanya memiliki peran Admin; istilah superuser pada nama lama merujuk ke Admin yang sama.
+Jalankan `go run main.go` dari folder `backend/`. Pada database baru, akun awal dibuat otomatis dengan username `jipau` dan password `jipau123`. Segera ubah password melalui Profil setelah login. Startup berikutnya melewati pembuatan akun jika sudah ada Admin. Untuk menggunakan kredensial lain saat pemasangan, isi ketiga variabel `RADISTES_ADMIN_*` sebelum startup pertama. RADISTER hanya memiliki peran Admin; istilah superuser pada nama lama merujuk ke Admin yang sama.
 
 Opsional, gunakan blok berikut untuk menentukan kredensial sendiri melalui PowerShell sebelum startup pertama. Username memakai 3–64 karakter dan password minimal 8 karakter. Isi ketiga variabel; jika hanya sebagian yang diisi, pembuatan Admin gagal.
 
@@ -179,13 +179,13 @@ Jika masih bisa masuk sebagai Admin, buka menu akun dan pilih **Keamanan Akun**.
 
 ### Siapkan pemulihan pada pemasangan baru
 
-1. Periksa `RADISTES_RECOVERY_KEY` di `backend/.env`. Ini adalah kunci rahasia yang dipakai RADISTES untuk fitur pemulihan. Jika sudah terisi, simpan salinannya di tempat aman. Jika masih kosong, minta pengelola RADISTES mengisinya mengikuti petunjuk di `.env.example`.
-2. Dari folder `backend`, jalankan `go run .`. RADISTES akan menyiapkan penyimpanan yang diperlukan saat mulai berjalan.
-3. Buka **Keamanan Akun** dan klik **Siapkan Google Authenticator**. Pindai gambar QR dengan Google Authenticator di HP, masukkan 6 angka yang muncul, lalu simpan kode cadangan yang ditampilkan RADISTES.
+1. Periksa `RADISTES_RECOVERY_KEY` di `backend/.env`. Ini adalah kunci rahasia yang dipakai RADISTER untuk fitur pemulihan. Jika sudah terisi, simpan salinannya di tempat aman. Jika masih kosong, minta pengelola RADISTER mengisinya mengikuti petunjuk di `.env.example`.
+2. Dari folder `backend`, jalankan `go run .`. RADISTER akan menyiapkan penyimpanan yang diperlukan saat mulai berjalan.
+3. Buka **Keamanan Akun** dan klik **Siapkan Google Authenticator**. Pindai gambar QR dengan Google Authenticator di HP, masukkan 6 angka yang muncul, lalu simpan kode cadangan yang ditampilkan RADISTER.
 
 ### Tambahkan OTP email
 
-Jika muncul tulisan **SMTP belum dikonfigurasi**, RADISTES belum bisa mengirim email. Untuk mengaktifkannya, siapkan akun yang akan dipakai RADISTES untuk mengirim kode.
+Jika muncul tulisan **SMTP belum dikonfigurasi**, RADISTER belum bisa mengirim email. Untuk mengaktifkannya, siapkan akun yang akan dipakai RADISTER untuk mengirim kode.
 
 1. Buka `backend/.env` dan isi pengaturan akun pengirim. Contoh di bawah memakai Gmail. Ganti `radistes.contoh@gmail.com` dan `abcdefghijklmnop` dengan alamat dan App Password milik Anda.
 
@@ -194,7 +194,7 @@ Jika muncul tulisan **SMTP belum dikonfigurasi**, RADISTES belum bisa mengirim e
    RADISTES_SMTP_ADDR=smtp.gmail.com:587
    # Alamat email yang tampil sebagai pengirim
    RADISTES_SMTP_FROM=radistes.contoh@gmail.com
-   # Alamat Gmail yang dipakai RADISTES untuk mengirim
+   # Alamat Gmail yang dipakai RADISTER untuk mengirim
    RADISTES_SMTP_USERNAME=radistes.contoh@gmail.com
    # Contoh App Password. Isi dengan App Password dari Google tanpa spasi.
    RADISTES_SMTP_PASSWORD=abcdefghijklmnop
@@ -202,18 +202,18 @@ Jika muncul tulisan **SMTP belum dikonfigurasi**, RADISTES belum bisa mengirim e
 
    App Password adalah sandi khusus untuk aplikasi. Buat sandi tersebut di akun Gmail pengirim jika pilihan itu tersedia. Jika memakai layanan lain, gunakan alamat dan sandi aplikasi dari layanan tersebut. [Cara membuat App Password di Google](https://support.google.com/accounts/answer/185833)
 
-2. Jalankan ulang API Go. Masuk sebagai Admin, buka **Keamanan Akun**, lalu klik **Verifikasi Email Pemulihan**. Isi alamat email yang akan menerima kode, password RADISTES saat ini, dan kode Google Authenticator. Klik **Kirim Kode ke Email**. Setelah email masuk, ketik kodenya dan klik **Verifikasi Email**.
+2. Jalankan ulang API Go. Masuk sebagai Admin, buka **Keamanan Akun**, lalu klik **Verifikasi Email Pemulihan**. Isi alamat email yang akan menerima kode, password RADISTER saat ini, dan kode Google Authenticator. Klik **Kirim Kode ke Email**. Setelah email masuk, ketik kodenya dan klik **Verifikasi Email**.
 3. Saat lupa password, pilih **Kode email** di halaman **Lupa Password Admin**. Masukkan kode yang dikirim ke email dan kode dari Google Authenticator. Buat password baru, lalu klik **Reset Password**.
 
 ### Cara kerja di server
 
-- **Kode dari HP.** Google Authenticator mengganti kode setiap 30 detik. RADISTES memeriksa kode berdasarkan waktu saat ini. Jika kode sudah pernah berhasil dipakai, tunggu sampai muncul kode baru.
-- **Kode dari email.** RADISTES mengirim kode ke alamat yang sudah Anda verifikasi di halaman **Keamanan Akun**. Kode berlaku 5 menit dan boleh dicoba sampai lima kali. Tunggu satu menit jika perlu kirim ulang. Setiap permintaan kode baru menggantikan kode email sebelumnya.
-- **Saat password diganti.** RADISTES memeriksa dua kode sebelum menyimpan password baru. Setelah berhasil, akun keluar dari semua perangkat dan bisa masuk kembali dengan password baru.
+- **Kode dari HP.** Google Authenticator mengganti kode setiap 30 detik. RADISTER memeriksa kode berdasarkan waktu saat ini. Jika kode sudah pernah berhasil dipakai, tunggu sampai muncul kode baru.
+- **Kode dari email.** RADISTER mengirim kode ke alamat yang sudah Anda verifikasi di halaman **Keamanan Akun**. Kode berlaku 5 menit dan boleh dicoba sampai lima kali. Tunggu satu menit jika perlu kirim ulang. Setiap permintaan kode baru menggantikan kode email sebelumnya.
+- **Saat password diganti.** RADISTER memeriksa dua kode sebelum menyimpan password baru. Setelah berhasil, akun keluar dari semua perangkat dan bisa masuk kembali dengan password baru.
 
 ### Pemulihan darurat lewat terminal
 
-Jika HP yang berisi Authenticator hilang, minta bantuan pengelola RADISTES. Pengelola bisa menjalankan perintah berikut di PowerShell dari folder `backend`. Saat diminta, ketik username Admin dan password baru. Password tidak akan terlihat saat diketik.
+Jika HP yang berisi Authenticator hilang, minta bantuan pengelola RADISTER. Pengelola bisa menjalankan perintah berikut di PowerShell dari folder `backend`. Saat diminta, ketik username Admin dan password baru. Password tidak akan terlihat saat diketik.
 
 ```powershell
 $env:RADISTES_RESET_USERNAME = Read-Host 'Username Admin'

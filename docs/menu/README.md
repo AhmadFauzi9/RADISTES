@@ -1,8 +1,8 @@
-# Panduan Menu RADISTES
+# Panduan Menu RADISTER
 
 **Cakupan:** indeks panduan pengguna dan catatan status integrasi per menu. Periksa status terhadap kode dan pengujian aktual sebelum menyatakan suatu alur selesai.
 
-Pola penulisan dan pembaruan dokumen dijelaskan dalam [Pola Dokumentasi RADISTES](../pola-dokumentasi.md).
+Pola penulisan dan pembaruan dokumen dijelaskan dalam [Pola Dokumentasi RADISTER](../pola-dokumentasi.md).
 
 Ruang lingkup dan batas pemeriksaan pembaruan dokumentasi dicatat dalam [Catatan Pembaruan Dokumentasi](../catatan-pembaruan-dokumentasi.md).
 
@@ -69,4 +69,4 @@ backend/cmd/radistes/         Uji integrasi dengan MariaDB
 3. Setelah kode selesai, perbarui panduan menu di perubahan yang sama. Isi langkah, contoh, folder atau file, alamat API jika ada, cara menguji, dan bagian yang masih menunggu. Perbarui status di tabel halaman ini.
 4. Uji alur dari peran yang tepat. Untuk data yang sudah terhubung, periksa hasil setelah muat ulang dan dari akun lain yang berhak melihatnya.
 
-Untuk melihat alur dari penyiapan rombel sampai cetak raport, gunakan [Alur Penggunaan RADISTES](../workflow-radistes.md). Untuk menyiapkan server Go dan database lokal, gunakan [Panduan Backend](../../backend/README.md).
+Untuk melihat alur dari penyiapan rombel sampai cetak raport, gunakan [Alur Penggunaan RADISTER](../workflow-radistes.md). Untuk menyiapkan server Go dan database lokal, gunakan [Panduan Backend](../../backend/README.md).

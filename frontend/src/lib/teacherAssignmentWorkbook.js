@@ -45,7 +45,7 @@ export async function createTeacherAssignmentWorkbook(ExcelJS, { classes, subjec
     sheetName: referenceSheetName,
     rows: [
       ['REFERENSI MAPEL AKTIF DAN ROMBEL'],
-      ['Daftar ini mengikuti pengaturan RADISTES saat file diunduh.'],
+      ['Daftar ini mengikuti pengaturan RADISTER saat file diunduh.'],
       ['Kode Mapel', 'Mata Pelajaran', 'Rombel', ...levels.map(level => `Bagian ${level}`)],
       ...referenceRows,
     ],
@@ -82,8 +82,8 @@ export async function createTeacherAssignmentWorkbook(ExcelJS, { classes, subjec
     addDropdown('D', 'INDIRECT("BagianKelas"&IF($C6="","Kosong",$C6))', 'Bagian kelas');
   }
   if (subjects.length) {
-    workbook.definedNames.add(`${referenceSheetName}!$A$4:$A$${subjects.length + 3}`, 'MapelAktifRADISTES');
-    addDropdown('E', 'MapelAktifRADISTES', 'Kode mapel aktif');
+    workbook.definedNames.add(`${referenceSheetName}!$A$4:$A$${subjects.length + 3}`, 'MapelAktifRADISTER');
+    addDropdown('E', 'MapelAktifRADISTER', 'Kode mapel aktif');
   }
   return workbook;
 }

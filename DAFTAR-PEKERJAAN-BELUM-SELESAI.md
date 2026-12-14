@@ -1,4 +1,4 @@
-# Daftar Pekerjaan RADISTES yang Belum Selesai
+# Daftar Pekerjaan RADISTER yang Belum Selesai
 
 **Tanggal pemeriksaan:** 7 Desember 2026
 
@@ -230,7 +230,7 @@ Pemilik mengonfirmasi hasil uji cetak butir 50–51 pada 14 Desember 2026. Langk
 
 Untuk butir 50–51, gunakan lingkungan uji terpisah dengan satu rombel dan sedikitnya dua siswa fiktif. Isi contoh nilai 50 dan 80, sertakan nama/catatan panjang, logo dan tanda tangan contoh. Dari akun Admin, unduh PDF satu siswa dan gabungan; dari akun Wali, jalankan cetak satu siswa dan massal. Pada dialog cetak pilih A4 dan periksa halaman sebelum mencetak. Catat browser, pilihan skala cetak, printer, jumlah halaman dan bagian yang tidak sesuai. Foto hasil kertas diperlukan untuk menilai ketajaman serta posisi fisik; screenshot saja hanya membuktikan tampilan layar.
 
-Status terakhir: **49 butir selesai, 2 butir aktif belum selesai (50–51), dan 1 butir ditunda di luar daftar aktif (52)**. Kedua butir aktif menunggu hasil printer. Syarat printer pada butir PDF (49, sebelumnya 50) ditiadakan atas keputusan pemilik, tanpa menyatakan printer sudah diuji. Integrasi SI-MATSAMA tidak dihitung sebagai pekerjaan aktif atau penghambat penyelesaian RADISTES mandiri; statusnya tetap belum dikerjakan, bukan selesai. Pengujian fisik belum dinyatakan lulus tanpa bukti.
+Status terakhir: **49 butir selesai, 2 butir aktif belum selesai (50–51), dan 1 butir ditunda di luar daftar aktif (52)**. Kedua butir aktif menunggu hasil printer. Syarat printer pada butir PDF (49, sebelumnya 50) ditiadakan atas keputusan pemilik, tanpa menyatakan printer sudah diuji. Integrasi SI-MATSAMA tidak dihitung sebagai pekerjaan aktif atau penghambat penyelesaian RADISTER mandiri; statusnya tetap belum dikerjakan, bukan selesai. Pengujian fisik belum dinyatakan lulus tanpa bukti.
 
 Pemeriksaan impor Wali Kelas menemukan bahwa kelas yang tidak tersedia semula dapat terbuang sebelum kiriman ke server. Modal sekarang menandai nomor baris dan menahan impor jika nama wali terisi tetapi kelas kosong atau tidak dikenal; baris template tanpa nama tetap dilewati. Uji unit dan browser dengan data sintetis memeriksa penolakan kelas asing dan penerapan file yang diperbaiki; uji browser terhubung memeriksa data yang tersimpan di Go/MariaDB dan terlihat setelah muat ulang. Keputusan dicatat dalam [daftar persetujuan](DAFTAR-PERSETUJUAN-UNTUK-DITINJAU.md).
 
@@ -357,7 +357,7 @@ Pemeriksaan PDF massal sintetis menemukan jumlah nilai lebih dari 100 belum ditu
 
 ## Pekerjaan ditunda di luar daftar aktif
 
-52. [ ] **Integrasi SI-MATSAMA — DITUNDA, DI LUAR DAFTAR AKTIF.** Pemilik menegaskan pada 14 Desember 2026 bahwa integrasi masih lama dan dilewati dahulu. Jangan dikerjakan atau dijadikan penghambat penyelesaian RADISTES mandiri; lanjutkan hanya atas perintah baru pemilik. Pada tahap tersebut perlu diverifikasi kontrak dan instalasi, pemilik data, serta pencocokan identitas siswa, kelas, dan tahun ajaran; pemetaan atau nama yang sama belum membuktikan sinkronisasi. Bukti: [master kelas](docs/menu/14-master-kelas.md), [master tahun ajaran](docs/menu/15-master-tahun-ajaran.md).
+52. [ ] **Integrasi SI-MATSAMA — DITUNDA, DI LUAR DAFTAR AKTIF.** Pemilik menegaskan pada 14 Desember 2026 bahwa integrasi masih lama dan dilewati dahulu. Jangan dikerjakan atau dijadikan penghambat penyelesaian RADISTER mandiri; lanjutkan hanya atas perintah baru pemilik. Pada tahap tersebut perlu diverifikasi kontrak dan instalasi, pemilik data, serta pencocokan identitas siswa, kelas, dan tahun ajaran; pemetaan atau nama yang sama belum membuktikan sinkronisasi. Bukti: [master kelas](docs/menu/14-master-kelas.md), [master tahun ajaran](docs/menu/15-master-tahun-ajaran.md).
 
 ## Hasil pengujian terbaru
 
