@@ -59,7 +59,7 @@ func storeReportArchiveTx(ctx context.Context, tx *sql.Tx, draft reportArchiveDr
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO raport_penerbitan_pelaku (penerbitan_id,nama) VALUES (?,?)`, id, draft.ActorName); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO raport_penerbitan_pelaku (penerbitan_id,nama,guru_id) SELECT ?,?,guru_id FROM akun WHERE id=?`, id, draft.ActorName, draft.ActorID); err != nil {
 		return 0, err
 	}
 	if err = writeArchiveParts(ctx, tx, `INSERT INTO raport_penerbitan_sumber_bagian (penerbitan_id,urutan,data_bagian) VALUES (?,?,?)`, []any{id}, draft.Source); err != nil {

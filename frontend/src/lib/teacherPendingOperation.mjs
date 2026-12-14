@@ -61,6 +61,7 @@ export async function readPendingTeacher(accountId) {
       "edit",
       "hapus",
       "aktifkan",
+      "hapus-permanen",
       "akhiri",
       "penugasan",
       "hapus-terpilih",
@@ -162,6 +163,7 @@ export async function checkPendingTeacher(accountId) {
     akhiri: "guru.akhiri_penugasan",
     penugasan: "guru.penugasan",
     aktifkan: "guru.aktifkan",
+    "hapus-permanen": "guru.hapus_permanen",
   }[record.kind];
   if (
     result?.status !== "selesai" ||

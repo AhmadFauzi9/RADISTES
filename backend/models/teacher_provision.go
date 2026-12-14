@@ -17,7 +17,7 @@ type UnregisteredTeacher struct {
 
 func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]UnregisteredTeacher, error) {
 	rows, err := db.QueryContext(ctx, `SELECT g.id, CAST(g.id AS CHAR), g.nama FROM guru g
-		WHERE NOT EXISTS (SELECT 1 FROM akun a WHERE a.guru_id = g.id)
+		WHERE g.akun_dihapus_pada IS NULL AND NOT EXISTS (SELECT 1 FROM akun a WHERE a.guru_id = g.id)
 		ORDER BY g.id LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -36,7 +36,7 @@ func UnregisteredTeachers(ctx context.Context, db *sql.DB, limit int) ([]Unregis
 
 func CreateTeacherAccount(ctx context.Context, tx *sql.Tx, teacherID uint64, preferredUsername string, salt, hash, encrypted []byte, alternates ...string) (bool, error) {
 	var name string
-	err := tx.QueryRowContext(ctx, `SELECT nama FROM guru WHERE id = ? FOR UPDATE`, teacherID).Scan(&name)
+	err := tx.QueryRowContext(ctx, `SELECT nama FROM guru WHERE id = ? AND akun_dihapus_pada IS NULL FOR UPDATE`, teacherID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

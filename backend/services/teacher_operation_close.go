@@ -42,7 +42,7 @@ func CloseTeacherOperation(ctx context.Context, db *sql.DB, accountID uint64, ke
 			}
 		}
 		status = "dibatalkan"
-	} else if kind != "guru.tambah" && kind != "guru.edit" && kind != "guru.hapus" && kind != "guru.penugasan" && kind != "guru.akhiri_penugasan" && kind != "guru.aktifkan" {
+	} else if kind != "guru.tambah" && kind != "guru.edit" && kind != "guru.hapus" && kind != "guru.penugasan" && kind != "guru.akhiri_penugasan" && kind != "guru.aktifkan" && kind != "guru.hapus_permanen" {
 		return nil, studentInputError("Identitas bukan proses guru.")
 	} else if !json.Valid(raw) {
 		return nil, studentInputError("Hasil proses belum dapat dipastikan.")

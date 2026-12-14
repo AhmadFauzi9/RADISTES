@@ -248,8 +248,12 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		seenTeacher[teacherID] = true
 		var code string
 		var schoolCode sql.NullString
-		if err := tx.QueryRowContext(ctx, "SELECT CAST(id AS CHAR),kode_kurikulum FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code, &schoolCode); err != nil {
+		var deleted bool
+		if err := tx.QueryRowContext(ctx, "SELECT CAST(id AS CHAR),kode_kurikulum,akun_dihapus_pada IS NOT NULL FROM guru WHERE id=? FOR UPDATE", teacherID).Scan(&code, &schoolCode, &deleted); err != nil {
 			return nil, err
+		}
+		if deleted {
+			return nil, &WaliInputError{Row: i + 1, Message: "Akun login guru ini sudah dihapus permanen. Identitas disimpan hanya untuk riwayat akademik."}
 		}
 		var existingID uint64
 		var active bool

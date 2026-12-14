@@ -318,6 +318,11 @@ export async function teacherMutationOnce(kind, args, key) {
     throw e;
   }
   let path, method, body;
+  if (["aktifkan", "hapus-permanen"].includes(kind) && capability.akun_guru_nonaktif_v2 !== 1) {
+    const error = new Error("Jalankan ulang backend terbaru untuk aktivasi dengan sandi otomatis dan hapus permanen akun guru.");
+    error.status = 412;
+    throw error;
+  }
   if (kind === "penugasan" && args[8] === true && capability.impor_guru_parsial !== 1) {
     const error = new Error("Jalankan ulang backend terbaru agar impor dapat melewati data identik dan melanjutkan baris yang valid.");
     error.status = 412;
@@ -340,6 +345,9 @@ export async function teacherMutationOnce(kind, args, key) {
       throw e;
     }
     path = `/guru/${encodeURIComponent(args[0])}${args[1] === true ? "?beserta_penugasan=1" : ""}`;
+    method = "DELETE";
+  } else if (kind === "hapus-permanen") {
+    path = `/guru/${encodeURIComponent(args[0])}?permanen=1`;
     method = "DELETE";
   } else if (kind === "aktifkan") {
     path = `/guru/${encodeURIComponent(args[0])}/aktifkan`;

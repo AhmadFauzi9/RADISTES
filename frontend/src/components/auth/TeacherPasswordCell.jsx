@@ -28,8 +28,11 @@ export function TeacherPasswordProvider({ children }) {
     };
   }, []);
 
-  const load = useCallback(async (prepare = true) => {
-    if (loadRequest.current) return;
+  const load = useCallback(async (prepare = true, force = false) => {
+    if (loadRequest.current) {
+      if (!force) return;
+      loadRequest.current.abort();
+    }
     const controller = new AbortController();
     loadRequest.current = controller;
     try {
@@ -46,6 +49,7 @@ export function TeacherPasswordProvider({ children }) {
       const list = await readTeacherAccounts(controller.signal);
       if (controller.signal.aborted) return;
       setAccounts(list);
+      setPasswords(new Map(list.filter(item => item.password).map(item => [item.kode, item])));
       setStatus('ready');
     } catch {
       if (!controller.signal.aborted) setStatus('error');
@@ -95,7 +99,7 @@ export function useTeacherAccounts(enabled, prepare = true) {
   useEffect(() => {
     if (enabled) load(prepare);
   }, [enabled, load, prepare]);
-  return { accounts, status, rememberNewAccounts, passwords };
+  return { accounts, status, rememberNewAccounts, passwords, reloadAccounts: () => load(false, true) };
 }
 
 export default function TeacherAccountCells({ account, status }) {

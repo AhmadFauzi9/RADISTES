@@ -72,6 +72,11 @@ func Apply(ctx context.Context, db *sql.DB) error {
 				}
 			}
 		}
+		if name == "039_hapus_login_guru.sql" {
+			if err := migrateTeacherLoginArchive(ctx, conn); err != nil {
+				return fmt.Errorf("migrasi %s: %w", name, err)
+			}
+		}
 		if _, err := conn.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", name); err != nil {
 			return err
 		}

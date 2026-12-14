@@ -53,7 +53,7 @@ test('daftar guru nonaktif memakai filter server dan aktivasi memakai PATCH idem
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
-    const body = String(url).includes('kapabilitas') ? { idempotensi_guru: 1 } : { ok: true, guru: [] };
+    const body = String(url).includes('kapabilitas') ? { idempotensi_guru: 1, akun_guru_nonaktif_v2: 1 } : { ok: true, guru: [] };
     return new Response(JSON.stringify(body), { status: 200 });
   };
   try {
@@ -64,4 +64,23 @@ test('daftar guru nonaktif memakai filter server dan aktivasi memakai PATCH idem
     assert.equal(activation.url, '/api/v1/guru/35/aktifkan');
     assert.equal(activation.headers['Idempotency-Key'], 'c'.repeat(32));
   } finally { globalThis.fetch = previous; }
+});
+
+test('hapus permanen login mengirim flag khusus dan menolak backend lama', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  let supported = false;
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, ...options });
+    return Response.json(String(url).includes('kapabilitas') ? { idempotensi_guru: 1, akun_guru_nonaktif_v2: supported ? 1 : 0 } : { ok: true });
+  };
+  await assert.rejects(teacherMutationOnce('hapus-permanen', [35], 'd'.repeat(32)), error => error.status === 412);
+  await assert.rejects(teacherMutationOnce('aktifkan', [35], 'e'.repeat(32)), error => error.status === 412);
+  assert.equal(calls.some(item => item.method === 'DELETE' || item.method === 'PATCH'), false);
+  supported = true;
+  await teacherMutationOnce('hapus-permanen', [35], 'f'.repeat(32));
+  const deletion = calls.find(item => item.method === 'DELETE');
+  assert.equal(deletion.url, '/api/v1/guru/35?permanen=1');
+  assert.equal(deletion.headers['Idempotency-Key'], 'f'.repeat(32));
 });

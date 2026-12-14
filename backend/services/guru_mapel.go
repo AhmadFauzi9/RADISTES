@@ -528,6 +528,13 @@ func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowR
 		}
 	}
 account:
+	var deleted bool
+	if err := tx.QueryRowContext(ctx, `SELECT akun_dihapus_pada IS NOT NULL FROM guru WHERE id=? FOR UPDATE`, id).Scan(&deleted); err != nil {
+		return 0, err
+	}
+	if deleted {
+		return 0, &WaliInputError{Message: "Akun login guru ini sudah dihapus permanen. Identitas disimpan hanya untuk riwayat akademik."}
+	}
 	var accountID uint64
 	var active bool
 	err := tx.QueryRowContext(ctx, "SELECT id,aktif FROM akun WHERE guru_id=? FOR UPDATE", id).Scan(&accountID, &active)

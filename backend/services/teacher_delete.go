@@ -2,28 +2,102 @@ package services
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"strconv"
+
+	"radister/backend/helper"
 )
 
 var ErrTeacherAssigned = errors.New("guru masih memiliki penugasan aktif")
 var ErrTeacherHistory = errors.New("guru memiliki riwayat yang dilindungi")
 
-// ActivateTeacherAccount restores the account flag only. Deactivation revokes
-// the stored credentials deliberately, so the Admin must issue a new password
-// after activation; old subject-teacher assignments remain ended.
+// Reactivation keeps the username and issues a new persistent six-character
+// password. Replaying the operation does not rotate the password again.
 func ActivateTeacherAccount(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
 	tx, err := db.BeginTx(ctx, nil)
-	if err != nil { return err }
-	defer tx.Rollback()
-	replay, err := beginTeacherMutation(ctx, tx, operations)
-	if err != nil { return err }
-	if replay { return tx.Commit() }
-	var accountID uint64
-	if err = tx.QueryRowContext(ctx, `SELECT a.id FROM akun a JOIN guru g ON g.id=a.guru_id WHERE a.guru_id=? AND a.is_admin=FALSE FOR UPDATE`, id).Scan(&accountID); err != nil {
+	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE akun SET aktif=TRUE WHERE id=?`, accountID); err != nil { return err }
+	defer tx.Rollback()
+	replay, err := beginTeacherMutation(ctx, tx, operations)
+	if err != nil {
+		return err
+	}
+	if replay {
+		return tx.Commit()
+	}
+	var accountID uint64
+	var active bool
+	var encrypted []byte
+	if err = tx.QueryRowContext(ctx, `SELECT a.id,a.aktif,a.password_guru_terenkripsi FROM akun a JOIN guru g ON g.id=a.guru_id WHERE a.guru_id=? AND a.is_admin=FALSE AND g.akun_dihapus_pada IS NULL FOR UPDATE`, id).Scan(&accountID, &active, &encrypted); err != nil {
+		return err
+	}
+	if !active || len(encrypted) == 0 {
+		password, e := NewWaliTemporaryPassword()
+		if e != nil {
+			return e
+		}
+		var salt [16]byte
+		if _, err = rand.Read(salt[:]); err != nil {
+			return err
+		}
+		hash, e := PasswordHash(password, salt[:])
+		if e != nil {
+			return e
+		}
+		encrypted, e = helper.EncryptTeacherPassword(strconv.FormatUint(id, 10), password)
+		if e != nil {
+			return e
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM sesi WHERE akun_id=?`, accountID); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE akun SET aktif=TRUE,salt=?,password_hash=?,password_guru_terenkripsi=?,password_sementara_sampai=NULL WHERE id=?`, salt[:], hash, encrypted, accountID); err != nil {
+			return err
+		}
+	}
+	return finishTeacherMutation(ctx, tx, operations)
+}
+
+// DeleteInactiveTeacherLogin removes only login credentials and sessions.
+// Teacher identities, assignments, grades and publication snapshots remain.
+func DeleteInactiveTeacherLogin(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	replay, err := beginTeacherMutation(ctx, tx, operations)
+	if err != nil {
+		return err
+	}
+	if replay {
+		return tx.Commit()
+	}
+	var teacher uint64
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM guru WHERE id=? AND akun_dihapus_pada IS NULL FOR UPDATE`, id).Scan(&teacher); err != nil {
+		return err
+	}
+	var account uint64
+	var active bool
+	if err = tx.QueryRowContext(ctx, `SELECT id,aktif FROM akun WHERE guru_id=? AND is_admin=FALSE FOR UPDATE`, id).Scan(&account, &active); err != nil {
+		return err
+	}
+	if active {
+		return studentInputError("Akun guru masih aktif. Nonaktifkan terlebih dahulu sebelum menghapus permanen.")
+	}
+	// Preserve the publisher name even for legacy publications without a snapshot.
+	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO raport_penerbitan_pelaku(penerbitan_id,nama,guru_id) SELECT p.id,a.nama,a.guru_id FROM raport_penerbitan p JOIN akun a ON a.id=p.diterbitkan_oleh WHERE a.id=?`, account); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE guru SET akun_dihapus_pada=UTC_TIMESTAMP(6) WHERE id=?`, id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM akun WHERE id=? AND aktif=FALSE AND is_admin=FALSE`, account); err != nil {
+		return err
+	}
 	return finishTeacherMutation(ctx, tx, operations)
 }
 
@@ -94,7 +168,7 @@ func deleteTeacher(ctx context.Context, db *sql.DB, id uint64, includeAssignment
 		return tx.Commit()
 	}
 	var existing uint64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM guru WHERE id=? FOR UPDATE`, id).Scan(&existing); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM guru WHERE id=? AND akun_dihapus_pada IS NULL FOR UPDATE`, id).Scan(&existing); err != nil {
 		return err
 	}
 	var used bool

@@ -25,7 +25,7 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 	rows, err := c.DB.QueryContext(r.Context(), `SELECT g.id, CAST(g.id AS CHAR), g.nama, g.kode_kurikulum,
 		EXISTS(SELECT 1 FROM penugasan_wali w WHERE w.guru_id=g.id), a.username, a.aktif
 		FROM guru g LEFT JOIN akun a ON a.guru_id=g.id AND a.is_admin=FALSE
-		WHERE `+accountPredicate+` AND NOT EXISTS (SELECT 1 FROM penggabungan_identitas_guru m WHERE m.guru_asal_id=g.id) ORDER BY g.nama,g.id`)
+		WHERE `+accountPredicate+` AND g.akun_dihapus_pada IS NULL AND NOT EXISTS (SELECT 1 FROM penggabungan_identitas_guru m WHERE m.guru_asal_id=g.id) ORDER BY g.nama,g.id`)
 	if err != nil {
 		helper.InternalError(w, "baca guru", err)
 		return
@@ -68,8 +68,7 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 }
 
 // ActivateTeacher restores login access for an account previously deactivated
-// by Admin. Credentials are intentionally not restored: Admin must issue a new
-// password from Guru Mapel before the teacher can log in.
+// by Admin. The username is retained and a new password is issued automatically.
 func (c Controller) ActivateTeacher(w http.ResponseWriter, r *http.Request, account models.Account) {
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengaktifkan akun guru.")
@@ -95,7 +94,7 @@ func (c Controller) ActivateTeacher(w http.ResponseWriter, r *http.Request, acco
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	helper.JSON(w, http.StatusOK, map[string]any{"ok": true, "password_perlu_diatur_ulang": true})
+	helper.JSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (c Controller) AddTeacher(w http.ResponseWriter, r *http.Request, account models.Account) {
@@ -179,6 +178,25 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		return
 	}
 	includeAssignments := r.URL.Query().Get("beserta_penugasan") == "1"
+	permanent := r.URL.Query().Get("permanen") == "1"
+	if permanent {
+		op, e := teacherOperation(r, account, "guru.hapus_permanen", id)
+		if e != nil {
+			studentFailure(w, e)
+			return
+		}
+		e = services.DeleteInactiveTeacherLogin(r.Context(), c.DB, id, op)
+		if errors.Is(e, sql.ErrNoRows) {
+			helper.Problem(w, http.StatusNotFound, "Akun guru nonaktif tidak ditemukan.")
+			return
+		}
+		if e != nil {
+			studentFailure(w, e)
+			return
+		}
+		helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	var payload any = id
 	if includeAssignments {
 		payload = struct {
