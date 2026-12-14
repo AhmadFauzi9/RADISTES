@@ -85,7 +85,7 @@ export default function ImportStudentsModal({
     setServerErrors(failures);
     setShowFailures(true);
     setError(
-      `${record.imported} siswa berhasil diimpor. ${record.failed.length} baris perlu diperiksa.`,
+      `${record.imported - (record.skipped || 0)} siswa ditambahkan, ${record.skipped || 0} sudah tersedia dan dilewati. ${record.failed.length} baris perlu diperiksa.`,
     );
   }
 

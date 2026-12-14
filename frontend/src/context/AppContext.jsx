@@ -828,17 +828,20 @@ export function AppProvider({ children }) {
     const roster = legerByClass[targetClass] || [];
     if (!classId) { showToast('Rombel belum tersedia di server.', 'warning'); return false; }
     const changes = [];
-    const seen = new Set();
+    const failed = [];
     for (const item of parsedScores) {
       const matches = roster.filter(student => item.nis ? String(item.nis) === String(student.nis) : Boolean(item.nama && item.nama.trim().toLowerCase() === student.nama.trim().toLowerCase()));
       const score = roundLegerGrade(item.score);
-      if (matches.length !== 1 || seen.has(matches[0]?.id) || score === '' || score < 0 || score > 100) { showToast(`Periksa data siswa atau nilai pada baris ${item.sourceRow || item.no || '?'}.`, 'warning'); return false; }
-      seen.add(matches[0].id);
-      changes.push({ siswa_id: matches[0].id, mapel_kode: targetMapelKey, nilai: score, revisi: matches[0].gradeRevisions?.[targetMapelKey] ?? 0 });
+      if (matches.length !== 1 || score === '' || score < 0 || score > 100) {
+        failed.push({ row_number: item.sourceRow || item.no || '?', nis: item.nis, error: matches.length !== 1 ? 'NIS atau nama tidak cocok dengan tepat satu siswa pada kelas tujuan.' : 'Nilai wajib berupa angka 0–100.' });
+        continue;
+      }
+      changes.push({ row_number: item.sourceRow || item.no, siswa_id: matches[0].id, mapel_kode: targetMapelKey, nilai: score, revisi: matches[0].gradeRevisions?.[targetMapelKey] ?? 0 });
     }
-    if (!changes.length) { showToast('Tidak ada nilai yang cocok dengan siswa di rombel.', 'warning'); return false; }
+    if (!changes.length) return { ok: true, updated: 0, skipped: 0, failed };
     const generation = sessionGeneration.current;
-    try { await startDKNOperation(currentUser.id, classId, rosterAccess.periodId, changes); }
+    let result;
+    try { result = await startDKNOperation(currentUser.id, classId, rosterAccess.periodId, changes); }
     catch (error) {
       if (generation !== sessionGeneration.current) return false;
       if (error.pendingDKN || !error.status || error.status === 408 || error.status >= 500) return 'uncertain';
@@ -846,27 +849,11 @@ export function AppProvider({ children }) {
       return false;
     }
     if (generation !== sessionGeneration.current) return false;
-    setLegerByClass(prev => {
-      const currentList = prev[targetClass] ? [...prev[targetClass]] : [];
-
-      const updatedList = currentList.map(student => {
-        const matched = changes.find(item => item.siswa_id === student.id);
-        if (matched) {
-          const newGrades = { ...student.grades, [targetMapelKey]: matched.nilai };
-          return { ...student, grades: newGrades, gradeRevisions: { ...student.gradeRevisions, [targetMapelKey]: matched.revisi + 1 } };
-        }
-        return student;
-      });
-
-      return {
-        ...prev,
-        [targetClass]: updatedList
-      };
-    });
-
-    showToast(successMessage || `Berhasil mengimpor nilai DKN untuk Kelas ${targetClass}!`, 'success');
-    if (successMessage) recordSubmission(targetClass, targetMapelKey, true);
-    return true;
+    refreshStudentRoster();
+    const summary = { ...result, failed: [...failed, ...(result.failed || [])] };
+    showToast(`${summary.updated} nilai diperbarui, ${summary.skipped} identik dilewati, ${summary.failed.length} gagal.`, summary.failed.length ? 'warning' : 'success');
+    if (successMessage && !summary.failed.length) recordSubmission(targetClass, targetMapelKey, true);
+    return summary;
   };
 
   // Ubah penugasan wali kelas pada data lokal portal

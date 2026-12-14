@@ -36,7 +36,7 @@ Uji MariaDB sintetis dan Chrome terhubung ke Next.js serta Go memeriksa respons 
 
 Impor DKN Admin mengubah Leger secara langsung setelah pemeriksaan siswa; berbeda dari impor guru yang masuk ke draft. Baris kosong atau bernilai tidak valid ditampilkan, sementara identitas siswa yang tidak cocok atau ganda menghentikan penyimpanan. Leger terkunci menolak impor.
 
-**Keputusan pemilik, 10 Desember 2026:** pertahankan penghentian seluruh pemasukan apabila identitas tidak cocok atau ganda. Modal memuat daftar nomor baris pada lembar pertama, NIS, nama pada file dan penyebab untuk setiap masalah identitas; siswa yang tercantum berulang menunjuk baris sebelumnya. Bila NIS kosong, impor Admin dapat mencocokkan nama yang unik; nama yang tidak ditemukan atau ambigu dilaporkan. Perbaiki dan pilih ulang file sebelum menerapkan. Masalah nilai tetap ditampilkan terpisah. Daftar ini diperiksa dengan uji unit; pengujian interaktif browser masih diperlukan.
+**Pembaruan impor, 14 Desember 2026:** mengikuti permintaan penyamaan pemeriksaan impor, DKN Admin memproses baris valid dan melaporkan baris bermasalah dengan nomor baris, NIS dan alasan. Bila NIS kosong, nama yang unik dapat digunakan; nama tidak ditemukan atau ambigu ditolak. Baris siswa/mapel yang sama dengan nilai berbeda ditolak. Perbaiki dan pilih ulang file; nilai identik dilewati. Pemeriksaan identitas draft Guru Mapel tetap berlaku. Lihat [pemeriksaan impor](../pemeriksaan-impor.md).
 
 **Keputusan pemilik, 10 Desember 2026:** baris dengan nilai tidak valid dilaporkan bersama alasannya, sementara baris yang valid tetap dapat diproses. Perbaiki dan unggah ulang file untuk memasukkan baris yang gagal.
 
@@ -50,9 +50,9 @@ Saat impor sedang diproses, tunggu respons sebelum menutup modal atau mengirim u
 
 **Status.** Nilai, data pendukung, dan kunci periode/rombel disimpan di Go/MySQL. Koreksi serta impor nilai diperiksa terhadap keanggotaan dan kunci server.
 
-Setiap nilai memiliki revisi. Jika nilai telah diubah dari sesi lain atau diperbarui oleh setoran guru, koreksi dengan revisi lama ditolak; muat ulang data dan periksa kembali sebelum menyimpan. Impor yang memuat nilai dengan revisi lama ditolak seluruhnya agar tidak tersimpan sebagian. Pengujian dua sesi dan database sintetis memeriksa penolakan tersebut.
+Setiap nilai memiliki revisi. Jika nilai telah diubah dari sesi lain atau diperbarui oleh setoran guru, koreksi dengan revisi lama ditolak; muat ulang data dan periksa kembali sebelum menyimpan. Pada impor, penolakan berlaku pada baris terkait dan dilaporkan; baris valid lainnya diproses. Nilai yang sudah identik dilewati tanpa menaikkan revisi.
 
-**Keputusan pemilik, 10 Desember 2026:** pertahankan penolakan koreksi atau seluruh kiriman impor ketika revisi nilai sudah berubah. Pengguna memuat ulang dan memeriksa nilai terbaru sebelum mencoba kembali.
+**Batas perubahan:** penyamaan impor pada 14 Desember 2026 mengganti penolakan seluruh kiriman impor menjadi hasil per baris. Koreksi manual tetap memeriksa revisi. Pengguna memuat ulang dan memeriksa nilai terbaru sebelum mencoba kembali.
 
 **Keputusan pemilik:** sebelum menyatakan simpan selesai atau mengunci Leger, aplikasi menunggu perubahan rombel yang masih diproses, termasuk perubahan yang masuk selama menunggu. Jika ada penyimpanan gagal, simpan tidak dinyatakan selesai dan penguncian tidak dilanjutkan; periksa serta selesaikan perubahan yang gagal sebelum mencoba lagi.
 

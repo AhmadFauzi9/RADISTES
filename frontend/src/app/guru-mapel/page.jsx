@@ -104,6 +104,7 @@ export default function GuruMapelPage() {
   const [importFileName, setImportFileName] = useState("");
   const [importRows, setImportRows] = useState([]);
   const [importErrors, setImportErrors] = useState([]);
+  const [importSummary, setImportSummary] = useState("");
   const [importSheets, setImportSheets] = useState([]);
   const [editing, setEditing] = useState(null);
   const [editingConflict, setEditingConflict] = useState(false);
@@ -773,6 +774,34 @@ export default function GuruMapelPage() {
   }
 
   async function saveRowsOnce(rows) {
+    if (isImportModalOpen) {
+      const payload = rows.map((row) => ({
+        kode: String(row.kode ?? "").trim(),
+        nama: row.nama,
+        rombel: row.kelas,
+        mapel_kode: findAssignmentSubject(allMapel, row.mapel, row.subjectCodeOnly)?.key || String(row.mapel || ""),
+      }));
+      try {
+        const result = await saveSubjectTeacherAssignments(schoolSettings.tahunAjaran, schoolSettings.semester, payload, "", "", undefined, null, null, true);
+        refreshTeachers();
+        await rememberNewAccounts([]);
+        const summary = `${result.ditambahkan} penugasan diproses, ${result.dilewati} sudah tersedia, ${result.gagal.length} gagal.`;
+        setImportSummary(summary);
+        showToast(summary, result.gagal.length ? "warning" : "success");
+        if (result.gagal.length) {
+          setImportErrors(result.gagal.map((failure) => {
+            const source = rows[failure.row - 1];
+            return { sheet: source?.sheetName || "Penugasan", row: source?.rowNumber, code: source?.kode, name: source?.nama, classId: source?.kelas, subject: source?.mapel, message: failure.message };
+          }));
+          return false;
+        }
+        return true;
+      } catch (error) {
+        markUncertain(error);
+        setImportErrors([{ sheet: "Penugasan", message: error.message || "Hasil impor belum dapat dipastikan. Periksa hasil proses sebelum mengirim ulang." }]);
+        return false;
+      }
+    }
     function reportFailure(message, source = null, registeredName = "") {
       if (isImportModalOpen) {
         setImportErrors((previous) => [...previous, {
@@ -936,11 +965,14 @@ export default function GuruMapelPage() {
       resolved.set(row.kode, {
         name: teacherNameIdentity(row.nama),
         code: match?.kode,
+        registeredName: match
+          ? teachersList.find((teacher) => teacher.kodeGuru === match.kode)?.nama || match.nama_guru
+          : row.nama,
       });
     }
     const pending = assignments.map((row) => ({
       kode: row.kode,
-      nama: row.nama,
+      nama: resolved.get(row.kode).registeredName,
       rombel: row.classId,
       mapel_kode: row.subjectKey,
       kode_guru: resolved.get(row.kode).code || "",
@@ -1396,15 +1428,7 @@ export default function GuruMapelPage() {
       });
       return;
     }
-    if (importValidation.issues.length) {
-      showToast("Periksa masalah impor sebelum melanjutkan.", "warning");
-      return;
-    }
     if (await saveRows(importValidation.rows)) {
-      showToast(
-        `${importValidation.teacherCount} guru / ${importValidation.assignmentCount} penugasan berhasil diproses.`,
-        "success",
-      );
       setImportFileName("");
       setImportRows([]);
       setImportSheets([]);
@@ -1413,6 +1437,7 @@ export default function GuruMapelPage() {
   }
 
   function resetImportState() {
+    setImportSummary("");
     setImportErrors([]);
     setImportFileName("");
     setImportRows([]);
@@ -3257,13 +3282,14 @@ export default function GuruMapelPage() {
                     )}
                 </div>
               )}
+              {importSummary && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">{importSummary}</p>}
               {visibleImportIssues.length > 0 && (
                 <div
                   role="alert"
                   className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
                 >
                   <p className="font-bold">
-                    Impor ditahan: {visibleImportIssues.length} masalah
+                    Hasil pemeriksaan: {visibleImportIssues.length} masalah
                     perlu diperbaiki
                   </p>
                   <ul className="max-h-60 space-y-2 overflow-y-auto">
@@ -3354,8 +3380,7 @@ export default function GuruMapelPage() {
                   teachersUnavailable ||
                   assignmentSaving ||
                   assignmentUncertain ||
-                  !importRows.length ||
-                  importValidation.issues.length > 0
+                  !importRows.length
                 }
                 onClick={handleApplyImport}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"

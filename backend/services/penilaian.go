@@ -409,6 +409,7 @@ func ReadGradeOperation(ctx context.Context, db *sql.DB, a models.Account, assig
 }
 
 type LedgerCorrection struct {
+	RowNumber int      `json:"row_number,omitempty"`
 	StudentID uint64   `json:"siswa_id"`
 	Subject   string   `json:"mapel_kode"`
 	Score     *float64 `json:"nilai"`

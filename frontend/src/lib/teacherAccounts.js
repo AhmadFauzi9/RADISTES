@@ -20,7 +20,7 @@ export function teacherNameIdentity(name) {
   if (words.length > 1 && ['m', 'moh', 'muh', 'moch', 'muhammad', 'mohammad', 'mohamad'].includes(words[0].replace(/\.$/, ''))) {
     words[0] = 'muhammad';
   }
-  return words.join('');
+  return words.join('').replace(/['’‘ʼ`]/g, '');
 }
 
 export function teacherAccountsByIdentity(accounts, name) {

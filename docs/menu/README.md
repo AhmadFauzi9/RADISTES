@@ -4,6 +4,8 @@
 
 Pola penulisan dan pembaruan dokumen dijelaskan dalam [Pola Dokumentasi RADISTER](../pola-dokumentasi.md).
 
+Aturan data identik, impor sebagian, rincian kegagalan, dan pengulangan proses dijelaskan dalam [Pemeriksaan Impor](../pemeriksaan-impor.md).
+
 Ruang lingkup dan batas pemeriksaan pembaruan dokumentasi dicatat dalam [Catatan Pembaruan Dokumentasi](../catatan-pembaruan-dokumentasi.md).
 
 Mulai dari berkas **01 Login dan Setup Admin**, lalu gunakan panduan sesuai menu; panduan master kelas dan tahun ajaran tersedia pada nomor 14 dan 15. Untuk pengujian, gunakan satu rombel dan satu periode STS, misalnya **7A, STS Ganjil 2026/2027** dengan data contoh. Pekerjaan yang belum terbukti selesai dicatat di [daftar pekerjaan](../../DAFTAR-PEKERJAAN-BELUM-SELESAI.md).

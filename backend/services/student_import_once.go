@@ -97,7 +97,7 @@ func ImportStudentsOnce(ctx context.Context, db *sql.DB, accountID uint64, key, 
 		}
 		row.StudentInput.Year, row.StudentInput.Semester = year, semester
 		digest := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d", key, row.RowNumber)))
-		failure, err := importStudentRowOnce(ctx, db, accountID, hex.EncodeToString(digest[:]), row)
+		failure, skipped, err := importStudentRowOnce(ctx, db, accountID, hex.EncodeToString(digest[:]), row)
 		if err != nil {
 			return result, err
 		}
@@ -105,6 +105,9 @@ func ImportStudentsOnce(ctx context.Context, db *sql.DB, accountID uint64, key, 
 			result.Failed = append(result.Failed, StudentImportFailure{Row: row.RowNumber, Message: failure})
 		} else {
 			result.Imported++
+			if skipped {
+				result.Skipped++
+			}
 		}
 	}
 	if err = lockTx.Commit(); err != nil {
@@ -201,6 +204,7 @@ func requireActiveAdmin(ctx context.Context, tx *sql.Tx, accountID uint64) error
 
 type StudentImportStatus struct {
 	Imported int                    `json:"imported"`
+	Skipped  int                    `json:"skipped"`
 	Failed   []StudentImportFailure `json:"failed"`
 	Pending  []int                  `json:"pending"`
 	Closed   bool                   `json:"ditutup"`
@@ -273,13 +277,17 @@ func InspectStudentImportOnce(ctx context.Context, db *sql.DB, accountID uint64,
 			return status, err
 		}
 		var saved struct {
-			Error string `json:"error"`
+			Error   string `json:"error"`
+			Skipped bool   `json:"skipped"`
 		}
 		if !json.Valid(raw) || json.Unmarshal(raw, &saved) != nil {
 			return status, errors.New("hasil impor tidak valid")
 		}
 		if saved.Error == "" {
 			status.Imported++
+			if saved.Skipped {
+				status.Skipped++
+			}
 		} else {
 			status.Failed = append(status.Failed, StudentImportFailure{Row: row.RowNumber, Message: saved.Error})
 		}
@@ -287,55 +295,58 @@ func InspectStudentImportOnce(ctx context.Context, db *sql.DB, accountID uint64,
 	return status, nil
 }
 
-func importStudentRowOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, row StudentImportRow) (string, error) {
+func importStudentRowOnce(ctx context.Context, db *sql.DB, accountID uint64, key string, row StudentImportRow) (string, bool, error) {
 	payload, err := json.Marshal(row)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	op := IdempotentOperation{AccountID: accountID, Key: key, Kind: "siswa.impor.baris", Payload: payload}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer tx.Rollback()
 	if err = requireActiveAdmin(ctx, tx, accountID); err != nil {
-		return "", err
+		return "", false, err
 	}
 	previous, replay, err := BeginIdempotentOperation(ctx, tx, op)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	var stored struct {
-		Error string `json:"error"`
+		Error   string `json:"error"`
+		Skipped bool   `json:"skipped"`
 	}
 	if replay {
 		if err = json.Unmarshal(previous, &stored); err != nil {
-			return "", err
+			return "", false, err
 		}
-		return stored.Error, tx.Commit()
+		return stored.Error, stored.Skipped, tx.Commit()
 	}
 	if _, err = tx.ExecContext(ctx, `SAVEPOINT siswa_import_row`); err != nil {
-		return "", err
+		return "", false, err
 	}
-	if err = addStudentTx(ctx, tx, row.StudentInput); err != nil {
+	if err = addStudentTx(ctx, tx, row.StudentInput, true); errors.Is(err, errImportUnchanged) {
+		stored.Skipped = true
+	} else if err != nil {
 		var invalid StudentInputError
 		if !errors.As(err, &invalid) {
-			return "", err
+			return "", false, err
 		}
 		if _, err = tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT siswa_import_row`); err != nil {
-			return "", err
+			return "", false, err
 		}
 		stored.Error = invalid.Error()
 	}
 	raw, err := json.Marshal(stored)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err = CompleteIdempotentOperation(ctx, tx, op, raw); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err = tx.Commit(); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return stored.Error, nil
+	return stored.Error, stored.Skipped, nil
 }

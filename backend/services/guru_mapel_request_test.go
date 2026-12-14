@@ -29,6 +29,9 @@ func TestMapelImportRequestLimits(t *testing.T) {
 }
 
 func TestTeacherIdentityDegreeWithoutComma(t *testing.T) {
+	if teacherNameIdentity("JAZILATUN NA'IMAH, S.Pd") != teacherNameIdentity("Jazilatun Naimah, S.Pd") || teacherNameIdentity("Jazilatun Na’imah") != teacherNameIdentity("Jazilatun Naimah") {
+		t.Fatal("apostrophe creates a second identity")
+	}
 	if teacherNameIdentity("Eko Dewi Nugro Heti, S.Pd") != teacherNameIdentity("EKO DEWI NUGROHETI, S.Pd.") {
 		t.Fatal("word spacing creates a second identity")
 	}

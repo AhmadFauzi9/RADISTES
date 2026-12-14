@@ -18,6 +18,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
   const [fileName, setFileName] = useState('');
   const [parsedData, setParsedData] = useState([]);
   const [invalidRows, setInvalidRows] = useState([]);
+  const [importResult, setImportResult] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [isUncertain, setIsUncertain] = useState(false);
@@ -45,7 +46,19 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
     if (applying.current || !currentUser?.id) return;
     const scope = String(currentUser.id);
     applying.current = true; setIsApplying(true);
-    try { const result = mode === 'check' ? await checkPendingDKN(currentUser.id) : mode === 'cancel' ? await cancelPendingDKN(currentUser.id) : await retryPendingDKN(currentUser.id); if (recoveryScope.current === scope) { setPending(null); setIsUncertain(false); refreshStudentRoster(); showToast(result?.status === 'dibatalkan' ? 'Impor DKN dibatalkan. Data Leger dimuat ulang.' : 'Impor DKN tersimpan. Data Leger dimuat ulang.', 'success'); onClose(); } }
+    try {
+      const result = mode === 'check' ? await checkPendingDKN(currentUser.id) : mode === 'cancel' ? await cancelPendingDKN(currentUser.id) : await retryPendingDKN(currentUser.id);
+      if (recoveryScope.current === scope) {
+        setPending(null); setIsUncertain(false); refreshStudentRoster();
+        const saved = result?.hasil || result;
+        if (Array.isArray(saved?.failed) && saved.failed.length) {
+          setImportResult(saved); setParsedData([]);
+          showToast(`${saved.updated} diperbarui, ${saved.skipped} dilewati, ${saved.failed.length} gagal.`, 'warning');
+        } else {
+          showToast(result?.status === 'dibatalkan' ? 'Impor DKN dibatalkan. Data Leger dimuat ulang.' : 'Impor DKN tersimpan. Data Leger dimuat ulang.', 'success'); onClose();
+        }
+      }
+    }
     catch (error) { if (recoveryScope.current === scope) showToast(error.status === 404 ? 'Hasil belum tersedia. Proses mungkin masih berjalan atau belum diterima.' : error.message, 'warning'); }
     finally { applying.current = false; if (recoveryScope.current === scope) setIsApplying(false); }
   };
@@ -66,6 +79,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
     setFileName(file.name);
     setParsedData([]);
     setInvalidRows([]);
+    setImportResult(null);
     setIsProcessing(true);
 
     const reader = new FileReader();
@@ -161,7 +175,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
       return;
     }
     if (!rosterAvailable) { showToast('Daftar siswa kelas tujuan belum tersedia. Muat ulang dan periksa kelas.', 'warning'); return; }
-    if (identityErrors.length) { showToast('Perbaiki seluruh kesalahan identitas yang tercantum sebelum mengimpor.', 'warning'); return; }
+    if (onImport && identityErrors.length) { showToast('Perbaiki seluruh kesalahan identitas yang tercantum sebelum mengimpor.', 'warning'); return; }
     if (parsedData.length === 0) {
       showToast('Belum ada data nilai yang diparsing.', 'warning');
       return;
@@ -175,6 +189,10 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         const result = await importDknScores(selectedClass, selectedMapel, parsedData);
         if (result === 'uncertain') { setIsUncertain(true); try { setPending(await readPendingDKN(currentUser.id)); } catch (error) { setPendingError(error.message); } return; }
         if (!result) return;
+        const failed = [...(result.failed || []), ...invalidRows.map(item => ({ row_number: item.row, nis: item.nis, error: item.reason }))];
+        setImportResult({ ...result, failed });
+        setParsedData([]);
+        if (failed.length) return;
       }
       onClose();
     } catch (error) {
@@ -307,8 +325,13 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
 
         {/* Kesalahan identitas menghentikan seluruh impor, nilai tidak valid tetap dilaporkan terpisah. */}
         {fileName && !isProcessing && !rosterAvailable && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Daftar siswa kelas tujuan belum tersedia. Pilih kelas yang memiliki data, atau muat ulang halaman sebelum memeriksa file.</p>}
+        {importResult && <section role="status" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs">
+          <p className="font-bold">{importResult.updated} diperbarui · {importResult.skipped} identik dilewati · {importResult.failed.length} gagal</p>
+          <ul className="mt-2 max-h-52 overflow-auto space-y-2 text-rose-800">{importResult.failed.map((item, index) => <li key={`${item.row_number}-${index}`}>Baris {item.row_number} · NIS {item.nis || '-'}: {item.error}</li>)}</ul>
+          <p className="mt-2">Perbaiki baris gagal lalu pilih kembali file. Nilai identik yang sudah tersimpan akan dilewati.</p>
+        </section>}
         {identityErrors.length > 0 && <section role="alert" className="overflow-hidden rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-900">
-          <div className="space-y-1 p-3"><p className="font-bold">{identityErrors.length} baris memiliki masalah identitas — impor dihentikan</p><p>Perbaiki semua baris pada file lalu pilih kembali file tersebut. Nomor baris mengacu pada lembar pertama.</p></div>
+          <div className="space-y-1 p-3"><p className="font-bold">{identityErrors.length} baris memiliki masalah identitas</p><p>{onImport ? 'Perbaiki identitas sebelum memasukkan nilai ke draft.' : 'Baris yang valid tetap diproses; hasil pemeriksaan server ditampilkan setelah impor.'} Nomor baris mengacu pada lembar pertama.</p></div>
           <div className="max-h-52 overflow-auto border-t border-rose-200"><table className="w-full min-w-[550px] text-left"><thead className="sticky top-0 bg-rose-100"><tr><th className="p-2">Baris Excel</th><th className="p-2">NIS</th><th className="p-2">Nama pada file</th><th className="p-2">Masalah</th></tr></thead><tbody>{identityErrors.map((item, index) => <tr key={`${item.row}-${index}`} className="border-t border-rose-100"><td className="p-2 font-bold">{item.row}</td><td className="p-2 font-mono">{item.nis || 'Kosong'}</td><td className="p-2">{item.nama || 'Kosong'}</td><td className="p-2">{item.reason}</td></tr>)}</tbody></table></div>
         </section>}
         {/* Preview Hasil Parsing */}
@@ -406,7 +429,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
           </button>
           <button data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={catalogBlocked || parsedData.length === 0 || isProcessing || isApplying || isUncertain || pendingLoading || Boolean(pendingError) || !rosterAvailable || identityErrors.length > 0}
+            disabled={catalogBlocked || parsedData.length === 0 || isProcessing || isApplying || isUncertain || pendingLoading || Boolean(pendingError) || !rosterAvailable || Boolean(onImport && identityErrors.length > 0)}
             onClick={handleApplyImport}
           data-tooltip={onImport ? 'Masukkan ke Draf' : 'Terapkan ke Leger'}
           aria-label={onImport ? 'Masukkan ke Draf' : 'Terapkan ke Leger'}

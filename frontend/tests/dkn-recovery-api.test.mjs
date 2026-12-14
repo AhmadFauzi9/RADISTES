@@ -21,7 +21,7 @@ test('impor DKN mengirim identitas dan nilai yang sama', async t => {
   const previous = globalThis.fetch; t.after(() => { globalThis.fetch = previous; });
   let request;
   globalThis.fetch = async (url,options) => {
-    if (url.endsWith('kapabilitas-operasi-siswa')) return Response.json({idempotensi_dkn:1});
+    if (url.endsWith('kapabilitas-operasi-siswa')) return Response.json({idempotensi_dkn:1,impor_baris_parsial:1});
     request = {url,...options}; return Response.json({ok:true});
   };
   assert.equal((await importDKNOnce(3,4,rows,key)).ok,true);
@@ -32,6 +32,6 @@ test('impor DKN mengirim identitas dan nilai yang sama', async t => {
 
 test('respons tanpa bukti hasil tidak dianggap berhasil', async t => {
   const previous = globalThis.fetch; t.after(() => { globalThis.fetch = previous; });
-  globalThis.fetch = async url => url.endsWith('kapabilitas-operasi-siswa') ? Response.json({idempotensi_dkn:1}) : Response.json({});
+  globalThis.fetch = async url => url.endsWith('kapabilitas-operasi-siswa') ? Response.json({idempotensi_dkn:1,impor_baris_parsial:1}) : Response.json({});
   await assert.rejects(importDKNOnce(3,4,rows,key), /belum pasti/);
 });

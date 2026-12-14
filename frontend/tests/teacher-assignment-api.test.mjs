@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveSubjectTeacherAssignments, teacherMutationOnce, readInactiveTeachers } from '../src/lib/authApi.js';
 
+test('impor parsial memerlukan dukungan server dan mengirim flag impor', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  let supported = false;
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({url, ...options});
+    return new Response(JSON.stringify(String(url).includes('kapabilitas')
+      ? {idempotensi_guru:1, impor_guru_parsial:supported?1:0}
+      : {ok:true, ditambahkan:1, dilewati:1, gagal:[]}), {status:200});
+  };
+  try {
+    const args = ['2026/2027','GANJIL',[], '', '', undefined, null, null, true];
+    await assert.rejects(teacherMutationOnce('penugasan', args, 'd'.repeat(32)), /Jalankan ulang backend/);
+    assert.equal(calls.some(call=>call.method==='POST'), false);
+    supported=true;
+    const result = await teacherMutationOnce('penugasan', args, 'e'.repeat(32));
+    assert.equal(JSON.parse(calls.find(call=>call.method==='POST').body).impor, true);
+    assert.equal(result.dilewati, 1);
+  } finally { globalThis.fetch=previous; }
+});
+
 test('hapus guru beserta penugasan memerlukan kapabilitas baru dan mengikat pilihan pada permintaan', async () => {
  const original=globalThis.fetch;const calls=[];let supported=false;
  globalThis.fetch=async(url,options={})=>{calls.push({url,...options});return new Response(JSON.stringify(String(url).includes('kapabilitas')?{idempotensi_guru:1,hapus_guru_dan_penugasan:supported?1:0}:{ok:true}),{status:200})};

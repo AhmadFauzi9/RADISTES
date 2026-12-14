@@ -8,7 +8,7 @@ Untuk wali yang juga mengajar, ikuti [Alur Wali Kelas ke Guru Mapel](07-guru-map
 
 **Keputusan pemilik:** perubahan penugasan yang belum disimpan tidak disimpan atau dibawa saat pengguna berpindah menu, halaman, periode, atau sesi. Perbandingan data terbaru berlaku selama modal masih terbuka pada konteks asal. Penyimpanan yang sudah dimulai mengikuti rencana modal loading dan penanganan idempotensi; permintaan yang telah diterima server mungkin tersimpan pada periode asal. Penyesuaian menyeluruh belum diverifikasi.
 
-**Keputusan pemilik:** saat terjadi konflik penugasan antarsesi, sediakan **Lihat Data Terbaru** dan perbandingan dengan pilihan Admin yang belum disimpan. Admin memeriksa dan menentukan kembali sebelum menyimpan; impor beberapa kelas mengikuti keputusan impor parsial. Fitur perbandingan dan impor parsial belum tersedia; server saat ini masih membatalkan kiriman yang berkonflik.
+**Keputusan pemilik:** saat terjadi konflik penugasan antarsesi, sediakan **Lihat Data Terbaru** dan perbandingan dengan pilihan Admin yang belum disimpan. Admin memeriksa dan menentukan kembali sebelum menyimpan. Impor memproses baris valid dan melaporkan baris berkonflik; relasi identik dilewati tanpa ditulis ulang. Simpan biasa tetap menolak keseluruhan kiriman yang berkonflik. Lihat [pemeriksaan impor](../pemeriksaan-impor.md).
 
 **Keputusan pemilik:** satu guru hanya boleh menjadi Wali untuk satu rombel dalam satu periode. Penugasan ganda harus ditolak dan data lama yang ganda diperiksa Admin. Aturan ini belum diterapkan dan diuji secara menyeluruh; saat ini antarmuka masih dapat menggunakan rombel pertama jika server mengembalikan beberapa rombel.
 

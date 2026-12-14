@@ -14,6 +14,8 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
   const [isReading, setIsReading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+  const [readErrors, setReadErrors] = useState([]);
 
   async function readFile(event) {
     const file = event.target.files[0];
@@ -22,9 +24,14 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
     setFileName(file.name);
     setEntries([]);
     setError('');
+    setResult(null);
+    setReadErrors([]);
     setIsReading(true);
     try {
-      const rows = readStudentBiodataRows(XLSX, await file.arrayBuffer());
+      const failures = [];
+      const rows = readStudentBiodataRows(XLSX, await file.arrayBuffer(), item => failures.push(item));
+      setReadErrors(failures);
+      if (failures.length) setResult({ updated: 0, skipped: 0, failed: failures });
       setEntries(rows);
       if (!rows.length) setError('Belum ada kolom biodata yang diisi di file ini.');
     } catch (failure) {
@@ -38,7 +45,15 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
     event.preventDefault();
     if (isReading || isSaving || uncertain || !entries.length) return;
     setIsSaving(true);
-    try { if (await onImport(entries)) { showToast(`Biodata ${entries.length} siswa berhasil diperbarui.`, 'success'); onClose(); } }
+    try {
+      const saved = await onImport(entries);
+      if (!saved) return;
+      if (saved === true) { onClose(); return; }
+      setResult({ ...saved, failed: [...readErrors, ...saved.failed] });
+      const failedRows = new Set((saved.failed || []).map(item => item.row_number));
+      setEntries(previous => previous.filter(item => failedRows.has(item.rowNumber)));
+      showToast(`${saved.updated} biodata diperbarui, ${saved.skipped} identik dilewati, ${saved.failed.length} gagal.`, saved.failed.length ? 'warning' : 'success');
+    }
     finally { setIsSaving(false); }
   }
 
@@ -67,6 +82,10 @@ export default function ImportStudentBiodataModal({ students, onImport, onClose,
           </label>
         </div>
         {error && <p role="alert" className="text-rose-700">{error}</p>}
+        {result && <section role="status" className="rounded-xl border border-slate-200 p-3">
+          <p>{result.updated} diperbarui · {result.skipped} identik dilewati · {result.failed.length} gagal</p>
+          <ul className="mt-2 max-h-52 overflow-auto space-y-2 text-rose-700">{result.failed.map((item, index) => <li key={`${item.row_number}-${index}`}>Baris {item.row_number} · NIS {item.nis || 'kosong'} · Kelas {item.rombel || '-'}: {item.error}</li>)}</ul>
+        </section>}
         {uncertain && <p role="alert" className="text-amber-800">Hasil belum pasti. Tutup modal, muat ulang, dan periksa biodata siswa sebelum mencoba lagi.</p>}
         {isSaving && <p role="status" className="text-slate-600">Mengimpor biodata siswa...</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">

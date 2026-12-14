@@ -37,8 +37,11 @@ type StudentImportFailure struct {
 }
 type StudentImportResult struct {
 	Imported int                    `json:"imported"`
+	Skipped  int                    `json:"skipped"`
 	Failed   []StudentImportFailure `json:"failed"`
 }
+
+var errImportUnchanged = errors.New("data impor identik sudah tersedia")
 
 // Each row is committed independently so a failed row does not undo another.
 func ImportStudents(ctx context.Context, db *sql.DB, year, semester string, rows []StudentImportRow) (StudentImportResult, error) {
@@ -66,7 +69,12 @@ func ImportStudents(ctx context.Context, db *sql.DB, year, semester string, rows
 			return result, nil
 		}
 		row.Year, row.Semester = year, semester
-		if err = addStudentTx(ctx, tx, row.StudentInput); err != nil {
+		if err = addStudentTx(ctx, tx, row.StudentInput, true); errors.Is(err, errImportUnchanged) {
+			_ = tx.Rollback()
+			result.Imported++
+			result.Skipped++
+			continue
+		} else if err != nil {
 			_ = tx.Rollback()
 			var invalid StudentInputError
 			if errors.As(err, &invalid) {
@@ -108,7 +116,7 @@ func AddStudent(ctx context.Context, db *sql.DB, input StudentInput) error {
 	return tx.Commit()
 }
 
-func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput) error {
+func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput, importing ...bool) error {
 	input.NIS = strings.TrimSpace(input.NIS)
 	input.NISN = strings.TrimSpace(input.NISN)
 	input.Name = strings.TrimSpace(input.Name)
@@ -121,6 +129,23 @@ func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput) error {
 		return studentInputError("Periksa NIS, NISN, nama, jenis kelamin, kelas, tahun ajaran, dan semester.")
 	}
 	var err error
+	if len(importing) > 0 && importing[0] {
+		var existingName, gender, class, note string
+		var nisn sql.NullString
+		err = tx.QueryRowContext(ctx, `SELECT s.nama,COALESCE(s.lp,''),s.nisn,r.kode,s.keterangan FROM siswa s JOIN keanggotaan_rombel k ON k.siswa_id=s.id AND k.aktif=TRUE JOIN rombel r ON r.id=k.rombel_id JOIN periode_penilaian p ON p.id=k.periode_id JOIN tahun_ajaran ta ON ta.id=p.tahun_ajaran_id WHERE BINARY s.nis=BINARY ? AND ta.nama=? AND p.semester=? AND p.jenis='STS' FOR UPDATE`, input.NIS, input.Year, input.Semester).Scan(&existingName, &gender, &nisn, &class, &note)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			if existingName != input.Name || (input.Gender != "" && gender != input.Gender) || (input.NISN != "" && nisn.String != input.NISN) || (input.Note != "" && note != input.Note) {
+				return studentInputError("NIS sudah terdaftar dengan identitas berbeda; periksa data siswa sebelum melanjutkan.")
+			}
+			if class != input.Class {
+				return studentInputError("Siswa sudah terdaftar pada kelas lain di periode ini.")
+			}
+			return errImportUnchanged
+		}
+	}
 	var yearID, masterID uint64
 	if err = tx.QueryRowContext(ctx, "SELECT id FROM tahun_ajaran WHERE nama=? FOR UPDATE", input.Year).Scan(&yearID); errors.Is(err, sql.ErrNoRows) {
 		return studentInputError("Tahun ajaran tidak tersedia.")

@@ -95,7 +95,11 @@ func CompleteIdempotentOperation(ctx context.Context, tx *sql.Tx, operation Idem
 	if err := operation.validate(); err != nil {
 		return err
 	}
-	if len(result) == 0 || len(result) > 65536 || !json.Valid(result) {
+	limit := 65536
+	if operation.Kind == "guru.penugasan" || operation.Kind == "siswa.impor_biodata" || operation.Kind == "leger.impor_dkn" {
+		limit = 1 << 20
+	}
+	if len(result) == 0 || len(result) > limit || !json.Valid(result) {
 		return errors.New("hasil proses tidak valid")
 	}
 	hash := sha256.Sum256(operation.Payload)

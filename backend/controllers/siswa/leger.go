@@ -149,17 +149,12 @@ func (c Controller) ImportDKNOnce(w http.ResponseWriter, r *http.Request, a mode
 	if !helper.ReadJSON(w, r, 1<<20, &input) {
 		return
 	}
-	for _, row := range input.Rows {
-		if row.Revision == nil {
-			helper.Problem(w, http.StatusBadRequest, "Revisi setiap nilai wajib diisi.")
-			return
-		}
-	}
-	if err = services.CorrectLedgerBatchOnce(r.Context(), c.DB, a, period, class, input.Rows, r.Header.Get("Idempotency-Key")); err != nil {
+	result, err := services.ImportLedgerPartialOnce(r.Context(), c.DB, a, period, class, input.Rows, r.Header.Get("Idempotency-Key"))
+	if err != nil {
 		gradeFailure(w, err)
 		return
 	}
-	helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+	helper.JSON(w, http.StatusOK, result)
 }
 
 func (c Controller) SaveReportSupport(w http.ResponseWriter, r *http.Request, a models.Account) {

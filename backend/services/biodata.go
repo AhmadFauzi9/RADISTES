@@ -142,6 +142,7 @@ func importBiodataTx(ctx context.Context, tx *sql.Tx, a models.Account, periodeI
 
 	// Use a consistent write order when two imports touch the same students.
 	sort.Slice(updates, func(i, j int) bool { return updates[i].studentID < updates[j].studentID })
+	updated := 0
 	for _, u := range updates {
 		if err := lockStudentIdentityScopes(ctx, tx, u.studentID, u.rombelID); err != nil {
 			var inputErr StudentInputError
@@ -164,13 +165,22 @@ func importBiodataTx(ctx context.Context, tx *sql.Tx, a models.Account, periodeI
 			}
 			return 0, err
 		}
+		fields := u.row.Biodata
+		var identical bool
+		if err := tx.QueryRowContext(ctx, `SELECT (? IS NULL OR BINARY tempat_lahir=BINARY ?) AND (? IS NULL OR COALESCE(DATE_FORMAT(tanggal_lahir,'%Y-%m-%d'),'')=?) AND (? IS NULL OR BINARY nama_orang_tua=BINARY ?) FROM siswa WHERE id=?`, fields.TempatLahir, fields.TempatLahir, fields.TanggalLahir, fields.TanggalLahir, fields.NamaOrangTua, fields.NamaOrangTua, u.studentID).Scan(&identical); err != nil {
+			return 0, err
+		}
+		if identical {
+			continue
+		}
 		if err := models.UpdateBiodata(ctx, tx, u.studentID, u.row.Biodata); err != nil {
 			return 0, err
 		}
 		if err := syncLockedStudentIdentity(ctx, tx, u.studentID); err != nil {
 			return 0, err
 		}
+		updated++
 	}
 
-	return len(updates), nil
+	return updated, nil
 }

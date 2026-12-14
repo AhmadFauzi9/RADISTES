@@ -74,6 +74,7 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 		ExpectedIDs    *[]uint64             `json:"penugasan_asal_ids,omitempty"`
 		Name           *string               `json:"nama,omitempty"`
 		SchoolCode     *string               `json:"kode_kurikulum,omitempty"`
+		Import         bool                  `json:"impor,omitempty"`
 	}
 	if !helper.ReadJSON(w, r, 1<<20, &input) {
 		return
@@ -82,6 +83,19 @@ func (c Controller) SaveSubjectTeacherAssignments(w http.ResponseWriter, r *http
 	op, err := teacherOperation(r, account, "guru.penugasan", input)
 	if err != nil {
 		studentFailure(w, err)
+		return
+	}
+	if input.Import {
+		if input.ReplaceTeacher != "" || input.ReplaceSubject != "" || input.Name != nil || input.SchoolCode != nil {
+			helper.Problem(w, http.StatusUnprocessableEntity, "Impor tidak dapat mengganti penugasan atau identitas melalui formulir edit.")
+			return
+		}
+		result, importErr := services.ImportMapelAssignments(r.Context(), c.DB, input.Year, input.Semester, input.Rows, op)
+		if importErr != nil {
+			studentFailure(w, importErr)
+			return
+		}
+		helper.JSON(w, http.StatusOK, result)
 		return
 	}
 	err = services.SaveMapelAssignmentsCheckedWithIdentity(r.Context(), c.DB, input.Year, input.Semester, input.Rows, input.ReplaceTeacher, input.ReplaceSubject, input.ExpectedIDs, services.TeacherIdentityInput{Name: input.Name, SchoolCode: input.SchoolCode}, op)

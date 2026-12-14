@@ -59,7 +59,7 @@ func teacherNameIdentity(name string) string {
 		}
 	}
 	// Word boundaries in school exports may differ, e.g. Nugroheti/Nugro Heti.
-	return strings.Join(words, "")
+	return strings.NewReplacer("'", "", "’", "", "‘", "", "ʼ", "", "`", "").Replace(strings.Join(words, ""))
 }
 
 type MapelInput struct {
@@ -472,7 +472,7 @@ func resolveMapelTeacher(ctx context.Context, tx *sql.Tx, row MapelInput, allowR
 		}
 		if name != row.Name {
 			if !allowRename && teacherNameIdentity(name) != teacherNameIdentity(row.Name) {
-				return 0, &WaliInputError{Message: "Nama tidak sesuai dengan guru yang dipilih."}
+				return 0, &WaliInputError{Message: fmt.Sprintf("Nama kiriman %q tidak cocok dengan guru yang dipilih %q (ID %d). Periksa pemetaan kode kurikulum %s dan identitas guru.", row.Name, name, id, row.Code)}
 			}
 			if !allowRename {
 				goto account

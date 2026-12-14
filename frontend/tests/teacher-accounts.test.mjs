@@ -13,6 +13,8 @@ test('gelar, awalan Haji dan variasi singkatan Muhammad memakai identitas nama y
   assert.notEqual(teacherNameIdentity('Guru Sholihah'), teacherNameIdentity('Guru Sholehah'));
   assert.equal(teacherNameIdentity('Ahmad, Fauzi'), 'ahmad,fauzi');
   assert.equal(teacherNameIdentity('Eko Dewi Nugro Heti, S.Pd'), teacherNameIdentity('EKO DEWI NUGROHETI, S.Pd.'));
+  assert.equal(teacherNameIdentity("JAZILATUN NA'IMAH, S.Pd"), teacherNameIdentity('Jazilatun Naimah, S.Pd'));
+  assert.equal(teacherNameIdentity('Jazilatun Na’imah'), teacherNameIdentity('Jazilatun Naimah'));
   assert.notEqual(teacherNameIdentity('Eko Dewi Nigro Heti'), teacherNameIdentity('Eko Dewi Nugroheti'));
 });
 

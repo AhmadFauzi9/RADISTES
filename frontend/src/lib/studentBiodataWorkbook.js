@@ -48,7 +48,7 @@ function parseBirthDate(XLSX, value, date1904) {
   return date.toISOString().slice(0, 10);
 }
 
-export function readStudentBiodataRows(XLSX, buffer) {
+export function readStudentBiodataRows(XLSX, buffer, onRowError) {
   const workbook = XLSX.read(buffer);
   const sheet = workbook.Sheets[sheetName] ?? workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('Lembar biodata tidak ditemukan.');
@@ -68,7 +68,12 @@ export function readStudentBiodataRows(XLSX, buffer) {
     if (String(orangTua).trim()) details.namaOrangTua = String(orangTua).trim();
     if (String(tanggal).trim()) {
       const date = parseBirthDate(XLSX, tanggal, Boolean(workbook.Workbook?.WBProps?.date1904));
-      if (!date) throw new Error(`Baris ${rowNumber}: tanggal lahir tidak valid. Gunakan DD/MM/YYYY atau YYYY-MM-DD.`);
+      if (!date) {
+        const error = `Tanggal lahir tidak valid. Gunakan DD/MM/YYYY atau YYYY-MM-DD.`;
+        if (!onRowError) throw new Error(`Baris ${rowNumber}: ${error}`);
+        onRowError({ row_number: rowNumber, nis: String(rawNis), rombel: String(rombel), error });
+        return [];
+      }
       details.tanggalLahir = date;
     }
     if (!Object.keys(details).length) return [];
@@ -76,7 +81,11 @@ export function readStudentBiodataRows(XLSX, buffer) {
     const nisCell = sheet[XLSX.utils.encode_cell({ c: columns[0], r: rowNumber - 1 })];
     const nis = String(typeof rawNis === 'number' && nisCell ? XLSX.utils.format_cell(nisCell) : rawNis).trim();
     const classId = String(rombel).trim().toUpperCase();
-    if (!nis || !classId) throw new Error(`Baris ${rowNumber}: isi NIS dan rombel siswa.`);
+    if (!nis || !classId) {
+      if (!onRowError) throw new Error(`Baris ${rowNumber}: isi NIS dan rombel siswa.`);
+      onRowError({ row_number: rowNumber, nis, rombel: classId, error: 'Isi NIS dan rombel siswa.' });
+      return [];
+    }
     return [{ classId, nis, details, rowNumber }];
   });
 }

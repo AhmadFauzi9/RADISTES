@@ -380,7 +380,6 @@ export default function MasterKelasPage() {
     try {
       const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const sheet = book.Sheets[book.SheetNames[0]];
-      const existing = new Set(allClasses.map((item) => item.id));
       const seen = new Set();
       const rows = [];
       const errors = [];
@@ -417,12 +416,8 @@ export default function MasterKelasPage() {
         if (!code) return;
         if (!code || !/^[789][A-Z]$/.test(code)) {
           errors.push(`Baris ${row}: kelas harus berbentuk 7A–9Z.`);
-        } else if (existing.has(code)) {
-          errors.push(`Baris ${row}: kelas ${code} sudah ada di Master Kelas.`);
         } else if (seen.has(code)) {
-          errors.push(
-            `Baris ${row}: kelas ${code} tercantum lebih dari sekali.`,
-          );
+          return;
         } else {
           seen.add(code);
           rows.push({ row, code });
@@ -450,29 +445,37 @@ export default function MasterKelasPage() {
     setClassImporting(true);
     const failed = [...classImportErrors];
     let saved = 0;
+    let skipped = 0;
     try {
       for (let index = 0; index < classImportRows.length; index += 6) {
         const batch = classImportRows.slice(index, index + 6);
         const results = await Promise.allSettled(
           batch.map((item) =>
-            addMasterClass(year, item.code, newOperationKey()),
+            addMasterClass(year, item.code, newOperationKey(), true),
           ),
         );
         results.forEach((result, offset) => {
           const item = batch[offset];
-          if (result.status === "fulfilled") saved += 1;
+          if (result.status === "fulfilled") {
+            if (result.value?.skipped) skipped += 1;
+            else saved += 1;
+          }
           else
             failed.push(
               `Baris ${item.row} (${item.code}): ${result.reason?.message || "Penyimpanan gagal."}`,
             );
         });
+        if (results.some(result => result.status === "rejected" && (!result.reason?.status || result.reason.status === 408 || result.reason.status >= 500))) {
+          classImportRows.slice(index + batch.length).forEach(item => failed.push(`Baris ${item.row} (${item.code}): belum diproses karena hasil kiriman sebelumnya belum pasti. Periksa data lalu unggah ulang.`));
+          break;
+        }
       }
       refreshMasterClasses();
       setClassImportRows([]);
       setClassImportErrors(failed);
       if (!failed.length) setClassImportOpen(false);
       showToast(
-        `${saved} kelas berhasil diimpor; ${failed.length} baris gagal.`,
+        `${saved} kelas ditambahkan; ${skipped} sudah tersedia; ${failed.length} baris gagal.`,
         failed.length ? "warning" : "success",
       );
     } finally {

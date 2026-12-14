@@ -54,8 +54,9 @@ func (c Controller) AddMasterClass(w http.ResponseWriter, r *http.Request, accou
 		return
 	}
 	var input struct {
-		Year string `json:"tahun_ajaran"`
-		Code string `json:"kode"`
+		Year   string `json:"tahun_ajaran"`
+		Code   string `json:"kode"`
+		Import bool   `json:"impor,omitempty"`
 	}
 	if !helper.ReadJSON(w, r, 4096, &input) {
 		return
@@ -68,6 +69,15 @@ func (c Controller) AddMasterClass(w http.ResponseWriter, r *http.Request, accou
 	}
 	if r.Header.Get("Idempotency-Key") == "" {
 		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
+		return
+	}
+	if input.Import {
+		result, err := services.ImportMasterClassOnce(r.Context(), c.DB, account.ID, r.Header.Get("Idempotency-Key"), input.Year, input.Code)
+		if err != nil {
+			studentFailure(w, err)
+			return
+		}
+		helper.JSON(w, http.StatusOK, result)
 		return
 	}
 	err := services.AddMasterClassOnce(r.Context(), c.DB, account.ID, r.Header.Get("Idempotency-Key"), input.Year, input.Code)

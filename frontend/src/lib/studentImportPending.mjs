@@ -277,6 +277,7 @@ export async function continueStudentImport(accountId, onProgress = () => {}) {
         ...record,
         next: record.next + 1,
         imported: record.imported + result.imported,
+        skipped: (record.skipped || 0) + (result.skipped || 0),
         failed: [...record.failed, ...result.failed],
       };
       await transact(accountId, "readwrite", (store, key) =>
@@ -357,6 +358,7 @@ export async function stopPendingStudentImport(accountId) {
         ...record,
         next: record.next + 1,
         imported: record.imported + result.imported,
+        skipped: (record.skipped || 0) + (result.skipped || 0),
         failed: [...record.failed, ...result.failed, ...unfinished],
       };
       await transact(accountId, "readwrite", (store, key) =>

@@ -179,8 +179,7 @@ export default function DataSiswaPage() {
     }
     setSaving(true);
     try {
-      if (checkOnly) await checkPendingStudentOperation(accountId);
-      else await retryPendingStudentOperation(accountId);
+      const outcome = checkOnly ? await checkPendingStudentOperation(accountId) : await retryPendingStudentOperation(accountId);
       const remaining = await readPendingStudentOperation(accountId);
       if (accountIdRef.current !== accountId) return;
       setPendingStudent(remaining);
@@ -190,7 +189,10 @@ export default function DataSiswaPage() {
       setBulkEdit(false);
       setRosterVersion((value) => value + 1);
       refreshStudentRoster();
-      showToast("Proses siswa selesai. Data dimuat ulang.", "success");
+      const summary = outcome?.hasil || outcome;
+      if (Array.isArray(summary?.failed) && summary.failed.length) {
+        await dialog.open({ title: "Hasil Impor Biodata", message: `${summary.updated} diperbarui · ${summary.skipped} dilewati · ${summary.failed.length} gagal\n\n${summary.failed.map(item => `Baris ${item.row_number} · NIS ${item.nis || '-'} · Kelas ${item.rombel || '-'}: ${item.error}`).join('\n')}`, confirmLabel: "Tutup" });
+      } else showToast("Proses siswa selesai. Data dimuat ulang.", "success");
     } catch (error) {
       showToast(
         error.status === 404
@@ -690,13 +692,13 @@ export default function DataSiswaPage() {
       },
     }));
     try {
-      await startStudentOperation(currentUser.id, "impor-biodata", [
+      const result = await startStudentOperation(currentUser.id, "impor-biodata", [
         periodId,
         rows,
       ]);
       setRosterVersion((value) => value + 1);
       refreshStudentRoster();
-      return true;
+      return result;
     } catch (error) {
       reportWriteFailure(error);
       return false;

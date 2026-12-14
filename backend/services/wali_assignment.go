@@ -287,6 +287,18 @@ func saveWaliAssignments(ctx context.Context, db *sql.DB, periodID uint64, year,
 		}
 		assignments = append(assignments, resolved{classID: classID, teacherID: teacherID, row: i + 1, phone: input.Telepon})
 	}
+	// Identical imports retain the existing relationship and contact untouched.
+	changed := assignments[:0]
+	for _, assignment := range assignments {
+		var identical bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM penugasan_wali w LEFT JOIN kontak_guru k ON k.guru_id=w.guru_id WHERE w.periode_id=? AND w.rombel_id=? AND w.guru_id=? AND COALESCE(k.telepon,'')=?)`, periodID, assignment.classID, assignment.teacherID, assignment.phone).Scan(&identical); err != nil {
+			return nil, err
+		}
+		if !identical {
+			changed = append(changed, assignment)
+		}
+	}
+	assignments = changed
 	// Remove only assignments for the classes explicitly included, permitting swaps.
 	for _, assignment := range assignments {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM penugasan_wali WHERE periode_id=? AND rombel_id=?", periodID, assignment.classID); err != nil {

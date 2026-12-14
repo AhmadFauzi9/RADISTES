@@ -78,6 +78,28 @@ func AddMasterClassOnce(ctx context.Context, db *sql.DB, accountID uint64, key, 
 	})
 }
 
+func ImportMasterClassOnce(ctx context.Context, db *sql.DB, accountID uint64, key, year, code string) (ImportBatchResult, error) {
+	payload, err := json.Marshal(struct {
+		Year   string `json:"year"`
+		Code   string `json:"code"`
+		Import bool   `json:"impor"`
+	}{year, code, true})
+	if err != nil {
+		return ImportBatchResult{}, err
+	}
+	return importBatchOnce(ctx, db, IdempotentOperation{AccountID: accountID, Key: key, Kind: "master_kelas.tambah", Payload: payload}, 1, func(tx *sql.Tx, index int) (bool, ImportRowFailure, error) {
+		var exists bool
+		if e := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM master_kelas WHERE kode=?)", code).Scan(&exists); e != nil {
+			return false, ImportRowFailure{}, e
+		}
+		if exists {
+			return false, ImportRowFailure{}, nil
+		}
+		_, e := tx.ExecContext(ctx, "INSERT INTO master_kelas(kode) VALUES(?) ON DUPLICATE KEY UPDATE kode=kode", code)
+		return e == nil, ImportRowFailure{}, e
+	})
+}
+
 func DeleteMasterClassOnce(ctx context.Context, db *sql.DB, accountID uint64, key, id string) error {
 	return masterMutation(ctx, db, accountID, key, "master_kelas.hapus", id, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `DELETE FROM master_kelas WHERE id=? AND NOT EXISTS (SELECT 1 FROM rombel WHERE rombel.kode=master_kelas.kode)`, id)

@@ -318,6 +318,11 @@ export async function teacherMutationOnce(kind, args, key) {
     throw e;
   }
   let path, method, body;
+  if (kind === "penugasan" && args[8] === true && capability.impor_guru_parsial !== 1) {
+    const error = new Error("Jalankan ulang backend terbaru agar impor dapat melewati data identik dan melanjutkan baris yang valid.");
+    error.status = 412;
+    throw error;
+  }
   if (kind === "tambah") {
     path = "/guru";
     method = "POST";
@@ -355,6 +360,7 @@ export async function teacherMutationOnce(kind, args, key) {
       penugasan_asal_ids: ids,
       ...(name !== null && { nama: name }),
       ...(schoolCode !== null && { kode_kurikulum: schoolCode }),
+      ...(args[8] === true && { impor: true }),
     };
   } else throw new Error("Jenis perubahan guru tidak valid.");
   const result = await authRequest(path, {
@@ -539,7 +545,7 @@ export function importDKNOnce(classId, periodId, rows, key) {
     const capability = await authRequest("/kapabilitas-operasi-siswa", {
       requiresSession: true,
     });
-    if (capability?.idempotensi_dkn !== 1) {
+    if (capability?.idempotensi_dkn !== 1 || capability?.impor_baris_parsial !== 1) {
       const error = new Error(
         "Server belum mendukung pemulihan impor DKN. Perbarui backend.",
       );
@@ -840,7 +846,7 @@ export async function studentMutationOnce(kind, args, key) {
       const capability = await authRequest("/kapabilitas-operasi-siswa", {
         requiresSession: true,
       });
-      if (capability?.idempotensi_siswa !== 1)
+      if (capability?.idempotensi_siswa !== 1 || (kind === "impor-biodata" && capability?.impor_baris_parsial !== 1))
         throw new Error("Kemampuan tidak tersedia");
     } catch {
       const error = new Error(
@@ -905,12 +911,12 @@ export function readMasterClasses(year, signal) {
   });
 }
 
-export function addMasterClass(year, code, key = newOperationKey()) {
+export function addMasterClass(year, code, key = newOperationKey(), importing = false) {
   return masterMutationOnce(
     (idempotencyKey) =>
       authRequest("/master-kelas", {
         method: "POST",
-        body: { tahun_ajaran: year, kode: code },
+        body: { tahun_ajaran: year, kode: code, ...(importing && {impor:true}) },
         requiresSession: true,
         idempotencyKey,
       }),

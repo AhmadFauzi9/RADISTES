@@ -83,7 +83,7 @@ func (c Controller) ImportBiodata(w http.ResponseWriter, r *http.Request, a mode
 		helper.Problem(w, http.StatusPreconditionRequired, "Identitas proses diperlukan. Perbarui aplikasi sebelum menyimpan.")
 		return
 	}
-	count, err := services.ImportBiodataOnce(r.Context(), c.DB, a.ID, key, periodeID, input.Rows)
+	result, err := services.ImportBiodataPartialOnce(r.Context(), c.DB, a.ID, key, periodeID, input.Rows)
 	var rowError *services.BiodataRowError
 	var inputError services.StudentInputError
 	switch {
@@ -96,6 +96,6 @@ func (c Controller) ImportBiodata(w http.ResponseWriter, r *http.Request, a mode
 	case err != nil:
 		helper.InternalError(w, "impor biodata", err)
 	default:
-		helper.JSON(w, http.StatusOK, map[string]int{"updated": count})
+		helper.JSON(w, http.StatusOK, result)
 	}
 }
