@@ -21,6 +21,15 @@ export default function NilaiTerbaikPage() {
   const sourceError = rosterError || (!classRanking && teachersError) || academicYearsError || masterClassError;
   const sourceReady = (classRanking || teachersLoaded) && academicYearsLoaded && masterClassesLoaded && Boolean(archivePeriodId);
   const rankingClassId = isWaliKelas ? currentUser?.kelasWali : selectedClassId;
+  const selectedLevel = allClasses.find(item => item.id === selectedClassId)?.tingkat || '';
+  const levels = [...new Set(allClasses.map(item => item.tingkat))].sort();
+  const sections = allClasses.filter(item => item.tingkat === selectedLevel);
+  function changeLevel(level) {
+    const previousSection = selectedClassId.slice(selectedLevel.length);
+    const classes = allClasses.filter(item => item.tingkat === level);
+    const next = classes.find(item => item.id.slice(level.length) === previousSection) || classes[0];
+    setSelectedClassId(next?.id || '');
+  }
   const rankingClasses = classRanking
     ? allClasses.filter(item => item.id === rankingClassId).map(item => ({ classId: item.id }))
     : assignments;
@@ -28,7 +37,20 @@ export default function NilaiTerbaikPage() {
     <section className="space-y-3">
       <div className="module-panel space-y-3"><ModuleHeading label="Hasil STS" title={classRanking ? 'Nilai Terbaik Kelas' : 'Tiga Nilai Terbaik per Mapel'}
         description={classRanking ? 'Tiga peringkat teratas dan daftar 10 besar berdasarkan jumlah seluruh mapel, sama dengan Leger dan Raport.' : 'Peringkat setiap mata pelajaran berdasarkan nilai akhir di Leger. Draft Setor Nilai yang belum dikirim belum termasuk.'} />
-        {isSuperAdmin && <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">Kelas<select aria-label="Kelas" className="module-control" value={selectedClassId} onChange={event => setSelectedClassId(event.target.value)}>{allClasses.map(item => <option key={item.id} value={item.id}>{item.id}</option>)}</select></label>}
+        {isSuperAdmin && <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
+          <label className="flex items-center gap-2">Kelas
+            <select aria-label="Kelas" className="module-control" value={selectedLevel} disabled={!masterClassesLoaded || Boolean(masterClassError) || !levels.length} onChange={event => changeLevel(event.target.value)}>
+              <option value="" disabled>Pilih kelas</option>
+              {levels.map(level => <option key={level} value={level}>{level}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">Bagian
+            <select aria-label="Bagian" className="module-control" value={sections.some(item => item.id === selectedClassId) ? selectedClassId : ''} disabled={!masterClassesLoaded || Boolean(masterClassError) || !sections.length} onChange={event => setSelectedClassId(event.target.value)}>
+              <option value="" disabled>Pilih bagian</option>
+              {sections.map(item => <option key={item.id} value={item.id}>{item.id.slice(selectedLevel.length)}</option>)}
+            </select>
+          </label>
+        </div>}
       </div>
       {sourceError && <DataLoadAlert onRetry={refreshRankingData}>Data penugasan, siswa atau nilai tidak dapat dimuat: {sourceError}.</DataLoadAlert>}
       {!sourceError && !sourceReady && <p role="status" className="module-panel text-xs text-slate-500">Data penugasan dan nilai periode aktif sedang dimuat atau belum tersedia.</p>}

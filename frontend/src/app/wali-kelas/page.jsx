@@ -11,6 +11,8 @@ import { readWaliPending, writeWaliPending, clearWaliPending } from '@/lib/waliP
 import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
+import RegisteredTeacherPicker from '@/components/wali/RegisteredTeacherPicker';
+import { selectedRegisteredTeacher } from '@/lib/registeredTeacherPicker.mjs';
 import { createExcelTemplate, downloadExcelWorkbook } from '@/lib/excelTemplate';
 import { waliExportRows } from '@/lib/teacherExport';
 import useAppDialog from '@/components/common/useAppDialog';
@@ -35,6 +37,9 @@ export default function WaliKelasPage() {
     updateSingleWaliKelas,
     bulkImportWaliKelas,
     refreshTeachers,
+    teachersList,
+    teachersLoaded,
+    teachersError,
     waliPresence,
     waliPresenceError,
     showToast
@@ -406,10 +411,12 @@ export default function WaliKelasPage() {
     e.preventDefault();
     if (!editingClass || !targetClass || editStale) return;
     const { id, wali, telp, targetClassId } = editingClass;
-    if (!wali.trim()) { showToast('Nama wali kelas wajib diisi.', 'warning'); return; }
+    if (!teachersLoaded || teachersError) { showToast('Daftar guru belum tersedia. Muat ulang sebelum menyimpan.', 'warning'); return; }
+    const teacher = selectedRegisteredTeacher(teachersList, editingClass.guruId, wali);
+    if (!teacher) { showToast('Pilih nama guru dari daftar. Jika belum terdaftar, tambahkan guru terlebih dahulu di menu Guru Mapel.', 'warning'); return; }
     if (addingWali) {
       if (targetClass.wali) { showToast('Kelas sudah memiliki wali. Gunakan tombol edit untuk mengubahnya.', 'warning'); return; }
-      const saved = await saveToServer([{ rombel: targetClassId, nama: wali.trim(), telepon: telp.trim(), hanya_kosong: true }], editBaseline.current);
+      const saved = await saveToServer([{ rombel: targetClassId, nama: teacher.nama, guru_id: teacher.id, telepon: telp.trim(), hanya_kosong: true }], editBaseline.current);
       if (saved) {
         if (saved.classes) applyServerClasses(saved.classes);
         else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
@@ -419,8 +426,8 @@ export default function WaliKelasPage() {
       }
       return;
     }
-    const rows = [{ rombel: targetClassId, nama: wali, telepon: telp?.trim() ?? '' }];
-    if (targetClassId !== id) rows.push({ rombel: id, nama: targetClass.wali || '', telepon: targetClass.telp || '' });
+    const rows = [{ rombel: targetClassId, nama: teacher.nama, guru_id: teacher.id, telepon: telp?.trim() ?? '' }];
+    if (targetClassId !== id) rows.push({ rombel: id, nama: targetClass.wali || '', guru_id: Number(targetClass.waliKode) || undefined, telepon: targetClass.telp || '' });
     const saved = await saveToServer(rows, editBaseline.current);
     if (saved) {
       if (updateSingleWaliKelas(id, wali, telp, targetClassId)) {
@@ -669,7 +676,8 @@ export default function WaliKelasPage() {
             onClick={() => {
               editBaseline.current = { classes: serverClasses, scope: scopeKey };
               setAddingWali(true);
-              setEditingClass({ id: '', targetLevel: '', targetClassId: '', wali: '', telp: '' });
+              refreshTeachers();
+              setEditingClass({ id: '', targetLevel: '', targetClassId: '', wali: '', telp: '', guruId: null });
             }}
             data-tooltip="Tambah Penugasan Wali Kelas"
             aria-label="Tambah Penugasan Wali Kelas"
@@ -838,7 +846,9 @@ export default function WaliKelasPage() {
                               targetClassId: cls.id,
                               wali: cls.wali || '',
                               telp: cls.telp || '',
+                              guruId: Number(cls.waliKode) || null,
                             });
+                            refreshTeachers();
                           }}
                           disabled={!waliReady || savingWali}
                           data-module-action data-action-tone="info"
@@ -957,18 +967,10 @@ export default function WaliKelasPage() {
                 )}
               </fieldset>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Nama Wali Kelas:</label>
-                <input
-                  type="text"
-                  disabled={savingWali}
-                  required
-                  value={editingClass.wali}
-                  onChange={(e) => setEditingClass({ ...editingClass, wali: e.target.value })}
-                  className="module-control w-full"
-                  placeholder="Nama guru wali kelas..."
-                />
-              </div>
+              <RegisteredTeacherPicker teachers={teachersList} value={editingClass.wali} disabled={savingWali}
+                loading={!teachersLoaded} error={teachersError} onReload={refreshTeachers}
+                onType={wali => setEditingClass(previous => ({ ...previous, wali, guruId: null }))}
+                onSelect={teacher => setEditingClass(previous => ({ ...previous, wali: teacher.nama, guruId: teacher.id }))} />
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Nomor Telepon / WhatsApp:</label>
@@ -993,7 +995,7 @@ export default function WaliKelasPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingWali || !waliReady || editStale}
+                  disabled={savingWali || !waliReady || editStale || !teachersLoaded || Boolean(teachersError)}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />

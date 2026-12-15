@@ -336,15 +336,24 @@ export default function DashboardPage() {
                     return { x: xFor(idx), y: yFor(val), val, hasAvg: Number.isFinite(numAvg), item };
                   });
 
-                  const toPolyline = (pts) => pts.map(p => `${p.x},${p.y}`).join(' ');
-                  const toArea = (pts) => {
+                  const toSmoothPath = (pts) => {
+                    if (!pts.length) return '';
+                    if (pts.length === 1) return `M ${pts[0].x},${pts[0].y}`;
+                    return pts.reduce((acc, pt, i) => {
+                      if (i === 0) return `M ${pt.x},${pt.y}`;
+                      const prev = pts[i - 1];
+                      const cx = (prev.x + pt.x) / 2;
+                      return `${acc} C ${cx},${prev.y} ${cx},${pt.y} ${pt.x},${pt.y}`;
+                    }, '');
+                  };
+                  const toSmoothArea = (pts) => {
                     if (!pts.length) return '';
                     const base = yFor(0);
-                    return `${pts[0].x},${base} ${toPolyline(pts)} ${pts[pts.length - 1].x},${base}`;
+                    return `${toSmoothPath(pts)} L ${pts[pts.length - 1].x},${base} L ${pts[0].x},${base} Z`;
                   };
 
                   return (
-                    <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                    <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                         <span className="font-bold text-slate-700">Grafik Kelengkapan &amp; Rata-rata Nilai per Kelas</span>
                         <div className="flex flex-wrap items-center gap-3 font-semibold text-slate-600">
@@ -367,19 +376,19 @@ export default function DashboardPage() {
                         >
                           <defs>
                             <linearGradient id="area-completion" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.28" />
-                              <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.02" />
+                              <stop offset="0%" stopColor="#6366f1" stopOpacity="0.22" />
+                              <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
                             </linearGradient>
                             <linearGradient id="area-average" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
-                              <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+                              <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
+                              <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
                             </linearGradient>
                           </defs>
                           {[0, 25, 50, 75, 100].map(tick => {
                             const y = yFor(tick);
                             return (
                               <g key={tick}>
-                                <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                                <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="#f1f5f9" strokeDasharray="3 3" />
                                 <text x={padLeft - 6} y={y + 3} textAnchor="end" className="fill-slate-400 text-[9px] font-mono">
                                   {tick}
                                 </text>
@@ -387,24 +396,24 @@ export default function DashboardPage() {
                             );
                           })}
 
-                          <polygon fill="url(#area-completion)" points={toArea(completionPoints)} />
-                          <polygon fill="url(#area-average)" points={toArea(averagePoints)} />
+                          <path fill="url(#area-completion)" d={toSmoothArea(completionPoints)} />
+                          <path fill="url(#area-average)" d={toSmoothArea(averagePoints)} />
 
-                          <polyline
+                          <path
                             fill="none"
-                            stroke="#4f46e5"
+                            stroke="#6366f1"
                             strokeWidth="2.5"
                             strokeLinejoin="round"
                             strokeLinecap="round"
-                            points={toPolyline(completionPoints)}
+                            d={toSmoothPath(completionPoints)}
                           />
-                          <polyline
+                          <path
                             fill="none"
                             stroke="#10b981"
                             strokeWidth="2.5"
                             strokeLinejoin="round"
                             strokeLinecap="round"
-                            points={toPolyline(averagePoints)}
+                            d={toSmoothPath(averagePoints)}
                           />
 
                           {completionPoints.map((pt, idx) => (
