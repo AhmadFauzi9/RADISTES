@@ -5,13 +5,14 @@ import ModulePagination from '@/components/common/ModulePagination';
 import ModuleSearch from '@/components/common/ModuleSearch';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { readWaliPeriods, readWaliClasses, saveWaliAssignments, importWaliAssignments, readAdminOperation, recordBrowserActivity } from '@/lib/authApi';
+import { readWaliPeriods, readWaliClasses, saveWaliAssignments, importWaliAssignments, readAdminOperation, recordBrowserActivity, readTeacherAccounts } from '@/lib/authApi';
 import { newOperationKey } from '@/lib/retryOperation.mjs';
 import { readWaliPending, writeWaliPending, clearWaliPending } from '@/lib/waliPendingOperation.mjs';
 import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
-import * as XLSX from 'xlsx';
+import { createExcelTemplate, downloadExcelWorkbook } from '@/lib/excelTemplate';
+import { waliExportRows } from '@/lib/teacherExport';
 import useAppDialog from '@/components/common/useAppDialog';
 import { confirmWaliPresence } from '@/lib/confirmWaliPresence';
 import { compareWaliAssignments, comparisonIsCurrent } from '@/lib/waliComparison.mjs';
@@ -42,6 +43,8 @@ export default function WaliKelasPage() {
   const dialog = useAppDialog();
 
   const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const exportPending = useRef(false);
   const [levelFilter, setLevelFilter] = useState('');
   const [sectionFilter, setSectionFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -552,18 +555,24 @@ export default function WaliKelasPage() {
     showToast(`${count} penugasan wali kelas berhasil dihapus.`, 'info');
   };
 
-  const handleExportWaliExcel = () => {
-    const wsData = [
-      ['KELAS', 'WALI KELAS', 'NO TELPON'],
-      ...allClasses.map(c => [c.nama, c.wali, c.telp])
-    ];
-
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'PENUGASAN WALI KELAS');
-    XLSX.writeFile(wb, 'DAFTAR_PENUGASAN_WALI_KELAS.xlsx');
-    recordBrowserActivity('unduh_wali').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
-    showToast('File penugasan wali kelas berhasil diexport ke Excel!', 'success');
+  const handleExportWaliExcel = async () => {
+    if (!isSuperAdmin || !waliReady || exportPending.current) return;
+    exportPending.current = true; setExporting(true);
+    const scope = scopeRef.current;
+    const classes = [...allClasses];
+    try {
+      const latestAccounts = await readTeacherAccounts();
+      if (!mountedRef.current || scope !== scopeRef.current) return;
+      if (!Array.isArray(latestAccounts)) throw new Error('Data akun guru tidak lengkap. Ekspor dibatalkan.');
+      const ok = await downloadExcelWorkbook('DAFTAR_PENUGASAN_WALI_KELAS.xlsx', ExcelJS => createExcelTemplate(ExcelJS, {
+        rows: waliExportRows(classes, latestAccounts), sheetName: 'PENUGASAN WALI KELAS', widths: [14, 38, 22, 22, 32], textColumns: [0, 1, 2, 3, 4],
+      }), showToast);
+      if (ok) {
+        recordBrowserActivity('unduh_wali').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
+        showToast('Excel wali kelas beserta username dan password berhasil diunduh.', 'success');
+      }
+    } catch (error) { showToast(error.message || 'Data akun gagal dimuat. Ekspor dibatalkan.', 'warning'); }
+    finally { exportPending.current = false; if (mountedRef.current) setExporting(false); }
   };
 
   return (
@@ -679,7 +688,7 @@ export default function WaliKelasPage() {
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
             onClick={handleExportWaliExcel}
-            disabled={!waliReady}
+            disabled={!waliReady || exporting}
             data-tooltip="Ekspor Excel"
             aria-label="Ekspor Excel"
           >

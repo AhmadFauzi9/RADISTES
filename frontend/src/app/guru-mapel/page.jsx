@@ -35,11 +35,13 @@ import {
   readWaliPeriods,
   readSubjectTeacherAssignments,
   recordBrowserActivity,
+  readTeacherAccounts,
 } from "@/lib/authApi";
 import {
   createExcelTemplate,
   downloadExcelWorkbook,
 } from "@/lib/excelTemplate";
+import { mapelExportRows } from "@/lib/teacherExport";
 import {
   teacherAssignmentComparison,
   teacherComparisonCurrent,
@@ -85,7 +87,6 @@ export default function GuruMapelPage() {
     accounts,
     status: accountStatus,
     rememberNewAccounts,
-    passwords,
   } = useTeacherAccounts(isSuperAdmin);
   const dialog = useAppDialog();
   const [form, setForm] = useState(empty);
@@ -131,7 +132,9 @@ export default function GuruMapelPage() {
       showToast,
     });
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportCredentials, setExportCredentials] = useState(false);
+  const [exportCredentials, setExportCredentials] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const exportPending = useRef(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [assignmentUncertain, setAssignmentUncertain] = useState(false);
   const [pendingTeacher, setPendingTeacher] = useState(null);
@@ -601,67 +604,43 @@ export default function GuruMapelPage() {
   }
 
   async function exportTeachers() {
-    if (teachersUnavailableRef.current) return;
-    if (exportCredentials && accountStatus !== "ready") {
-      showToast("Data akun guru belum tersedia.", "warning");
-      return;
-    }
+    if (!isSuperAdmin || teachersUnavailableRef.current || exportPending.current) return;
     const chosen = selectedTeachers.length
       ? teachersList.filter((item) => selectedTeachers.includes(item.id))
       : visible.map((item) => item.teacher);
-    const rows = [
-      [
-        "Kode Guru",
-        "Nama Guru",
-        "Penugasan",
-        ...(exportCredentials ? ["Username", "Password"] : []),
-      ],
-      ...chosen.map((teacher) => {
-        const account = teacherAccountForAssignment(
-          teacher,
-          accounts,
-          teachersList,
-        );
-        const assignments = (teacher.assignments || [])
-          .map(
-            (item) =>
-              `${item.classId} - ${allMapel.find((subject) => subject.key === item.subjectKey)?.name || item.subjectKey}`,
-          )
-          .join(", ");
-        return [
-          teacher.kodeKurikulum || "",
-          teacher.nama,
-          assignments,
-          ...(exportCredentials
-            ? [
-                account?.username || "",
-                account?.password ||
-                  passwords.get(account?.kode)?.password ||
-                  "Tidak tersedia",
-              ]
-            : []),
-        ];
-      }),
-    ];
-    const ok = await downloadExcelWorkbook(
-      "data-guru-mapel.xlsx",
-      (ExcelJS) =>
-        createExcelTemplate(ExcelJS, {
-          rows,
-          sheetName: "Guru Mapel",
-          widths: exportCredentials ? [16, 32, 55, 20, 20] : [16, 32, 55],
-          textColumns: [0],
-        }),
-      showToast,
-    );
-    if (ok) {
-      setExportOpen(false);
-      recordBrowserActivity("unduh_guru").catch(() =>
-        showToast(
-          "Unduhan diproses, tetapi aktivitas Admin gagal dicatat.",
-          "warning",
-        ),
+    const scope = scopeRef.current;
+    exportPending.current = true;
+    setExporting(true);
+    try {
+      const latestAccounts = exportCredentials ? await readTeacherAccounts() : [];
+      if (scope !== scopeRef.current) return;
+      if (!Array.isArray(latestAccounts)) throw new Error("Data akun guru tidak lengkap. Ekspor dibatalkan.");
+      const rows = mapelExportRows(chosen, latestAccounts, teachersList, allMapel, exportCredentials);
+      const ok = await downloadExcelWorkbook(
+        "data-guru-mapel.xlsx",
+        (ExcelJS) =>
+          createExcelTemplate(ExcelJS, {
+            rows,
+            sheetName: "Guru Mapel",
+            widths: exportCredentials ? [16, 32, 55, 20, 32] : [16, 32, 55],
+            textColumns: exportCredentials ? [0, 1, 2, 3, 4] : [0, 1, 2],
+          }),
+        showToast,
       );
+      if (ok) {
+        setExportOpen(false);
+        recordBrowserActivity("unduh_guru").catch(() =>
+          showToast(
+            "Unduhan diproses, tetapi aktivitas Admin gagal dicatat.",
+            "warning",
+          ),
+        );
+      }
+    } catch (error) {
+      showToast(error.message || "Data akun gagal dimuat. Ekspor dibatalkan.", "warning");
+    } finally {
+      exportPending.current = false;
+      setExporting(false);
     }
   }
 
@@ -1941,7 +1920,7 @@ export default function GuruMapelPage() {
             type="button"
             disabled={teachersUnavailable || !visible.length}
             onClick={() => {
-              setExportCredentials(false);
+              setExportCredentials(true);
               setExportOpen(true);
             }}
             data-tooltip="Unduh Excel"
@@ -2435,7 +2414,7 @@ export default function GuruMapelPage() {
               <input
                 type="checkbox"
                 checked={exportCredentials}
-                disabled={accountStatus !== "ready"}
+                disabled={exporting}
                 onChange={(event) => setExportCredentials(event.target.checked)}
               />{" "}
               Sertakan username dan password
@@ -2445,16 +2424,17 @@ export default function GuruMapelPage() {
                 type="button"
                 className="module-control"
                 onClick={() => setExportOpen(false)}
+                disabled={exporting}
               >
                 Batal
               </button>
               <button
                 type="button"
-                disabled={teachersUnavailable}
+                disabled={teachersUnavailable || exporting}
                 className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50"
                 onClick={exportTeachers}
               >
-                Unduh Excel
+                {exporting ? "Menyiapkan Excel..." : "Unduh Excel"}
               </button>
             </div>
           </section>
