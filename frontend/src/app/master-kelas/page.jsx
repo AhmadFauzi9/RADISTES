@@ -112,12 +112,16 @@ export default function MasterKelasPage() {
     };
   }, [currentUser?.id, isSuperAdmin]);
   const year = schoolSettings.tahunAjaran;
+  const activeAcademicYear = academicYears.find((item) => item.aktif);
+  const missingActiveYear = academicYearsLoaded && !academicYearsError && !activeAcademicYear;
   const currentYear = useRef(year);
   currentYear.current = year;
   const currentRecoveryReady =
     recoveryReady && recoveryAccountId === currentUser?.id;
   const classDataReady = Boolean(
     currentRecoveryReady &&
+    academicYearsLoaded &&
+    activeAcademicYear?.nama === year &&
     year &&
     masterClassesLoaded &&
     !masterClassError &&
@@ -129,7 +133,7 @@ export default function MasterKelasPage() {
       ? "Tidak tersedia"
       : !academicYearsLoaded
         ? "Memuat..."
-        : !year
+        : !activeAcademicYear || !year
           ? "Pilih tahun aktif"
           : !masterClassesLoaded
             ? "Memuat..."
@@ -151,6 +155,26 @@ export default function MasterKelasPage() {
     if (!currentRecoveryReady) return false;
     if (!mutationGate.current.begin()) return false;
     setBusy(true);
+    return true;
+  }
+
+  function validateClassYear() {
+    if (!academicYearsLoaded || academicYearsError) {
+      showToast(academicYearsError ? "Data tahun ajaran gagal dimuat. Muat ulang sebelum mengatur kelas." : "Daftar tahun ajaran masih dimuat. Tunggu sebentar.", "warning");
+      return false;
+    }
+    if (!activeAcademicYear) {
+      dialog.open({
+        title: "Tahun Ajaran Belum Aktif",
+        message: "Tambah dan impor Master Kelas belum dapat dilakukan. Tambahkan tahun ajaran pada bagian Master Tahun Ajaran di halaman ini, lalu tekan Aktifkan pada tahun yang akan digunakan. Setelah tahun ajaran aktif, ulangi tambah atau impor kelas.",
+        confirmLabel: "Mengerti",
+      });
+      return false;
+    }
+    if (!year || activeAcademicYear.nama !== year) {
+      showToast("Tahun ajaran aktif sedang diselaraskan. Tunggu sampai data selesai dimuat, lalu coba lagi.", "warning");
+      return false;
+    }
     return true;
   }
   function finishMutation() {
@@ -320,6 +344,7 @@ export default function MasterKelasPage() {
 
   async function add(event) {
     event.preventDefault();
+    if (!validateClassYear()) return;
     if (!classDataReady || !beginMutation()) return;
     try {
       await runMasterOperation("class-add", [year, level + section]);
@@ -377,6 +402,7 @@ export default function MasterKelasPage() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    if (!validateClassYear()) return;
     try {
       const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const sheet = book.Sheets[book.SheetNames[0]];
@@ -435,6 +461,7 @@ export default function MasterKelasPage() {
   }
 
   async function importClasses() {
+    if (!validateClassYear()) return;
     if (
       classImporting ||
       !classImportRows.length ||
@@ -634,7 +661,7 @@ export default function MasterKelasPage() {
               </span>
               <button
                 type="submit"
-                disabled={busy || !classDataReady}
+                disabled={busy || (!classDataReady && !missingActiveYear)}
                 className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-brand-600 px-4 font-bold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-50"
               >
                 <i aria-hidden="true" className="fa-solid fa-plus" />
@@ -646,7 +673,7 @@ export default function MasterKelasPage() {
                 data-action-tone="info"
                 type="button"
                 disabled={busy}
-                onClick={() => setClassImportOpen(true)}
+                onClick={() => { if (validateClassYear()) setClassImportOpen(true); }}
                 data-tooltip="Impor Master Kelas"
                 aria-label="Impor Master Kelas"
                 className="!h-9 !w-9"
@@ -655,6 +682,10 @@ export default function MasterKelasPage() {
               </button>
             </div>
           </form>
+
+          {missingActiveYear && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <strong>Tahun ajaran belum aktif.</strong> Tambah dan impor kelas belum dapat dilakukan. Tambahkan tahun ajaran lalu tekan <strong>Aktifkan</strong> pada bagian <a href="#tahun-ajaran" className="font-bold underline">Master Tahun Ajaran</a> di halaman ini.
+          </div>}
 
           {masterClassError && (
             <p

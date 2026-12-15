@@ -27,6 +27,8 @@ Menu pengelolaan hanya tampil untuk Admin. API pembacaan master memerlukan sesi 
 
 Jika daftar kelas gagal dimuat, jumlah ditandai **Tidak tersedia** dan perubahan kelas ditahan. Jika belum ada tahun aktif, aktifkan tahun terlebih dahulu. Keterangan belum ada kelas hanya ditampilkan setelah daftar berhasil dimuat.
 
+Jika belum ada tahun ajaran aktif, bagian Master Kelas menampilkan pemberitahuan beserta tautan ke Master Tahun Ajaran. Menekan **Tambah** atau **Impor Master Kelas** membuka modal **Tahun Ajaran Belum Aktif**, bukan berhenti tanpa pesan. Tambahkan tahun ajaran bila belum ada, lalu tekan **Aktifkan** dan ulangi tindakan. Pemeriksaan juga dilakukan saat memilih file serta menjalankan impor. Daftar tahun yang masih dimuat atau gagal dibaca dibedakan dari kondisi belum ada tahun aktif.
+
 Jika respons tambah atau hapus kelas maupun tambah atau aktivasi tahun terputus, 408, atau 5xx, perubahan master pada halaman ditahan. Gunakan **Periksa Status**, **Ulangi Proses**, atau **Tutup Proses**. Status yang belum tersedia tidak membuktikan permintaan berhenti. Penutupan menunggu proses yang berjalan: perubahan yang telah tersimpan tetap berlaku, sedangkan permintaan lama yang belum tersimpan dicegah agar tidak diterapkan kemudian. Sesudah hasil pasti, data master dimuat ulang.
 
 Catatan proses disimpan per akun pada profil browser dan tab lain di profil yang sama ikut menerima pembaruan status. Catatan lama dari penyimpanan browser versi sebelumnya dipindahkan saat halaman dibuka. Jika penyimpanan tidak tersedia atau penuh, perubahan baru tidak dikirim. Perangkat lain tidak memiliki isi permintaan sementara tersebut.

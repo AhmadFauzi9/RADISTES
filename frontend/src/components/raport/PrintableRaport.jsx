@@ -50,7 +50,7 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
     const numVal = hasVal ? Number(val) : 0;
     const kata = hasVal ? terbilangNilai(numVal) : '-';
     const isTuntas = numVal >= 70;
-    const statusText = hasVal ? (isTuntas ? 'Tercapai' : 'Tidak Tercapai') : '-';
+    const statusText = hasVal ? (numVal >= 80 ? 'Terlampaui' : isTuntas ? 'Tercapai' : 'Tidak Tercapai') : '-';
     const belowKKM = belowReportKKM(val);
     const gradeColor = belowKKM ? { color: '#b91c1c' } : undefined;
 
@@ -61,7 +61,7 @@ export default function PrintableRaport({ student, schoolSettings, classInfo, pa
         <td className="border-r border-black text-center py-1 px-1 font-mono w-10">70</td>
         <td style={gradeColor} className="border-r border-black text-center py-1 px-1 font-mono font-bold w-12">{hasVal ? numVal : '-'}</td>
         <td style={gradeColor} className="border-r border-black text-left py-1 px-2 text-[10px] italic capitalize w-32">{kata}</td>
-        <td style={gradeColor} className="text-center py-1 px-1.5 text-[10.5px] font-semibold w-24">
+        <td style={gradeColor} className="text-left py-1 px-1.5 text-[10.5px] font-semibold w-24">
           {statusText}
         </td>
       </tr>

@@ -46,6 +46,8 @@ Modal Arsip menampilkan status template sinkron, tidak sinkron, atau belum dapat
 
 **Batas:** Identitas, nilai, data pendukung, pengaturan dan tanda tangan dibaca dari server. KKM pada template adalah angka tetap 70; total dan peringkat dihitung frontend. Pratinjau atau tombol cetak belum membuktikan hasil A4 dan cetak massal sesuai pada printer tertentu.
 
+**Ketercapaian nilai raport:** nilai di bawah 70 ditulis **Tidak Tercapai**, nilai 70 sampai kurang dari 80 **Tercapai**, dan nilai 80–100 **Terlampaui**. Aturan ini digunakan oleh komponen raport bersama untuk pratinjau, cetak dan PDF yang dibuat ulang. Nilai kosong tetap ditampilkan sebagai `-`; arsip PDF yang sudah diterbitkan tidak berubah.
+
 **Keputusan pemilik:** halaman Raport awalnya menampilkan 10 siswa per halaman; pengguna dapat memilih jumlah baris lain. Cetak atau unduh semua tetap menggunakan seluruh hasil filter, termasuk halaman berikutnya.
 
 **Status.** Kode frontend menyediakan pratinjau, cetak, dan unduhan menggunakan data dan pengaturan dari server.

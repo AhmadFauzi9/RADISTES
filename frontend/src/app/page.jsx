@@ -308,42 +308,126 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* Horizontal Progress Bar Chart per Kelas */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                  {assignmentStats.map(item => (
-                    <div
-                      key={`${item.classId}:${item.subjectKey}`}
-                      title={`${item.classId} · ${item.subjectName} · ${item.studentCount} siswa · Rata-rata ${item.average} · Rentang ${item.range}`}
-                      className="rounded-lg border border-slate-200/90 bg-slate-50/50 px-2.5 py-2 transition hover:border-brand-200 hover:bg-white"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${
-                            item.ready ? 'bg-emerald-500' : item.completion > 0 ? 'bg-brand-500' : 'bg-slate-300'
-                          }`} />
-                          <span className="font-mono text-xs font-extrabold text-slate-800">{item.classId}</span>
+                {/* Multi-Series Area Chart per Kelas */}
+                {(() => {
+                  const chartWidth = Math.max(480, assignmentStats.length * 56);
+                  const chartHeight = 200;
+                  const padLeft = 34;
+                  const padRight = 18;
+                  const padTop = 16;
+                  const padBottom = 28;
+                  const plotW = chartWidth - padLeft - padRight;
+                  const plotH = chartHeight - padTop - padBottom;
+                  const xFor = (idx) =>
+                    assignmentStats.length <= 1
+                      ? padLeft + plotW / 2
+                      : padLeft + (idx / (assignmentStats.length - 1)) * plotW;
+                  const yFor = (val) => padTop + plotH - (Math.max(0, Math.min(100, val)) / 100) * plotH;
+
+                  const completionPoints = assignmentStats.map((item, idx) => ({
+                    x: xFor(idx),
+                    y: yFor(item.completion),
+                    val: item.completion,
+                    item,
+                  }));
+                  const averagePoints = assignmentStats.map((item, idx) => {
+                    const numAvg = Number(item.average);
+                    const val = Number.isFinite(numAvg) ? numAvg : 0;
+                    return { x: xFor(idx), y: yFor(val), val, hasAvg: Number.isFinite(numAvg), item };
+                  });
+
+                  const toPolyline = (pts) => pts.map(p => `${p.x},${p.y}`).join(' ');
+                  const toArea = (pts) => {
+                    if (!pts.length) return '';
+                    const base = yFor(0);
+                    return `${pts[0].x},${base} ${toPolyline(pts)} ${pts[pts.length - 1].x},${base}`;
+                  };
+
+                  return (
+                    <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-slate-700">Grafik Kelengkapan &amp; Rata-rata Nilai per Kelas</span>
+                        <div className="flex flex-wrap items-center gap-3 font-semibold text-slate-600">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-full bg-brand-600" />
+                            <span>Kelengkapan (%)</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                            <span>Rata-rata Nilai</span>
+                          </span>
                         </div>
-                        <span className={`font-mono text-[11px] font-black ${item.ready ? 'text-emerald-600' : 'text-slate-700'}`}>
-                          {item.completion}%
-                        </span>
                       </div>
+                      <div className="overflow-x-auto custom-scrollbar">
+                        <svg
+                          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                          className="h-52 w-full min-w-[440px]"
+                          role="img"
+                          aria-label="Multi-series area chart statistik kelas yang diampu"
+                        >
+                          <defs>
+                            <linearGradient id="area-completion" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.28" />
+                              <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.02" />
+                            </linearGradient>
+                            <linearGradient id="area-average" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+                              <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+                            </linearGradient>
+                          </defs>
+                          {[0, 25, 50, 75, 100].map(tick => {
+                            const y = yFor(tick);
+                            return (
+                              <g key={tick}>
+                                <line x1={padLeft} y1={y} x2={chartWidth - padRight} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                                <text x={padLeft - 6} y={y + 3} textAnchor="end" className="fill-slate-400 text-[9px] font-mono">
+                                  {tick}
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                      <p className="mt-1 break-words text-[10px] font-semibold leading-snug text-slate-600">{item.subjectName}</p>
+                          <polygon fill="url(#area-completion)" points={toArea(completionPoints)} />
+                          <polygon fill="url(#area-average)" points={toArea(averagePoints)} />
 
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${item.ready ? 'bg-emerald-500' : 'bg-brand-600'}`}
-                          style={{ width: `${item.completion}%` }}
-                        />
-                      </div>
+                          <polyline
+                            fill="none"
+                            stroke="#4f46e5"
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                            points={toPolyline(completionPoints)}
+                          />
+                          <polyline
+                            fill="none"
+                            stroke="#10b981"
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                            points={toPolyline(averagePoints)}
+                          />
 
-                      <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-slate-500">
-                        <span>{item.studentCount} siswa</span>
-                        <span className="truncate">Avg <strong className="text-slate-700">{item.average}</strong></span>
+                          {completionPoints.map((pt, idx) => (
+                            <g key={`c-${pt.item.classId}-${idx}`}>
+                              <circle cx={pt.x} cy={pt.y} r="4" fill="#4f46e5" stroke="#ffffff" strokeWidth="1.5">
+                                <title>{`${pt.item.classId} (${pt.item.subjectName}) · Kelengkapan: ${pt.val}% · ${pt.item.studentCount} siswa`}</title>
+                              </circle>
+                              <text x={pt.x} y={chartHeight - 8} textAnchor="middle" className="fill-slate-600 text-[10px] font-bold font-mono">
+                                {pt.item.classId}
+                              </text>
+                            </g>
+                          ))}
+
+                          {averagePoints.map((pt, idx) => (
+                            <circle key={`a-${pt.item.classId}-${idx}`} cx={pt.x} cy={pt.y} r="4" fill="#10b981" stroke="#ffffff" strokeWidth="1.5">
+                              <title>{`${pt.item.classId} (${pt.item.subjectName}) · Rata-rata: ${pt.hasAvg ? pt.val : '–'}`}</title>
+                            </circle>
+                          ))}
+                        </svg>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  );
+                })()}
               </div>
             )}
           </section>
