@@ -1,0 +1,3 @@
+ALTER TABLE akun ADD COLUMN IF NOT EXISTS is_superadmin BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE akun ADD COLUMN IF NOT EXISTS superadmin_tunggal TINYINT GENERATED ALWAYS AS (IF(is_superadmin,1,NULL)) VIRTUAL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_akun_superadmin_tunggal ON akun(superadmin_tunggal);

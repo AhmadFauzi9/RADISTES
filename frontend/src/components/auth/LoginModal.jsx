@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useApp } from '@/context/AppContext';
+import { isAdminRole } from '@/lib/roles.mjs';
 
 export default function LoginModal() {
   const { isLoginModalOpen, setIsLoginModalOpen, currentUser, presetUsers, handleLogin } = useApp();
@@ -39,7 +40,7 @@ export default function LoginModal() {
           {presetUsers.map((user) => {
             const isCurrent = currentUser.id === user.id;
             const isWali = user.role === 'walikelas';
-            const isAdmin = user.role === 'admin';
+            const isAdmin = isAdminRole(user.role);
 
             return (
               <div

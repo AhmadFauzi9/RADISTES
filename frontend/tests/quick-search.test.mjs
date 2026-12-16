@@ -13,6 +13,12 @@ test('Admin menemukan siswa dengan NISN, kelas dan mapel dari data yang dimuat',
   assert.equal(quickSearch('sains',user,classes,rosters,subjects)[0].label,'Sains Uji');
 });
 
+test('Superadmin memiliki cakupan pencarian administratif yang sama', () => {
+  const user = { role: 'superadmin' };
+  assert.equal(quickSearch('7b', user, classes, rosters, subjects)[0].label, 'Kelas 7B');
+  assert.equal(quickSearch('001', user, classes, rosters, subjects)[0].label, 'Siswa Uji A');
+});
+
 test('Guru hanya melihat rombel yang dimuat dan mapel yang diampu', () => {
   const user={role:'gurumapel',assignments:[{classId:'7A',subjectKey:'ipa'}]};
   assert.equal(quickSearch('7b',user,classes,rosters,subjects).length,0);

@@ -11,7 +11,7 @@
 
 Langkah, syarat dan batas pengujiannya dijelaskan di bawah; pemeriksaan tombol berdasarkan kode tidak membuktikan lingkungan sekolah sudah diuji.
 
-**Cakupan:** Admin, Wali Kelas, dan Guru Mapel; setup awal khusus Admin.
+**Cakupan:** Superadmin, Admin, Wali Kelas, dan Guru Mapel. Superadmin merupakan role tersendiri di atas Admin.
 
 **Batas verifikasi:** Jalur kode dan uji MariaDB dicantumkan di bawah. Pengujian pada database atau browser yang sedang dipakai belum dicatat di dokumen ini. Startup menerapkan migrasi; gunakan database uji yang sudah ditentukan.
 
@@ -22,10 +22,13 @@ Langkah, syarat dan batas pengujiannya dijelaskan di bawah; pemeriksaan tombol b
 ## Setup Admin pertama
 
 1. Siapkan database dan isi `backend/.env`. [Panduan konfigurasi backend](../../backend/README.md#jalankan-secara-lokal)
-2. Dari folder `backend/`, jalankan `go run main.go`. Backend menerapkan migrasi dan membuat Admin jika belum ada. Akun bawaan memakai username `jipau` dan password `jipau123`; kredensial lain dapat ditetapkan melalui ketiga variabel `RADISTER_ADMIN_*` sebelum startup pertama. Superuser adalah istilah lama untuk Admin, bukan peran tambahan.
-3. Jalankan frontend dengan `pnpm dev` dari folder `frontend/`, lalu login sebagai akun Admin dan segera ganti password melalui Profil. Jika akun Admin sudah ada, backend melewati pembuatan akun dan akun lama tetap digunakan.
+2. Isi `RADISTER_SUPERADMIN_NAME`, `RADISTER_SUPERADMIN_USERNAME`, dan `RADISTER_SUPERADMIN_PASSWORD` pada `backend/.env`. Nama dan username bawaan adalah `Superadmin` dan `superadmin`; password awal wajib ditentukan sendiri sesuai kebijakan password aplikasi.
+3. Dari folder `backend/`, jalankan `go run .`. Migrasi menambahkan role dan seed membuat satu akun Superadmin terpisah. Admin yang sudah ada tidak dinaikkan perannya atau diganti kredensialnya. Startup selanjutnya melewati seed bila Superadmin sudah tersedia, termasuk setelah username atau password diganti melalui Profil. Password environment tidak mereset akun yang sudah dibuat.
+4. Jalankan frontend dengan `pnpm dev`, kemudian login dengan akun Superadmin. Password seed boleh dihapus dari environment setelah akun dibuat. Jika username seed sudah dipakai akun lain, startup memberi pesan untuk memilih `RADISTER_SUPERADMIN_USERNAME` lain; akun tersebut tidak diambil alih. Jika Superadmin belum ada dan password belum diisi, startup berhenti dengan pesan konfigurasi yang diperlukan.
 
-Halaman `/setup` hanya tersedia ketika layanan berjalan tanpa akun Admin dan token setup valid. Pada startup normal akun Admin sudah dibuat otomatis. [Rincian halaman setup](../../backend/README.md#login-portal-dan-halaman-setup)
+Superadmin mempunyai akses Admin dan hak **Hapus Permanen** akun guru pada halaman Guru Nonaktif. Admin biasa tetap dapat menonaktifkan dan mengaktifkan akun; tombol hapus permanen disembunyikan dan permintaan langsung ditolak backend. Hapus permanen yang tersedia saat ini menghapus akun login sambil mempertahankan identitas dan riwayat akademik, sesuai batas fitur sebelumnya. Rancangan penghapusan seluruh identitas guru belum diterapkan oleh perubahan role ini. Istilah Super User pada permintaan pemilik merujuk role Superadmin ini. Perintah manual `seed-admin` tetap untuk Admin biasa dan tidak membuat Superadmin tambahan.
+
+Halaman `/setup` hanya tersedia ketika layanan berjalan tanpa akun Admin/Superadmin dan token setup valid. Pada startup normal Superadmin sudah dibuat otomatis. [Rincian halaman setup](../../backend/README.md#login-portal-dan-halaman-setup)
 
 Jika setup manual diperlukan, pengelola server dapat mengikuti [langkah membuat token setup](../../backend/README.md#membuat-token-setup-jika-diperlukan). Jika Admin sudah tersedia, token tidak diperlukan; gunakan akun Admin yang ada.
 

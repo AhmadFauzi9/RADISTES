@@ -25,12 +25,13 @@ test('impor parsial memerlukan dukungan server dan mengirim flag impor', async (
 
 test('hapus guru beserta penugasan memerlukan kapabilitas baru dan mengikat pilihan pada permintaan', async () => {
  const original=globalThis.fetch;const calls=[];let supported=false;
- globalThis.fetch=async(url,options={})=>{calls.push({url,...options});return new Response(JSON.stringify(String(url).includes('kapabilitas')?{idempotensi_guru:1,hapus_guru_dan_penugasan:supported?1:0}:{ok:true}),{status:200})};
+ globalThis.fetch=async(url,options={})=>{calls.push({url,...options});return new Response(JSON.stringify(String(url).includes('kapabilitas')?{idempotensi_guru:1,catatan_hapus_guru:1,hapus_guru_dan_penugasan:supported?1:0}:{ok:true}),{status:200})};
  try{
-  await assert.rejects(teacherMutationOnce('hapus',[45,true],'a'.repeat(32)),/Server belum mendukung/);
+  await assert.rejects(teacherMutationOnce('hapus',[45,true,'Sudah tidak mengajar'],'a'.repeat(32)),/Server belum mendukung/);
   assert.equal(calls.some(call=>call.method==='DELETE'),false);
-  supported=true;await teacherMutationOnce('hapus',[45,true],'b'.repeat(32));
+  supported=true;await teacherMutationOnce('hapus',[45,true,'Sudah tidak mengajar'],'b'.repeat(32));
   const deletion=calls.find(call=>call.method==='DELETE');assert.equal(deletion.url,'/api/v1/guru/45?beserta_penugasan=1');assert.equal(deletion.headers['Idempotency-Key'],'b'.repeat(32));
+  assert.deepEqual(JSON.parse(deletion.body),{catatan:'Sudah tidak mengajar'});
  }finally{globalThis.fetch=original}
 });
 
@@ -73,14 +74,30 @@ test('hapus permanen login mengirim flag khusus dan menolak backend lama', async
   let supported = false;
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, ...options });
-    return Response.json(String(url).includes('kapabilitas') ? { idempotensi_guru: 1, akun_guru_nonaktif_v2: supported ? 1 : 0 } : { ok: true });
+    return Response.json(String(url).includes('kapabilitas') ? { idempotensi_guru: 1, catatan_hapus_guru: 1, akun_guru_nonaktif_v2: supported ? 1 : 0 } : { ok: true });
   };
-  await assert.rejects(teacherMutationOnce('hapus-permanen', [35], 'd'.repeat(32)), error => error.status === 412);
+  await assert.rejects(teacherMutationOnce('hapus-permanen', [35,'Akun tidak digunakan'], 'd'.repeat(32)), error => error.status === 412);
   await assert.rejects(teacherMutationOnce('aktifkan', [35], 'e'.repeat(32)), error => error.status === 412);
   assert.equal(calls.some(item => item.method === 'DELETE' || item.method === 'PATCH'), false);
   supported = true;
-  await teacherMutationOnce('hapus-permanen', [35], 'f'.repeat(32));
+  await teacherMutationOnce('hapus-permanen', [35,'Akun tidak digunakan'], 'f'.repeat(32));
   const deletion = calls.find(item => item.method === 'DELETE');
   assert.equal(deletion.url, '/api/v1/guru/35?permanen=1');
   assert.equal(deletion.headers['Idempotency-Key'], 'f'.repeat(32));
+  assert.deepEqual(JSON.parse(deletion.body),{catatan:'Akun tidak digunakan'});
+});
+
+test('catatan akun kosong atau terlalu panjang ditolak sebelum DELETE, backend lama juga ditolak', async t => {
+ const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original});let writes=0;let support=true;
+ globalThis.fetch=async(url,options={})=>{
+   if(String(url).includes('kapabilitas'))return Response.json({idempotensi_guru:1,akun_guru_nonaktif_v2:1,hapus_guru_dan_penugasan:1,catatan_hapus_guru:support?1:0});
+   writes++;return Response.json({ok:true});
+ };
+ for(const note of ['', '   ', 'a'.repeat(1001)]) {
+   await assert.rejects(teacherMutationOnce('hapus',[35,true,note],'a'.repeat(32)),error=>error.status===422);
+   await assert.rejects(teacherMutationOnce('hapus-permanen',[35,note],'b'.repeat(32)),error=>error.status===422);
+ }
+ support=false;
+ await assert.rejects(teacherMutationOnce('hapus',[35,true,'Alasan jelas'],'c'.repeat(32)),error=>error.status===412);
+ assert.equal(writes,0);
 });

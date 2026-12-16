@@ -13,6 +13,7 @@ import { TeacherPasswordProvider } from "../auth/TeacherPasswordCell";
 import { useApp } from "@/context/AppContext";
 import { usePathname } from "next/navigation";
 import { recordBrowserActivity } from "@/lib/authApi";
+import { isAdminRole } from "@/lib/roles.mjs";
 
 const activityMenus = {
   "/": "buka_dashboard",
@@ -57,7 +58,7 @@ export default function AppLayout({ children }) {
   useEffect(() => {
     const action = activityMenus[pathname];
     const visit =
-      currentUser?.role === "admin" && action
+      isAdminRole(currentUser?.role) && action
         ? `${currentUser.id}:${pathname}`
         : "";
     if (!visit) {
@@ -157,7 +158,7 @@ export default function AppLayout({ children }) {
             )}
             {pathname === "/setor-nilai" &&
               blockedByCatalog &&
-              currentUser.role !== "admin" && (
+              !isAdminRole(currentUser.role) && (
                 <GradeRecoveryNotice
                   key={currentUser.id}
                   accountId={currentUser.id}

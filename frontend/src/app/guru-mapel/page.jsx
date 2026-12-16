@@ -119,6 +119,7 @@ export default function GuruMapelPage() {
   const [singleTeacherEditId, setSingleTeacherEditId] = useState(null);
   const [deleteChoice, setDeleteChoice] = useState(null);
   const [deleteMode, setDeleteMode] = useState("assignments");
+  const [deleteNote, setDeleteNote] = useState("");
   const bulkEditBaseline = useRef(null);
   const scopeRef = useRef("");
   scopeRef.current = `${currentUser?.id ?? ""}\0${schoolSettings.tahunAjaran}\0${schoolSettings.semester}`;
@@ -423,6 +424,7 @@ export default function GuruMapelPage() {
     teacher,
     confirmed = false,
     includeAssignments = false,
+    note = "",
   ) {
     if (
       teachersUnavailableRef.current ||
@@ -450,7 +452,7 @@ export default function GuruMapelPage() {
     assignmentSavePending.current = true;
     setAssignmentSaving(true);
     try {
-      await deleteTeacher(teacher.id, includeAssignments);
+      await deleteTeacher(teacher.id, includeAssignments, note);
       refreshTeachers();
       if (includeAssignments) {
         refreshMasterClasses();
@@ -466,7 +468,7 @@ export default function GuruMapelPage() {
     }
   }
 
-  async function deleteSelectedTeachers(chosen, includeAssignments = false) {
+  async function deleteSelectedTeachers(chosen, includeAssignments = false, note = "") {
     if (
       !chosen.length ||
       teachersUnavailableRef.current ||
@@ -488,7 +490,7 @@ export default function GuruMapelPage() {
           continue;
         }
         try {
-          await deleteTeacher(teacher.id, includeAssignments);
+          await deleteTeacher(teacher.id, includeAssignments, note);
           completed++;
         } catch (error) {
           remaining.push(teacher.id);
@@ -1119,6 +1121,7 @@ export default function GuruMapelPage() {
   function openDeleteChoice(targets) {
     if (!targets.length) return;
     setDeleteMode("assignments");
+    setDeleteNote("");
     setDeleteChoice({
       targets,
       teachers: teachersList,
@@ -2235,6 +2238,8 @@ export default function GuruMapelPage() {
             onSubmit={async (event) => {
               event.preventDefault();
               const choice = deleteChoice;
+              const note = deleteNote.trim();
+              if (deleteMode === "account" && (!note || [...note].length > 1000)) { showToast("Isi catatan penghapusan akun guru, maksimal 1.000 karakter.", "warning"); return; }
               if (
                 choice.teachers !== currentTeachersRef.current ||
                 choice.scope !== scopeRef.current
@@ -2280,8 +2285,8 @@ export default function GuruMapelPage() {
                   return;
                 }
                 if (choice.targets.length === 1)
-                  await handleDeleteTeacher(choice.targets[0], true, true);
-                else await deleteSelectedTeachers(choice.targets, true);
+                  await handleDeleteTeacher(choice.targets[0], true, true, note);
+                else await deleteSelectedTeachers(choice.targets, true, note);
               }
             }}
           >
@@ -2342,6 +2347,12 @@ export default function GuruMapelPage() {
                 </span>
               </span>
             </label>
+            {deleteMode === "account" && <label className="block space-y-1 font-semibold text-slate-700">
+              <span>Catatan penghapusan akun <span className="text-rose-600">*</span></span>
+              <textarea required rows={3} maxLength={1000} value={deleteNote} onChange={event => setDeleteNote(event.target.value)}
+                className="module-control h-auto min-h-24 w-full py-2" placeholder="Contoh: Guru sudah tidak mengajar mulai semester ini." />
+              <span className="block text-[11px] font-normal text-slate-500">Ditampilkan di Guru Nonaktif.{deleteChoice.targets.length > 1 ? ' Catatan yang sama berlaku untuk seluruh guru terpilih.' : ''}</span>
+            </label>}
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
               <button
                 type="button"

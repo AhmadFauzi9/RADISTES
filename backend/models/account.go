@@ -14,6 +14,7 @@ type Account struct {
 	UsernameAwal       string        `json:"username_awal,omitempty"`
 	Nama               string        `json:"nama"`
 	Admin              bool          `json:"-"`
+	Superadmin         bool          `json:"-"`
 	SessionRemainingMS int64         `json:"sesi_tersisa_ms"`
 }
 
@@ -65,11 +66,11 @@ func LoginCredentials(ctx context.Context, db *sql.DB, username string) (id uint
 func SessionAccount(ctx context.Context, db *sql.DB, tokenHash [32]byte) (Account, error) {
 	var a Account
 	err := db.QueryRowContext(ctx, `
-		SELECT a.id, a.guru_id, COALESCE(CAST(g.id AS CHAR), ''), a.username, COALESCE(a.username_awal, ''), a.nama, a.is_admin,
+		SELECT a.id, a.guru_id, COALESCE(CAST(g.id AS CHAR), ''), a.username, COALESCE(a.username_awal, ''), a.nama, a.is_admin,a.is_superadmin,
 			TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(6), s.expires_at) DIV 1000
         FROM sesi s JOIN akun a ON a.id = s.akun_id LEFT JOIN guru g ON g.id = a.guru_id
         WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(6) AND a.aktif = TRUE
-    `, tokenHash[:]).Scan(&a.ID, &a.GuruID, &a.GuruCode, &a.Username, &a.UsernameAwal, &a.Nama, &a.Admin, &a.SessionRemainingMS)
+    `, tokenHash[:]).Scan(&a.ID, &a.GuruID, &a.GuruCode, &a.Username, &a.UsernameAwal, &a.Nama, &a.Admin, &a.Superadmin, &a.SessionRemainingMS)
 	return a, err
 }
 

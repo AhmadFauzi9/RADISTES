@@ -7,6 +7,7 @@ import PrintableRaport from './PrintableRaport';
 import ReportCompletenessModal from './ReportCompletenessModal';
 import { reportSupportMissing, verifyReportSupportCurrent } from '@/lib/reportCompleteness.mjs';
 import { readClassLedger, readReportSettings, recordBrowserActivity } from '@/lib/authApi';
+import { isAdminRole } from '@/lib/roles.mjs';
 
 export default function RaportPreviewModal() {
   const { 
@@ -69,7 +70,7 @@ export default function RaportPreviewModal() {
       await verify();
       const latest = sourceRef.current;
       if (contentRef.current !== content || printBlockedRef.current || !latest.open || latest.accountId !== accountId || latest.periodId !== periodId || latest.classId !== originalClass || latest.student?.nis !== originalNis || JSON.stringify(reportSupportMissing([latest.student], latest.settings, allMapel)) !== originalMissing) { setPrintError('Data raport berubah. Periksa kembali sebelum mencetak.'); return; }
-      if (currentUser?.role === 'admin') recordBrowserActivity('cetak_raport').catch(() => showToast('Perintah cetak diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
+      if (isAdminRole(currentUser?.role)) recordBrowserActivity('cetak_raport').catch(() => showToast('Perintah cetak diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
       window.print();
     } catch (error) {
       setPrintError(error.message || 'Raport gagal diproses. Coba lagi.');

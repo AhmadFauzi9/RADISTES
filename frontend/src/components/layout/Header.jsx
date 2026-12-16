@@ -373,7 +373,7 @@ export default function Header({ sidebarCollapsed, onToggleSidebar }) {
                         {accountName}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-600">
-                        {isSuperAdmin ? "Admin" : currentUser.badge}
+                        {currentUser.role === "superadmin" ? "Superadmin" : isSuperAdmin ? "Admin" : currentUser.badge}
                       </p>
                     </div>
                   </div>

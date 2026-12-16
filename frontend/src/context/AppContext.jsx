@@ -20,6 +20,7 @@ import { newOperationKey, retryUncertainOperation } from '@/lib/retryOperation.m
 import { submittedAssignments } from '@/lib/submissionNotices';
 import { isUncertainOutcome } from '@/lib/uncertainOutcome';
 import { activeWaliClass } from '@/lib/waliAssignmentIntegrity.mjs';
+import { isAdminRole } from '@/lib/roles.mjs';
 
 import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, readTeachingClasses, readClassStudents, readLegerLocks, updateLegerLock, readClassLedger, correctClassLedger, saveReportSupport, readSubmissionStatuses, readSubmissionNotices, markSubmissionNoticeRead, readSubjectCatalogFromServer, readReportSettings, saveReportSettings, readReportWaliSettings, saveReportWaliSettings, heartbeatWali, readWaliPresence, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 import { startStudentOperation } from '@/lib/studentPendingOperation.mjs';
@@ -28,7 +29,7 @@ import { startSettingsOperation } from '@/lib/settingsPendingOperation.mjs';
 import { readPendingCatalogOperation, startCatalogOperation, retryPendingCatalogOperation, checkPendingCatalogOperation, closePendingCatalogOperation, subscribeCatalogOperations } from '@/lib/catalogPendingOperation.mjs';
 
 function portalAccount(profile, teachers) {
-  if (!profile || !['admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
+  if (!profile || !['superadmin', 'admin', 'walikelas', 'gurumapel'].includes(profile.role)) return null;
   const teacherUsername = profile.kode_guru || profile.username_awal || profile.username;
   const teacher = teachers.find(item => item.kodeGuru === profile.kode_guru && profile.kode_guru)
     || teachers.find(item => item.username === teacherUsername);
@@ -36,12 +37,13 @@ function portalAccount(profile, teachers) {
   // after the server has returned classes for the selected period.
   const kelasWali = null;
   const badge = {
+    superadmin: 'Superadmin',
     admin: 'Administrator',
     walikelas: 'Memuat penugasan wali',
     gurumapel: teacher?.mapelNama ? `Guru Mapel (${teacher.mapelNama})` : 'Guru Mapel',
   }[profile.role];
   const sessionDeadline = Number.isFinite(profile.sesi_tersisa_ms) ? performance.now() + profile.sesi_tersisa_ms : null;
-  return { ...teacher, ...profile, teacherUsername: teacher?.username || teacherUsername, kelasWali, badge, sessionDeadline, isAdmin: profile.role === 'admin' };
+  return { ...teacher, ...profile, teacherUsername: teacher?.username || teacherUsername, kelasWali, badge, sessionDeadline, isAdmin: isAdminRole(profile.role) };
 }
 
 const AppContext = createContext(null);
@@ -142,7 +144,7 @@ export function AppProvider({ children }) {
   const sessionGeneration = useRef(0);
 
   const recordSubmission = (classId, subjectKey, sent = false) => {
-    if (!currentUser || currentUser.role === 'admin') return;
+    if (!currentUser || isAdminRole(currentUser.role)) return;
     const key = [currentUser.teacherUsername, classId, subjectKey].join(':');
     const updatedAt = new Date().toISOString();
     setSubmissionRecords(previous => ({
@@ -167,7 +169,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     setWaliPresence([]); setWaliPresenceError(''); setWaliPresenceLoaded(false);
-    if (currentUser?.role !== 'admin' || !rosterAccess?.periodId || rosterAccess.scope !== rosterScope) return;
+    if (!isAdminRole(currentUser?.role) || !rosterAccess?.periodId || rosterAccess.scope !== rosterScope) return;
     const controller = new AbortController();
     const refresh = () => readWaliPresence(rosterAccess.periodId, controller.signal).then(data => { if (!controller.signal.aborted) { if (!Array.isArray(data.rombel)) throw new Error('Status Wali tidak lengkap.'); setWaliPresence(data.rombel); setWaliPresenceError(''); setWaliPresenceLoaded(true); } }).catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') { setWaliPresence([]); setWaliPresenceError('Status Wali tidak tersedia.'); setWaliPresenceLoaded(true); } });
     const timer = setInterval(refresh,30000); refresh();
@@ -193,7 +195,7 @@ export function AppProvider({ children }) {
     const controller = new AbortController();
     (async () => {
       let result = await readReportSettings(controller.signal);
-      if (!result.data && currentUser.role === 'admin') {
+      if (!result.data && isAdminRole(currentUser.role)) {
         const local = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
         try { await saveReportSettings(reportPayload(local), result.revision, controller.signal); }
         catch (error) { if (error.status !== 422) throw error; const fresh = await readReportSettings(controller.signal); if (!fresh.data) throw error; }
@@ -245,7 +247,7 @@ export function AppProvider({ children }) {
       if (controller.signal.aborted) return;
       setSubjectCatalogPending(pending);
       let data = await readSubjectCatalogFromServer(controller.signal);
-      if (!data.initialized && currentUser.role === 'admin' && !pending) {
+      if (!data.initialized && isAdminRole(currentUser.role) && !pending) {
         const local = parseSchoolSettings(localStorage.getItem(SCHOOL_SETTINGS_KEY));
         const items = readSubjectCatalog(local.subjectCatalog).map(item => ({ ...item, active: isSubjectActive(item), parentId: item.parentId || '' }));
         try { await startCatalogOperation(currentUser.id, items, data.revision, controller.signal); }
@@ -274,7 +276,7 @@ export function AppProvider({ children }) {
   }, [currentUser?.id]);
 
   const saveSubjectCatalog = async items => {
-    if (currentUser?.role !== 'admin' || !subjectCatalogReady || subjectCatalogUncertain || subjectCatalogError) return false;
+    if (!isAdminRole(currentUser?.role) || !subjectCatalogReady || subjectCatalogUncertain || subjectCatalogError) return false;
     if (subjectSaving.current) { showToast('Tunggu penyimpanan mata pelajaran selesai.', 'warning'); return false; }
     subjectSaving.current = true;
     setSubjectCatalogSaving(true);
@@ -325,7 +327,7 @@ export function AppProvider({ children }) {
     const controller = new AbortController();
     setTeachersLoaded(false);
     Promise.all([
-      currentUser.role === 'admin' ? readTeachers(controller.signal) : Promise.resolve({ guru: currentUser.kode_guru ? [{ id: 0, kode: currentUser.kode_guru, nama: currentUser.nama }] : [] }),
+      isAdminRole(currentUser.role) ? readTeachers(controller.signal) : Promise.resolve({ guru: currentUser.kode_guru ? [{ id: 0, kode: currentUser.kode_guru, nama: currentUser.nama }] : [] }),
       readWaliPeriods(controller.signal),
     ]).then(async ([result, periods]) => {
       const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
@@ -337,7 +339,7 @@ export function AppProvider({ children }) {
       }));
       setTeachersList(teachers);
       setCurrentUser(previous => {
-        if (!previous || previous.role === 'admin') return previous;
+        if (!previous || isAdminRole(previous.role)) return previous;
         const matched = teachers.find(item => item.kodeGuru === previous.kode_guru);
         return { ...previous, teacherUsername: previous.kode_guru, assignments: matched?.assignments || [] };
       });
@@ -431,9 +433,9 @@ export function AppProvider({ children }) {
       const period = periods.periode.find(item => item.tahun_ajaran === schoolSettings.tahunAjaran && item.semester === String(schoolSettings.semester || '').toUpperCase() && item.jenis === 'STS');
       if (!period) { if (isCurrentClassLoad(controller.signal, rosterScope, rosterScopeRef.current)) { setLegerByClass({}); if (noticeTicket === noticeRequest.current) { setUnreadSubmissionRows([]); setSubmissionNoticeError(''); setSubmissionNoticeLoading(false); } if (statusTicket === submissionStatusRequest.current) { setSubmissionRecords({}); setSubmissionStatusError(''); setSubmissionStatusLoading(false); } } return; }
       const waliClasses = await readWaliClasses(period.id, controller.signal);
-      const teachingClasses = currentUser.role !== 'admin' ? await readTeachingClasses(period.id, controller.signal) : { rombel: [] };
+      const teachingClasses = !isAdminRole(currentUser.role) ? await readTeachingClasses(period.id, controller.signal) : { rombel: [] };
       const classes = [...new Map([...waliClasses.rombel, ...teachingClasses.rombel].map(item => [item.id, item])).values()];
-      const [classResults, locks, statusResult, noticeResult] = await Promise.all([loadClassResults(classes, item => readClassStudents(item.id, period.id, controller.signal), item => readClassLedger(item.id, period.id, controller.signal)), readLegerLocks(period.id, controller.signal), readSubmissionStatuses(period.id, controller.signal).then(data => ({ data })).catch(error => ({ error })), (['admin','walikelas'].includes(currentUser.role) ? readSubmissionNotices(period.id, controller.signal) : Promise.resolve({setoran:[]})).then(data => ({data})).catch(error => ({error}))]);
+      const [classResults, locks, statusResult, noticeResult] = await Promise.all([loadClassResults(classes, item => readClassStudents(item.id, period.id, controller.signal), item => readClassLedger(item.id, period.id, controller.signal)), readLegerLocks(period.id, controller.signal), readSubmissionStatuses(period.id, controller.signal).then(data => ({ data })).catch(error => ({ error })), (['superadmin','admin','walikelas'].includes(currentUser.role) ? readSubmissionNotices(period.id, controller.signal) : Promise.resolve({setoran:[]})).then(data => ({data})).catch(error => ({error}))]);
       if (!isCurrentClassLoad(controller.signal, rosterScope, rosterScopeRef.current)) return;
       const lists = classResults.available.map(result => result.roster);
       const ledgers = classResults.available.map(result => result.ledger);
@@ -498,9 +500,9 @@ export function AppProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
   // Notifikasi Setoran Guru Mapel (Inbox)
-  const pendingSubmissions = currentUser?.role === 'admin' || currentUser?.role === 'walikelas' ? submittedAssignments(unreadSubmissionRows, allMapel) : [];
+  const pendingSubmissions = isAdminRole(currentUser?.role) || currentUser?.role === 'walikelas' ? submittedAssignments(unreadSubmissionRows, allMapel) : [];
   const refreshSubmissionNotices = async () => {
-    if (!rosterAccess?.periodId || !['admin', 'walikelas'].includes(currentUser?.role)) return;
+    if (!rosterAccess?.periodId || !['superadmin', 'admin', 'walikelas'].includes(currentUser?.role)) return;
     const scope = noticeScope.current, request = ++noticeRequest.current;
     setSubmissionNoticeLoading(true);
     try {
@@ -522,7 +524,7 @@ export function AppProvider({ children }) {
     finally { setReadingSubmissionId(null); }
   };
   useEffect(() => {
-    if (!rosterAccess?.periodId || !['admin', 'walikelas'].includes(currentUser?.role)) return;
+    if (!rosterAccess?.periodId || !['superadmin', 'admin', 'walikelas'].includes(currentUser?.role)) return;
     const timer = setInterval(() => { if (document.visibilityState === 'visible' && !readingSubmissionId) refreshSubmissionNotices(); }, 30000);
     return () => clearInterval(timer);
   }, [currentUser?.id, currentUser?.role, rosterAccess?.periodId, readingSubmissionId]);
@@ -625,7 +627,7 @@ export function AppProvider({ children }) {
   }, [clearLocalSession, router, sessionAccountId, sessionDeadline]);
 
   const saveSchoolSettings = async (settings) => {
-    if (currentUser?.role !== 'admin' || !reportSettingsReady) return false;
+    if (!isAdminRole(currentUser?.role) || !reportSettingsReady) return false;
     const generation = sessionGeneration.current;
     try {
       const updated = { ...settings, tahunAjaran: schoolSettings.tahunAjaran };
@@ -915,7 +917,8 @@ export function AppProvider({ children }) {
   };
 
   // Hak Akses (Permissions)
-  const isSuperAdmin = currentUser?.role === 'admin';
+  // Legacy flag for shared administrative access; exclusive actions check role.
+  const isSuperAdmin = isAdminRole(currentUser?.role);
   const isWaliKelas = currentUser?.role === 'walikelas';
   const isGuruMapelOnly = currentUser?.role === 'gurumapel';
 

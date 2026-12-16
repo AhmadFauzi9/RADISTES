@@ -78,7 +78,7 @@ func Run(args []string) error {
 		if err := migrations.Apply(ctx, db); err != nil {
 			return fmt.Errorf("siapkan skema database %s: %w", database, err)
 		}
-		if err := prepareAdmin(ctx, db, database, false); err != nil {
+		if err := prepareSuperadmin(ctx, db, database); err != nil {
 			return err
 		}
 		cancel()
@@ -111,6 +111,26 @@ func adminEnv(suffix string) string {
 		return value
 	}
 	return os.Getenv("RADISTER_SUPERUSER_" + suffix)
+}
+
+func prepareSuperadmin(ctx context.Context, db *sql.DB, database string) error {
+	name, username, password := os.Getenv("RADISTER_SUPERADMIN_NAME"), os.Getenv("RADISTER_SUPERADMIN_USERNAME"), os.Getenv("RADISTER_SUPERADMIN_PASSWORD")
+	if name == "" {
+		name = "Superadmin"
+	}
+	if username == "" {
+		username = "superadmin"
+	}
+	created, err := seed.Superadmin(ctx, db, name, username, password)
+	if err != nil {
+		return fmt.Errorf("seed Superadmin: %w", err)
+	}
+	if created {
+		log.Printf("Akun Superadmin %s dibuat di database %s.", username, database)
+	} else {
+		log.Printf("Superadmin sudah tersedia di database %s. Akun yang ada dipertahankan.", database)
+	}
+	return nil
 }
 
 func serve(db *sql.DB) error {

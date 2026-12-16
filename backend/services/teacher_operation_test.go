@@ -48,6 +48,9 @@ func TestTeacherOperationsMariaDB(t *testing.T) {
 		}
 		return v
 	}
+	if _, err = db.Exec(`UPDATE akun SET is_superadmin=TRUE WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	add := op(strings.Repeat("a", 32), "guru.tambah", []string{"35", "Guru Sintetis"})
 	out := make(chan error, 2)
 	for i := 0; i < 2; i++ {

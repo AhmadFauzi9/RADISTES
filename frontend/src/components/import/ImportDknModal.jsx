@@ -8,6 +8,7 @@ import { calculateDknAverage, readDknRows, findDknIdentityErrors, dknLegacySubje
 import { useApp } from '@/context/AppContext';
 import { readPendingDKN, retryPendingDKN, checkPendingDKN, cancelPendingDKN, subscribeDKNOperations } from '@/lib/dknPendingOperation.mjs';
 import { recordBrowserActivity } from '@/lib/authApi';
+import { isAdminRole } from '@/lib/roles.mjs';
 
 export default function ImportDknModal({ isOpen, onClose, targetClass = '', targetMapel = 'tik', fixedTarget = false, onImport }) {
   const { currentUser, allMapel, allClasses, importDknScores, showToast, legerByClass, archiveClassIds, rosterError, refreshStudentRoster, subjectCatalogReady, subjectCatalogSaving, subjectCatalogUncertain, subjectCatalogError } = useApp();
@@ -240,7 +241,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
       textColumns: [1],
       inputColumns: [3, 4, 5],
     }, showToast);
-    if (downloaded) { showToast('File contoh DKN berhasil diunduh!', 'info'); if (currentUser?.role === 'admin') recordBrowserActivity('unduh_contoh_dkn').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }
+    if (downloaded) { showToast('File contoh DKN berhasil diunduh!', 'info'); if (isAdminRole(currentUser?.role)) recordBrowserActivity('unduh_contoh_dkn').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning')); }
   };
 
   return (

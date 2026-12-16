@@ -23,7 +23,7 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 		accountPredicate = "a.id IS NOT NULL AND a.aktif=FALSE"
 	}
 	rows, err := c.DB.QueryContext(r.Context(), `SELECT g.id, CAST(g.id AS CHAR), g.nama, g.kode_kurikulum,
-		EXISTS(SELECT 1 FROM penugasan_wali w WHERE w.guru_id=g.id), a.username, a.aktif
+		EXISTS(SELECT 1 FROM penugasan_wali w WHERE w.guru_id=g.id), a.username, a.aktif,g.catatan_penghapusan
 		FROM guru g LEFT JOIN akun a ON a.guru_id=g.id AND a.is_admin=FALSE
 		WHERE `+accountPredicate+` AND g.akun_dihapus_pada IS NULL AND NOT EXISTS (SELECT 1 FROM penggabungan_identitas_guru m WHERE m.guru_asal_id=g.id) ORDER BY g.nama,g.id`)
 	if err != nil {
@@ -39,6 +39,7 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 		EverWali   bool    `json:"pernah_wali"`
 		Username   string  `json:"username"`
 		Active     bool    `json:"aktif"`
+		Note       string  `json:"catatan"`
 	}
 	items := []teacher{}
 	for rows.Next() {
@@ -46,7 +47,7 @@ func (c Controller) Teachers(w http.ResponseWriter, r *http.Request, account mod
 		var schoolCode sql.NullString
 		var username sql.NullString
 		var active sql.NullBool
-		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &schoolCode, &item.EverWali, &username, &active); err != nil {
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &schoolCode, &item.EverWali, &username, &active, &item.Note); err != nil {
 			helper.InternalError(w, "baca guru", err)
 			return
 		}
@@ -178,14 +179,40 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		return
 	}
 	includeAssignments := r.URL.Query().Get("beserta_penugasan") == "1"
+	if !includeAssignments && !account.Superadmin {
+		helper.Problem(w, http.StatusForbidden, "Hanya Superadmin dapat menghapus permanen akun guru.")
+		return
+	}
 	permanent := r.URL.Query().Get("permanen") == "1"
+	if permanent && !account.Superadmin {
+		helper.Problem(w, http.StatusForbidden, "Hanya Superadmin dapat menghapus permanen akun guru.")
+		return
+	}
+	var input struct {
+		Note string `json:"catatan"`
+	}
+	if !helper.ReadJSON(w, r, 8192, &input) {
+		return
+	}
+	input.Note, err = services.NormalizeTeacherDeletionNote(input.Note)
+	if err != nil {
+		studentFailure(w, err)
+		return
+	}
 	if permanent {
-		op, e := teacherOperation(r, account, "guru.hapus_permanen", id)
+		if !account.Superadmin {
+			helper.Problem(w, http.StatusForbidden, "Hanya Superadmin dapat menghapus permanen akun guru.")
+			return
+		}
+		op, e := teacherOperation(r, account, "guru.hapus_permanen", struct {
+			ID   uint64
+			Note string
+		}{id, input.Note})
 		if e != nil {
 			studentFailure(w, e)
 			return
 		}
-		e = services.DeleteInactiveTeacherLogin(r.Context(), c.DB, id, op)
+		e = services.DeleteInactiveTeacherLoginWithNote(r.Context(), c.DB, id, input.Note, op)
 		if errors.Is(e, sql.ErrNoRows) {
 			helper.Problem(w, http.StatusNotFound, "Akun guru nonaktif tidak ditemukan.")
 			return
@@ -197,12 +224,16 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		helper.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
-	var payload any = id
+	var payload any = struct {
+		ID   uint64
+		Note string
+	}{id, input.Note}
 	if includeAssignments {
 		payload = struct {
 			ID                 uint64
 			IncludeAssignments bool
-		}{id, true}
+			Note               string
+		}{id, true, input.Note}
 	}
 	op, err := teacherOperation(r, account, "guru.hapus", payload)
 	if err != nil {
@@ -210,7 +241,7 @@ func (c Controller) DeleteTeacher(w http.ResponseWriter, r *http.Request, accoun
 		return
 	}
 	if includeAssignments {
-		err = services.DeactivateTeacherAndAssignments(r.Context(), c.DB, id, op)
+		err = services.DeactivateTeacherWithNote(r.Context(), c.DB, id, input.Note, op)
 	} else {
 		err = services.DeleteTeacher(r.Context(), c.DB, id, op)
 	}

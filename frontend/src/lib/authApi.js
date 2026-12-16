@@ -318,6 +318,20 @@ export async function teacherMutationOnce(kind, args, key) {
     throw e;
   }
   let path, method, body;
+  if (["hapus", "hapus-permanen"].includes(kind)) {
+    if (capability.catatan_hapus_guru !== 1) {
+      const error = new Error("Jalankan ulang backend terbaru agar catatan penghapusan guru tersimpan.");
+      error.status = 412;
+      throw error;
+    }
+    const note = String((kind === "hapus" ? args[2] : args[1]) || "").trim();
+    if (!note || [...note].length > 1000) {
+      const error = new Error("Isi catatan penghapusan akun guru, maksimal 1.000 karakter.");
+      error.status = 422;
+      throw error;
+    }
+    body = { catatan: note };
+  }
   if (["aktifkan", "hapus-permanen"].includes(kind) && capability.akun_guru_nonaktif_v2 !== 1) {
     const error = new Error("Jalankan ulang backend terbaru untuk aktivasi dengan sandi otomatis dan hapus permanen akun guru.");
     error.status = 412;

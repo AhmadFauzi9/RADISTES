@@ -126,6 +126,9 @@ func (c *Controller) Me(w http.ResponseWriter, r *http.Request, a models.Account
 	assignments := []models.WaliAssignment{}
 	if a.Admin {
 		role = "admin"
+		if a.Superadmin {
+			role = "superadmin"
+		}
 	} else {
 		var err error
 		assignments, err = models.WaliAssignments(r.Context(), c.DB, a.GuruID.Int64)

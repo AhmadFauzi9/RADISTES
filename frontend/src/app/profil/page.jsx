@@ -9,6 +9,7 @@ import styles from './profile.module.css';
 import { trackMutation } from '@/lib/pendingMutations.mjs';
 
 const roleLabels = {
+  superadmin: 'Superadmin',
   admin: 'Admin',
   walikelas: 'Wali Kelas',
   gurumapel: 'Guru Mapel',
@@ -72,6 +73,7 @@ function ProfileEditor({ currentUser }) {
   const previewName = draftName.trim() || accountName;
   const initials = previewName.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
   const roleLabels = {
+  superadmin: 'Superadmin',
   admin: 'Administrator', // Ubah di sini
   walikelas: 'Wali Kelas',
   gurumapel: 'Guru Mapel',

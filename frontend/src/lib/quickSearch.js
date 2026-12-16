@@ -1,8 +1,10 @@
+import { isAdminRole } from './roles.mjs';
+
 export function quickSearch(query, user, classes, rosters, subjects) {
   const term = query.trim().toLocaleLowerCase('id-ID');
   if (!term || !user) return [];
   const matches = values => values.some(value => String(value ?? '').toLocaleLowerCase('id-ID').includes(term));
-  const allowedClasses = user.role === 'admin' ? classes : classes.filter(item => Object.hasOwn(rosters, item.id));
+  const allowedClasses = isAdminRole(user.role) ? classes : classes.filter(item => Object.hasOwn(rosters, item.id));
   const allowedIds = new Set(allowedClasses.map(item => item.id));
   const result = [];
   for (const item of allowedClasses) if (matches([item.id, item.nama])) result.push({ key:`kelas:${item.id}`, label:`Kelas ${item.id}`, detail:'Rombel' });

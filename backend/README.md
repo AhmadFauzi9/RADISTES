@@ -43,7 +43,7 @@ Font Awesome dan berkas font-nya dimuat dari `frontend/public/vendor/fontawesome
    go run main.go
    ```
 
-   Backend menerapkan migrasi yang belum tercatat di `schema_migrations`, lalu membuat akun Admin pertama jika belum ada. Jika akun Admin sudah ada, pembuatan akun dilewati.
+   Backend menerapkan migrasi lalu membuat satu akun Superadmin melalui seed. Isi `RADISTER_SUPERADMIN_PASSWORD` sebelum startup pertama. Admin lama dipertahankan; Superadmin yang sudah ada tidak direset.
 
 `go run main.go`, `go run . serve`, dan `go run ./cmd/radister` menjalankan startup yang sama. Alamat API mengikuti `RADISTER_ADDR`. `.env.example` memakai `127.0.0.1:8081` agar cocok dengan proxy Next.js. Cookie HTTP tanpa atribut Secure hanya diizinkan pada alamat loopback.
 
@@ -59,11 +59,21 @@ go run . seed-demo
 Remove-Item Env:RADISTER_DEMO_PASSWORD
 ```
 
-## Buat Admin pertama saat startup
+## Buat Superadmin pertama saat startup
 
-Jalankan `go run main.go` dari folder `backend/`. Pada database baru, akun awal dibuat otomatis dengan username `jipau` dan password `jipau123`. Segera ubah password melalui Profil setelah login. Startup berikutnya melewati pembuatan akun jika sudah ada Admin. Untuk menggunakan kredensial lain saat pemasangan, isi ketiga variabel `RADISTER_ADMIN_*` sebelum startup pertama. RADISTER hanya memiliki peran Admin; istilah superuser pada nama lama merujuk ke Admin yang sama.
+Jalankan `go run .` dari folder `backend/`. Startup membuat satu **Superadmin** dengan username bawaan `superadmin`; password awal wajib diisi melalui `RADISTER_SUPERADMIN_PASSWORD`, tanpa password bawaan. Nama dan username dapat diatur dengan `RADISTER_SUPERADMIN_NAME` dan `RADISTER_SUPERADMIN_USERNAME`. Jika username sudah dipakai akun lain, pilih username seed berbeda. Admin lama tidak dinaikkan perannya. Startup berikutnya mempertahankan akun Superadmin yang sudah dibuat, termasuk kredensial yang telah diganti melalui Profil. Hak hapus permanen akun guru hanya diberikan kepada Superadmin; hak Admin biasa tetap tersedia.
 
-Opsional, gunakan blok berikut untuk menentukan kredensial sendiri melalui PowerShell sebelum startup pertama. Username memakai 3–64 karakter dan password minimal 8 karakter. Isi ketiga variabel; jika hanya sebagian yang diisi, pembuatan Admin gagal.
+Contoh `backend/.env` untuk startup pertama:
+
+```dotenv
+RADISTER_SUPERADMIN_NAME=Superadmin
+RADISTER_SUPERADMIN_USERNAME=superadmin
+RADISTER_SUPERADMIN_PASSWORD=isi_password_pilihan_anda
+```
+
+Ganti nilai contoh password dengan password Anda sebelum menjalankan `go run .`. Setelah akun dibuat, password seed boleh dihapus dari `.env`. Konfigurasi di bawah tetap tersedia untuk perintah manual `seed-admin`, yang membuat Admin biasa jika belum tersedia; tidak membuat Superadmin kedua.
+
+Untuk membuat Admin biasa secara manual pada database yang sudah dimigrasi dan belum memiliki Admin/Superadmin, gunakan blok berikut. Username memakai 3–64 karakter dan password minimal 8 karakter. Perintah ini berbeda dari seed Superadmin saat startup.
 
 ```powershell
 $env:RADISTER_ADMIN_NAME = Read-Host 'Nama lengkap Admin'
@@ -71,7 +81,7 @@ $env:RADISTER_ADMIN_USERNAME = Read-Host 'Username Admin'
 $radisterPassword = Read-Host 'Password Admin' -AsSecureString
 try {
     $env:RADISTER_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $radisterPassword).Password
-    go run .
+    go run . seed-admin
 } finally {
     Remove-Item Env:RADISTER_ADMIN_NAME,Env:RADISTER_ADMIN_USERNAME,Env:RADISTER_ADMIN_PASSWORD -ErrorAction SilentlyContinue
     $radisterPassword.Dispose()
@@ -83,7 +93,7 @@ Setelah API berjalan, login dengan username dan password tadi. Ketiga variabel `
 ## Login portal dan halaman setup
 
 1. Jalankan backend seperti di atas dan frontend Next.js. Next meneruskan `/api/v1` ke `http://127.0.0.1:8081` secara default. Cocokkan `RADISTER_ADDR` atau isi `RADISTER_API_ORIGIN` di environment server Next jika memakai port lain.
-2. Buka login portal dan masuk dengan akun Admin yang tersedia. Ubah password bawaan melalui Profil. Akun Wali Kelas dan Guru Mapel dapat login setelah memiliki akun yang valid di database. `seed-demo` tersedia untuk database pengujian terpisah.
+2. Buka login portal dan masuk dengan Superadmin hasil seed atau Admin yang sudah tersedia. Password dapat diganti melalui Profil. Akun Wali Kelas dan Guru Mapel dapat login setelah memiliki akun yang valid di database. `seed-demo` tersedia untuk database pengujian terpisah.
 
 Halaman `/setup` dan endpoint setup masih tersedia bila layanan berjalan tanpa Admin dan `RADISTER_SETUP_TOKEN` berisi token acak minimal 32 byte. Pada startup normal, seeder sudah membuat Admin terlebih dahulu sehingga halaman tersebut tidak diperlukan dan tidak dapat membuat Admin pertama lagi.
 

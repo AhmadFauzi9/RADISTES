@@ -6,12 +6,59 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"radister/backend/helper"
 )
 
 var ErrTeacherAssigned = errors.New("guru masih memiliki penugasan aktif")
 var ErrTeacherHistory = errors.New("guru memiliki riwayat yang dilindungi")
+
+func NormalizeTeacherDeletionNote(note string) (string, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return "", studentInputError("Catatan penghapusan akun guru wajib diisi.")
+	}
+	if utf8.RuneCountInString(note) > 1000 {
+		return "", studentInputError("Catatan penghapusan maksimal 1.000 karakter.")
+	}
+	return note, nil
+}
+
+func DeactivateTeacherWithNote(ctx context.Context, db *sql.DB, id uint64, note string, operations ...*IdempotentOperation) error {
+	normalized, err := NormalizeTeacherDeletionNote(note)
+	if err != nil {
+		return err
+	}
+	return deactivateTeacherAndAssignments(ctx, db, id, normalized, operations...)
+}
+
+func DeleteInactiveTeacherLoginWithNote(ctx context.Context, db *sql.DB, id uint64, note string, operations ...*IdempotentOperation) error {
+	normalized, err := NormalizeTeacherDeletionNote(note)
+	if err != nil {
+		return err
+	}
+	return deleteInactiveTeacherLogin(ctx, db, id, normalized, operations...)
+}
+
+func requireTeacherDeletionSuperadmin(ctx context.Context, tx *sql.Tx, operations []*IdempotentOperation) error {
+	if len(operations) == 0 || operations[0] == nil {
+		return ErrGradeForbidden
+	}
+	var allowed bool
+	err := tx.QueryRowContext(ctx, `SELECT is_admin AND is_superadmin AND aktif FROM akun WHERE id=? FOR UPDATE`, operations[0].AccountID).Scan(&allowed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrGradeForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrGradeForbidden
+	}
+	return nil
+}
 
 // Reactivation keeps the username and issues a new persistent six-character
 // password. Replaying the operation does not rotate the password again.
@@ -64,11 +111,21 @@ func ActivateTeacherAccount(ctx context.Context, db *sql.DB, id uint64, operatio
 // DeleteInactiveTeacherLogin removes only login credentials and sessions.
 // Teacher identities, assignments, grades and publication snapshots remain.
 func DeleteInactiveTeacherLogin(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	return deleteInactiveTeacherLogin(ctx, db, id, "", operations...)
+}
+
+func deleteInactiveTeacherLogin(ctx context.Context, db *sql.DB, id uint64, note string, operations ...*IdempotentOperation) error {
+	if len(operations) == 0 || operations[0] == nil {
+		return ErrGradeForbidden
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err = requireTeacherDeletionSuperadmin(ctx, tx, operations); err != nil {
+		return err
+	}
 	replay, err := beginTeacherMutation(ctx, tx, operations)
 	if err != nil {
 		return err
@@ -92,7 +149,7 @@ func DeleteInactiveTeacherLogin(ctx context.Context, db *sql.DB, id uint64, oper
 	if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO raport_penerbitan_pelaku(penerbitan_id,nama,guru_id) SELECT p.id,a.nama,a.guru_id FROM raport_penerbitan p JOIN akun a ON a.id=p.diterbitkan_oleh WHERE a.id=?`, account); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE guru SET akun_dihapus_pada=UTC_TIMESTAMP(6) WHERE id=?`, id); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE guru SET akun_dihapus_pada=UTC_TIMESTAMP(6),catatan_penghapusan=CASE WHEN ?='' THEN catatan_penghapusan ELSE ? END WHERE id=?`, note, note, id); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM akun WHERE id=? AND aktif=FALSE AND is_admin=FALSE`, account); err != nil {
@@ -114,6 +171,10 @@ func DeleteTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64, ope
 // A teacher row must remain addressable because grades, archives and identity
 // merges can refer to it long after the account is no longer used.
 func DeactivateTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64, operations ...*IdempotentOperation) error {
+	return deactivateTeacherAndAssignments(ctx, db, id, "", operations...)
+}
+
+func deactivateTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64, note string, operations ...*IdempotentOperation) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -132,6 +193,9 @@ func DeactivateTeacherAndAssignments(ctx context.Context, db *sql.DB, id uint64,
 	}
 	if !exists {
 		return sql.ErrNoRows
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE guru SET catatan_penghapusan=CASE WHEN ?='' THEN catatan_penghapusan ELSE ? END WHERE id=?`, note, note, id); err != nil {
+		return err
 	}
 	var accountID uint64
 	err = tx.QueryRowContext(ctx, `SELECT id FROM akun WHERE guru_id=? AND is_admin=FALSE FOR UPDATE`, id).Scan(&accountID)
@@ -160,6 +224,9 @@ func deleteTeacher(ctx context.Context, db *sql.DB, id uint64, includeAssignment
 		return err
 	}
 	defer tx.Rollback()
+	if err = requireTeacherDeletionSuperadmin(ctx, tx, operations); err != nil {
+		return err
+	}
 	replay, err := beginTeacherMutation(ctx, tx, operations)
 	if err != nil {
 		return err
