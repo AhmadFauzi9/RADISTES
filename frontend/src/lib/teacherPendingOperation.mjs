@@ -99,8 +99,10 @@ async function clearLocal(accountId, key) {
 }
 export async function readPendingTeacher(accountId){
   let local,localError;
-  try{local=await readLocalPendingTeacher(accountId)}catch(error){localError=error}
-  const result=await readTeacherRecovery(accountId,local?.key || '');
+  try{local=await readLocalPendingTeacher(accountId)}catch(error){localError=error;localError.teacherRecoverySource='local'}
+  let result;
+  try{result=await readTeacherRecovery(accountId,local?.key || '')}
+  catch(error){error.teacherRecoverySource='server';throw error}
   if(!result || !Object.hasOwn(result,'proses') || typeof result.local_final!=='boolean')throw new Error('Respons pemulihan guru server tidak lengkap.');
   if(local && result.local_final && result.proses?.key!==local.key){await clearLocal(accountId,local.key);local=null}
   const r=result.proses;
@@ -116,10 +118,15 @@ async function clear(accountId,key){
   try{const result=await finishTeacherRecovery(accountId,key);if(result?.ok!==true)throw new Error('Pembersihan pemulihan guru server belum pasti.');if(globalThis.indexedDB)await clearLocal(accountId,key);else notify(accountId)}
   catch(error){error.pendingTeacher=true;throw error}
 }
-async function prepare(record){
+async function prepare(record,newRequest=false){
   if(record.restricted){const error=new Error('Hak akses guru sudah berubah. Tutup proses tanpa membuka atau mengulang isinya.');error.pendingTeacher=true;throw error}
   try{const result=await reserveTeacherRecovery(record.accountId,record);if(result?.ok!==true)throw new Error('Pendaftaran pemulihan guru belum pasti.')}
-  catch(error){error.pendingTeacher=true;throw error}
+  catch(error){
+    error.pendingTeacher=true;
+    if(newRequest && error.status>=400 && error.status!==408 && error.status<500)
+      await clearLocal(record.accountId,record.key);
+    throw error;
+  }
   // Migrate old local failure notes only after the corresponding request is
   // durably stopped. Successful operations remain authoritative on server.
   if(record.kind==='hapus-terpilih')for(const item of record.items.slice(0,record.next))if(item.status==='gagal'&&item.error){
@@ -127,8 +134,8 @@ async function prepare(record){
     await recordTeacherRecoveryFailure(record.accountId,record.key,item.key,item.error);
   }
 }
-async function execute(record) {
-  await prepare(record);
+async function execute(record,newRequest=false) {
+  await prepare(record,newRequest);
   try{return await teacherMutationOnce(record.kind, record.args, record.key,record.accountId)}
   catch(error){
     if(error.status&&error.status!==408&&error.status<500){
@@ -167,7 +174,7 @@ async function startTeacherOperationInternal(
   try {
     let result;
     try {
-      result = await execute(record);
+      result = await execute(record,true);
     } catch (error) {
       if (error.pendingTeacher || (error.status && error.status !== 408 && error.status < 500))
         throw error;
@@ -268,7 +275,7 @@ export async function startTeacherDeletion(accountId, items, periodId) {
     e.status = 412;
     throw e;
   }
-  await prepare(record);
+  await prepare(record,true);
   return continueTeacherDeletion(accountId);
 }
 function batchResult(record) {

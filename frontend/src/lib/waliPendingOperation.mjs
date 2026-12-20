@@ -1,6 +1,41 @@
 import { readWaliRecovery, reserveWaliRecovery, finishWaliRecovery } from './authApi.js';
 const prefix = "radister_wali_pending_v1:";
 const keyPattern = /^[a-f0-9]{32}$/;
+const channelName = 'radister-wali-pending-v1';
+const eventName = 'radister:wali-pending';
+
+function notifyWaliPending(scope) {
+  try { globalThis.window?.dispatchEvent(new CustomEvent(eventName, { detail: scope })); } catch {}
+  try {
+    const channel = new BroadcastChannel(channelName);
+    channel.postMessage({ scope });
+    channel.close();
+  } catch {}
+}
+
+// Notifications contain only a scope, never the imported teacher data.
+// Focus also refreshes changes made from a different device.
+export function subscribeWaliPending(scope, refresh, target = globalThis.window) {
+  if (!target) return () => {};
+  const onMessage = event => { if (event.data?.scope === scope) refresh(); };
+  const onLocal = event => { if (event.detail === scope) refresh(); };
+  const onStorage = event => {
+    if (event.key !== null && event.key !== storageKey(scope)) return;
+    if (event.storageArea && event.storageArea !== target.localStorage) return;
+    refresh();
+  };
+  target.addEventListener('focus', refresh);
+  target.addEventListener('storage', onStorage);
+  target.addEventListener(eventName, onLocal);
+  let channel;
+  try { channel = new BroadcastChannel(channelName); channel.onmessage = onMessage; } catch {}
+  return () => {
+    target.removeEventListener('focus', refresh);
+    target.removeEventListener('storage', onStorage);
+    target.removeEventListener(eventName, onLocal);
+    channel?.close();
+  };
+}
 
 function storageKey(scope) {
   return prefix + encodeURIComponent(scope);
@@ -81,10 +116,12 @@ export function writeWaliPending(storage, scope, key, request) {
   if (!scope || !keyPattern.test(key) || !validRequest(request))
     throw new Error("Identitas atau data proses Wali tidak valid.");
   storage.setItem(storageKey(scope), JSON.stringify({ key, request }));
+  notifyWaliPending(scope);
 }
 
 export function clearWaliPending(storage, scope) {
   storage.removeItem(storageKey(scope));
+  notifyWaliPending(scope);
 }
 
 function parseScope(scope) {
@@ -120,6 +157,7 @@ export async function prepareStoredWaliPending(scope, key, request) {
   try {
     const result = await reserveWaliRecovery(account,{key,request});
     if (result?.ok !== true) throw new Error('Pendaftaran pemulihan Wali belum pasti.');
+    notifyWaliPending(scope);
   } catch(error) { error.pendingWali = !error.status || error.status === 408 || error.status >= 500 || error.status === 409; throw error; }
 }
 
@@ -140,5 +178,6 @@ export async function clearStoredWaliPending(storage, scope, key) {
     const result = await finishWaliRecovery(account,year,semester,key);
     if (result?.ok !== true) throw new Error('Pembersihan catatan pemulihan Wali belum pasti.');
     if (readWaliPending(storage,scope)?.key === key) clearWaliPending(storage,scope);
+    else notifyWaliPending(scope);
   } catch(error) { error.pendingWali = true; throw error; }
 }

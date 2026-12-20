@@ -25,6 +25,7 @@ import { isAdminRole } from '@/lib/roles.mjs';
 import { readSession, readWaliClasses, readWaliPeriods, readMasterClasses, readAcademicYears, readTeachers, readSubjectTeacherAssignments, readTeachingClasses, readClassStudents, readLegerLocks, updateLegerLock, readClassLedger, correctClassLedger, saveReportSupport, readSubmissionStatuses, readSubmissionNotices, markSubmissionNoticeRead, readSubjectCatalogFromServer, readReportSettings, saveReportSettings, readReportWaliSettings, saveReportWaliSettings, heartbeatWali, readWaliPresence, sessionRejectedEvent, signIn, signOut } from '@/lib/authApi';
 import { startStudentOperation } from '@/lib/studentPendingOperation.mjs';
 import { startDKNOperation } from '@/lib/dknPendingOperation.mjs';
+import { startLedgerWrite, readLedgerWrites } from '@/lib/ledgerWritePending.mjs';
 import { startSettingsOperation } from '@/lib/settingsPendingOperation.mjs';
 import { readPendingCatalogOperation, startCatalogOperation, retryPendingCatalogOperation, checkPendingCatalogOperation, closePendingCatalogOperation, subscribeCatalogOperations } from '@/lib/catalogPendingOperation.mjs';
 
@@ -755,13 +756,13 @@ export function AppProvider({ children }) {
     const next = prior.then(async ok => {
       if (!ok || generation !== sessionGeneration.current) return false;
       const revision = gradeRevisions.current.get(key) ?? 0;
-      await correctClassLedger(classId, rosterAccess.periodId, [{ siswa_id: student.id, mapel_kode: mapelKey, nilai: normalized === '' ? null : normalized, revisi: revision }]);
+      await startLedgerWrite(currentUser?.id, 'nilai', classId, rosterAccess.periodId, { rows: [{ siswa_id: student.id, mapel_kode: mapelKey, nilai: normalized === '' ? null : normalized, revisi: revision }] }, `${student.nama} · ${mapelKey}`);
       if (generation !== sessionGeneration.current) return false;
       gradeRevisions.current.set(key, revision + 1);
       failedGradeWrites.current.delete(key);
       setLegerByClass(prev => ({ ...prev, [selectedClassId]: (prev[selectedClassId] || []).map(item => item.id === student.id ? { ...item, grades: { ...item.grades, [mapelKey]: normalized }, gradeRevisions: { ...item.gradeRevisions, [mapelKey]: revision + 1 } } : item) }));
       return true;
-    }).catch(error => { if (generation !== sessionGeneration.current) return false; failedGradeWrites.current.set(key, error.message); showToast(error.message, 'warning'); setRosterVersion(value => value + 1); return false; });
+    }).catch(error => { if (generation !== sessionGeneration.current) return false; failedGradeWrites.current.set(key, error.message); showToast(error.pendingLedger || isUncertainOutcome(error) ? 'Hasil penyimpanan nilai belum dapat dipastikan. Periksa panel pemulihan Leger.' : `Nilai ditolak: ${error.message}`, 'warning'); setRosterVersion(value => value + 1); return false; });
     gradeQueues.current.set(key, next);
     await next;
     if (gradeQueues.current.get(key) === next) gradeQueues.current.delete(key);
@@ -803,7 +804,7 @@ export function AppProvider({ children }) {
     });
     const generation = sessionGeneration.current;
     const prior = supportQueues.current.get(key) || Promise.resolve();
-    const next = prior.catch(() => {}).then(async () => { if (generation !== sessionGeneration.current) return; const saved = await saveReportSupport(classId, rosterAccess.periodId, student.id, supportVersions.current.get(key) ?? 0, snapshot); if (generation === sessionGeneration.current) supportVersions.current.set(key, saved.revisi); }).then(() => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.delete(key); if (supportPending.current.get(key) === snapshot) supportPending.current.delete(key); }).catch(error => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.set(key, error.message); showToast(`Data pendukung belum tersimpan: ${error.message} Catat isian sebelum memuat ulang halaman.`, 'warning'); });
+    const next = prior.catch(() => {}).then(async () => { if (generation !== sessionGeneration.current) return; const saved = await startLedgerWrite(currentUser?.id, 'pendukung', classId, rosterAccess.periodId, { studentId: student.id, revision: supportVersions.current.get(key) ?? 0, snapshot }, `${student.nama} · Data pendukung`); if (generation === sessionGeneration.current) supportVersions.current.set(key, saved.revisi); }).then(() => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.delete(key); if (supportPending.current.get(key) === snapshot) supportPending.current.delete(key); }).catch(error => { if (generation !== sessionGeneration.current) return; failedGradeWrites.current.set(key, error.message); showToast(error.pendingLedger || isUncertainOutcome(error) ? 'Hasil penyimpanan data pendukung belum dapat dipastikan. Periksa panel pemulihan Leger.' : `Data pendukung ditolak: ${error.message}`, 'warning'); });
     supportQueues.current.set(key, next);
   };
 
@@ -813,6 +814,8 @@ export function AppProvider({ children }) {
     if (!classIdDb) { showToast('Rombel atau periode belum tersedia di server.', 'warning'); return false; }
     const prefix = `${rosterAccess.periodId}:${classIdDb}:`;
     await waitForPendingClassWrites([supportQueues.current, gradeQueues.current], prefix);
+    try { if ((await readLedgerWrites(currentUser?.id, classIdDb, rosterAccess.periodId)).length) { showToast('Masih ada hasil penyimpanan yang perlu diperiksa pada panel pemulihan Leger.', 'warning'); return false; } }
+    catch(error) { showToast(error.message, 'warning'); return false; }
     if ([...failedGradeWrites.current.keys()].some(key => key.startsWith(prefix))) { showToast('Ada perubahan yang gagal disimpan. Periksa pesan kesalahan; catat isian sebelum memuat ulang.', 'warning'); return false; }
     return true;
   };
@@ -825,7 +828,7 @@ export function AppProvider({ children }) {
     try {
       if (!await flushGradeChanges(classId)) return;
       if (generation !== sessionGeneration.current) return;
-      await updateLegerLock(classIdDb, rosterAccess.periodId, nextLocked);
+      await updateLegerLock(classIdDb, rosterAccess.periodId, nextLocked, currentUser?.id);
       if (generation !== sessionGeneration.current) return;
       setClassStatus(prev => ({ ...prev, [classId]: { ...prev[classId], isLocked: nextLocked, isReadyToPrint: true } }));
       showToast(nextLocked ? `Leger Kelas ${classId} telah DIKUNCI (Fix siap cetak)!` : `Kunci Leger Kelas ${classId} DIBUKA untuk diedit.`, nextLocked ? 'info' : 'warning');
@@ -1027,6 +1030,12 @@ export function AppProvider({ children }) {
         rosterClassErrors,
         refreshStudentRoster: () => setRosterVersion(value => value + 1),
         refreshRankingData,
+        resolveLedgerWrite: record => {
+          const identity = record.kind === 'nilai' ? `${record.data.rows[0].siswa_id}:${record.data.rows[0].mapel_kode}` : `${record.data.studentId}`;
+          const key = `${record.periodId}:${record.classId}:${identity}`;
+          failedGradeWrites.current.delete(key);gradeRevisions.current.delete(key);supportVersions.current.delete(key);supportPending.current.delete(key);
+          setRosterVersion(value => value + 1);
+        },
         updateStudentGrade,
         updateStudentMeta,
         flushGradeChanges,

@@ -1,5 +1,13 @@
 # Setor Nilai
 
+## Akun asal saat menyimpan dan memulihkan
+
+Simpan draft, kirim nilai, periksa hasil dan tutup proses mengirim ID akun pemilik tindakan. Backend menolak HTTP 409 jika ID tersebut tidak ada atau berbeda dari sesi login aktif, sebelum memproses perubahan. Pesannya: **“Akun sudah berubah. Buka kembali proses dengan akun pemiliknya.”** Jika tab lain berganti login, halaman lama tidak dapat mengirim nilai atas nama akun yang baru.
+
+Pemulihan tetap memakai ID akun dari catatan permintaan asal. Penolakan akun berbeda saat melanjutkan, memeriksa atau menutup proses tidak menghapus catatan tersebut; masuk kembali menggunakan akun pemilik proses. Pemeriksaan penugasan, revisi dan kunci Leger tetap berlaku. Halaman lama perlu dimuat ulang setelah frontend dan backend diperbarui.
+
+**Bukti dan batas uji, 20 Desember 2026:** [pemanggil API](../../frontend/src/lib/authApi.js), [pemulihan nilai](../../frontend/src/lib/gradePendingOperation.mjs) dan [controller penilaian](../../backend/controllers/siswa/penilaian.go). Pengujian otomatis mencakup penolakan sebelum database, header akun asal, serta penyimpanan catatan pemulihan ketika sesi lain ditolak. Pengujian pergantian login antar-tab pada browser operasional belum dilakukan untuk perubahan ini.
+
 ## Fungsi tombol dan alur kerja
 
 | Tombol atau kontrol               | Perilaku                                                                                                                                                                                                   |

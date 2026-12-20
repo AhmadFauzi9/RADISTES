@@ -1,5 +1,25 @@
 # Profil Akun
 
+## Pembaruan panel pemulihan
+
+Panel hanya menerima hasil dari pembacaan status yang paling baru dimulai. Aturan ini berlaku untuk pembacaan awal, saat jendela kembali aktif, pemberitahuan antar-tab, serta pembacaan setelah simpan atau tindakan pemulihan. Jawaban kosong atau galat dari permintaan lama tidak boleh menghilangkan proses terbaru, memunculkan kembali proses yang sudah selesai, atau menimpa status kesiapan panel. Saat halaman ditutup, seluruh pembacaan yang masih tertunda dibuat tidak berlaku; membuka Profil dengan akun lain memakai panel akun tersebut.
+
+**Bukti, 20 Desember 2026:** [halaman Profil](../../frontend/src/app/profil/page.jsx), [pembaca respons terbaru](../../frontend/src/lib/latestRecoveryRead.mjs), dan [tes urutan respons](../../frontend/tests/latest-recovery-read.test.mjs). Sembilan tes khusus dan seluruh 333 tes frontend lulus. Sintaks JSX diperiksa tanpa build. Uji memakai Promise dengan urutan penyelesaian yang dikendalikan; interaksi browser operasional belum diuji langsung pada perbaikan A5. Perubahan ini mengatur penerimaan respons panel, bukan transaksi database atau kebijakan pemulihan.
+
+## Pesan validasi proses Profil
+
+Penolakan validasi dari layanan Profil ditampilkan sebagai HTTP 422 dengan alasan yang spesifik. Contohnya, ID proses yang tidak valid pada simpan identitas, periksa hasil, atau tutup proses menghasilkan **“Identitas proses profil tidak valid.”** Permintaan tersebut ditolak sebelum mengakses database; bukan hasil penyimpanan yang belum diketahui. Konflik ID proses tetap HTTP 409, kesalahan kredensial/sesi tetap HTTP 403, dan galat server yang sebenarnya tetap HTTP 500 dengan pesan umum tanpa rincian internal.
+
+**Bukti, 20 Desember 2026:** [pemetaan galat](../../backend/controllers/auth/profile_operation.go) dan [tes regresi Profil](../../backend/controllers/auth/profile_operation_error_test.go). Tes handler tanpa database mereproduksi HTTP 500 sebelum perbaikan dan HTTP 422 setelahnya. Galat validasi langsung maupun yang dibungkus dikenali; pengujian juga memastikan galat server tidak salah dianggap validasi. Tampilan browser tidak diubah pada perbaikan A4.
+
+## Konflik pendaftaran pemulihan antarperangkat
+
+Jika dua perangkat menggunakan akun yang sama dan perangkat lain lebih dahulu mendaftarkan proses, pendaftaran baru dapat ditolak HTTP 409. Calon catatan lokal yang baru ditolak dibersihkan berdasarkan ID-nya; proses perangkat lain di server tidak ditutup atau dihapus. Panel kemudian dapat membaca proses server tersebut. Kiriman perubahan Profil yang ditolak pendaftarannya belum dijalankan.
+
+Jika respons pendaftaran terputus, timeout (408), gagal pada server (5xx), atau tidak memberikan bukti pendaftaran lengkap, ID dan isi pemulihan tetap dipertahankan. Penolakan saat melanjutkan catatan lama juga tidak otomatis menghapusnya, karena catatan tersebut mungkin sudah diterima sebelumnya. Password tetap tidak disimpan dalam catatan pemulihan.
+
+**Bukti, 20 Desember 2026:** [pemulihan Profil](../../frontend/src/lib/profilePendingOperation.mjs) dan [tes konflik pendaftaran](../../frontend/tests/recovery-reservation-conflict.test.mjs). Uji memakai server/IndexedDB tiruan dengan data fiktif; dua perangkat fisik belum diuji langsung pada perubahan ini.
+
 ## Fungsi tombol
 
 | Tombol                  | Perilaku                                                                                                                           |

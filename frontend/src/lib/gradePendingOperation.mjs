@@ -165,7 +165,7 @@ async function startGradeOperationInternal(
   try {
     const result = validateResult(
       record,
-      await gradeMutationOnce(kind, assignmentId, revision, rows, record.key),
+      await gradeMutationOnce(kind, assignmentId, revision, rows, record.key, record.accountId),
     );
     await clear(accountId, record.key);
     return result;
@@ -187,6 +187,7 @@ async function retryPendingGradeInternal(accountId) {
       record.revision,
       record.rows,
       record.key,
+      record.accountId,
     ),
   );
   await clear(accountId, record.key);
@@ -196,7 +197,7 @@ async function retryPendingGradeInternal(accountId) {
 export async function checkPendingGrade(accountId) {
   const record = await readPendingGrade(accountId);
   if (!record) throw new Error("Proses nilai tidak ditemukan.");
-  const response = await readGradeOperation(record.assignmentId, record.key);
+  const response = await readGradeOperation(record.assignmentId, record.key, record.accountId);
   if (
     response?.status !== "selesai" ||
     response.jenis !== `nilai.${record.kind}` ||
@@ -214,7 +215,7 @@ export async function checkPendingGrade(accountId) {
 async function closePendingGradeInternal(accountId) {
   const record = await readPendingGrade(accountId);
   if (!record) throw new Error("Proses nilai tidak ditemukan.");
-  const response = await closeGradeOperation(record.assignmentId, record.key);
+  const response = await closeGradeOperation(record.assignmentId, record.key, record.accountId);
   if (response?.status === "selesai") {
     if (
       response.jenis !== `nilai.${record.kind}` ||

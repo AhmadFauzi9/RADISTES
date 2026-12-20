@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ModuleHeading from "@/components/common/ModuleHeading";
 import useAppDialog from "@/components/common/useAppDialog";
 import { useApp } from "@/context/AppContext";
 import { readInactiveTeachers } from "@/lib/authApi";
+import { createLatestRequest } from '@/lib/latestRequest';
+import { readLatestRecovery } from '@/lib/latestRecoveryRead.mjs';
 import { canPermanentlyDeleteTeacher } from "@/lib/roles.mjs";
 import { useTeacherAccounts } from "./TeacherPasswordCell";
 import { startTeacherOperation, readPendingTeacher, subscribeTeacherOperations, checkPendingTeacher, retryPendingTeacher, closePendingTeacher } from "@/lib/teacherPendingOperation.mjs";
@@ -19,6 +21,16 @@ export default function InactiveTeachersPage() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
   const [pendingError, setPendingError] = useState("");
+  const recoveryRequests = useRef(createLatestRequest());
+  const recoveryAlive = useRef(false);
+  const recoveryAccount = useRef(currentUser.id);
+  recoveryAccount.current = currentUser.id;
+  const refreshRecovery = useCallback(() => {
+    if (!recoveryAlive.current || recoveryAccount.current !== currentUser.id) return Promise.resolve(false);
+    return readLatestRecovery(recoveryRequests.current, () => readPendingTeacher(currentUser.id),
+      value => { if (recoveryAlive.current && recoveryAccount.current === currentUser.id) { setPending(value); setPendingError(''); } },
+      cause => { if (recoveryAlive.current && recoveryAccount.current === currentUser.id) setPendingError(cause.message); });
+  }, [currentUser.id]);
   const load = useCallback(async (signal) => {
     setLoading(true); setError("");
     try {
@@ -32,13 +44,13 @@ export default function InactiveTeachersPage() {
   }, []);
   useEffect(() => { const controller = new AbortController(); load(controller.signal); return () => controller.abort(); }, [load]);
   useEffect(() => {
-    let alive = true;
-    const refresh = () => readPendingTeacher(currentUser.id).then(value => { if (alive) { setPending(value); setPendingError(""); } }).catch(cause => { if (alive) setPendingError(cause.message); });
-    refresh();
-    const unsubscribe = subscribeTeacherOperations(currentUser.id, refresh);
-    window.addEventListener('focus',refresh);
-    return () => { alive = false; unsubscribe(); window.removeEventListener('focus',refresh); };
-  }, [currentUser.id]);
+    recoveryAlive.current = true;
+    setPending(null);setPendingError('');
+    refreshRecovery();
+    const unsubscribe = subscribeTeacherOperations(currentUser.id, refreshRecovery);
+    window.addEventListener('focus',refreshRecovery);
+    return () => { recoveryAlive.current = false; recoveryRequests.current.invalidate(); unsubscribe(); window.removeEventListener('focus',refreshRecovery); };
+  }, [currentUser.id,refreshRecovery]);
   async function reload() { refreshTeachers(); await Promise.all([load(), reloadAccounts()]); }
   async function mutate(row, permanent) {
     if (permanent && !canPermanentlyDeleteTeacher(currentUser)) { showToast("Hapus permanen hanya tersedia untuk Superadmin.", "warning"); return; }
@@ -64,7 +76,8 @@ export default function InactiveTeachersPage() {
       if (mode === "check") await checkPendingTeacher(currentUser.id);
       else if (mode === "retry") await retryPendingTeacher(currentUser.id);
       else await closePendingTeacher(currentUser.id);
-      setPending(await readPendingTeacher(currentUser.id));
+      await refreshRecovery();
+      if (!recoveryAlive.current || recoveryAccount.current !== currentUser.id) return;
       await reload();
       showToast("Hasil proses diperiksa. Daftar guru dimuat ulang.", "success");
     } catch (cause) { showToast(cause.message, "warning"); }

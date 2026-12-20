@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
 import ImportDknModal from '@/components/import/ImportDknModal';
+import LedgerWriteRecovery from '@/components/grades/LedgerWriteRecovery';
 import { downloadLegerExcel } from '@/lib/legerExcel';
 import { recordBrowserActivity } from '@/lib/authApi';
 import { hitungStatistikSiswa, predikatPengembanganDiri, subjectGrade } from '@/lib/masterData';
@@ -156,6 +157,7 @@ export default function LegerPage() {
 
   return (
     <div className="space-y-4">
+      <LedgerWriteRecovery classCode={effectiveClassId} retryBlocked={isLocked} />
       {isSuperAdmin && !waliPresenceLoaded && <p role="status" className="module-panel text-xs text-slate-600">Memeriksa status aktif Wali. Leger sementara hanya dapat dibaca.</p>}
       {isSuperAdmin && waliPresenceError && <p role="alert" className="module-panel border-rose-300 bg-rose-50 text-xs text-rose-800">Status aktif Wali tidak dapat diperiksa. Untuk mencegah perubahan bersamaan, Leger sementara hanya dapat dibaca. Perubahan tersedia kembali setelah status berhasil diperiksa dan Wali tidak aktif.</p>}
       {waliIsActive && <div role="status" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900"><p><strong>Wali Kelas {effectiveClassId} sedang aktif.</strong> Untuk mencegah perubahan bersamaan, Admin sementara hanya dapat membaca Leger kelas ini. Edit, impor, simpan, serta buka/tutup kunci tersedia kembali setelah Wali keluar dan status aktif diperbarui.</p></div>}

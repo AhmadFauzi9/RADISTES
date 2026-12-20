@@ -42,6 +42,9 @@ func (c Controller) ReadLegerLocks(w http.ResponseWriter, r *http.Request, a mod
 }
 
 func (c Controller) UpdateLegerLock(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	period, e1 := strconv.ParseUint(r.URL.Query().Get("periode_id"), 10, 63)
 	class, e2 := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	if e1 != nil || e2 != nil || period == 0 || class == 0 {

@@ -130,12 +130,17 @@ async function clear(accountId,key) {
   try{const result=await finishProfileRecovery(accountId,key);if(result?.ok!==true)throw new Error('Pembersihan pemulihan Profil server belum pasti.');if(globalThis.indexedDB)await clearLocal(accountId,key);else notify(accountId)}
   catch(error){error.pendingProfile=true;throw error}
 }
-async function prepare(record){
+async function prepare(record,newRequest=false){
   try{const encoded=await encodeRecord(record);const result=await reserveProfileRecovery(record.accountId,encoded);if(result?.ok!==true)throw new Error('Pendaftaran pemulihan Profil belum pasti.')}
-  catch(error){error.pendingProfile=true;throw error}
+  catch(error){
+    error.pendingProfile=true;
+    if(newRequest && error.status>=400 && error.status!==408 && error.status<500)
+      await clearLocal(record.accountId,record.key);
+    throw error;
+  }
 }
-async function execute(record, passwordArgs) {
-  await prepare(record);
+async function execute(record, passwordArgs, newRequest = false) {
+  await prepare(record,newRequest);
   try {
   switch (record.kind) {
     case "identitas":
@@ -195,6 +200,7 @@ export function startProfileOperation(accountId, kind, args) {
       const result = await execute(
         record,
         kind === "password" ? args : undefined,
+        true,
       );
       await clear(accountId, record.key);
       return result;

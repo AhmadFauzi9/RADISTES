@@ -1,5 +1,29 @@
 # Leger
 
+## Kepastian penyimpanan langsung dan pemulihan
+
+Koreksi nilai langsung dan data pendukung (pengembangan diri, akhlak, absensi, catatan wali) memakai ID proses tetap. Catatan permintaan disimpan di IndexedDB browser asal sebelum perubahan dikirim, terikat akun, kelas, periode, siswa dan bagian yang diubah. Backend menyimpan perubahan serta hasil idempotensi dalam transaksi yang sama. Pengulangan memakai ID dan isi yang sama mengembalikan hasil pertama tanpa menaikkan revisi lagi. Pemeriksaan akun asal, hak kelas, revisi dan kunci Leger tetap berlaku. Backend lama yang belum mendukung alur ini ditolak sebelum perubahan dikirim.
+
+Jika server menolak secara pasti, pesan menyebut alasan penolakan, misalnya revisi sudah berubah atau kelas terkunci. Jika respons terputus, aplikasi mencoba sekali lagi menggunakan ID yang sama. Pembatalan permintaan browser tidak diulang otomatis. Jika kepastian tetap belum didapat, aplikasi menyebut **hasil penyimpanan belum dapat dipastikan**, mempertahankan catatan asal, dan menampilkan panel pemulihan di halaman Leger. Perubahan baru pada siswa/bagian yang masih memiliki catatan pemulihan tidak menimpa kiriman tersebut. Penyimpanan akhir/kunci Leger menunggu penyelesaian catatan yang belum pasti pada kelas itu.
+
+| Tombol panel | Perilaku |
+| --- | --- |
+| **Periksa hasil** | Membaca hasil proses untuk akun, kelas dan periode asal. Hasil selesai membersihkan catatan lokal dan memuat ulang Leger. HTTP 404 berarti hasil belum tersedia, bukan bukti penyimpanan gagal; catatan tetap ada. |
+| **Ulangi simpan** | Mengirim isi dan ID lama. Tombol mengikuti pembatasan edit halaman, termasuk kunci Leger, kesiapan katalog dan penanda Wali aktif bagi Admin. Jika akses atau revisi ditolak saat pemulihan, catatan lama tetap tersedia untuk pemeriksaan/penutupan. |
+| **Tutup proses** | Meminta konfirmasi melalui modal, lalu menyelaraskan penutupan dengan transaksi server. Jika sudah tersimpan, hasil tersebut dipertahankan. Jika belum, penanda pembatalan mencegah kiriman dengan ID itu berjalan belakangan. Catatan lokal dibersihkan setelah hasil penutupan pasti. |
+
+Pemulihan permintaan tersedia di profil browser asal, termasuk setelah halaman dimuat ulang. Perangkat lain tetap dapat membaca data yang sudah tersimpan sesuai haknya; pemindahan catatan permintaan ini lintas perangkat tidak ditambahkan. Modal proses bersama tetap melacak rangkaian penyimpanan dan pemulihan.
+
+**Bukti, 20 Desember 2026:** [pemanggil pemulihan](../../frontend/src/lib/ledgerWritePending.mjs), [panel Leger](../../frontend/src/components/grades/LedgerWriteRecovery.jsx), [layanan hasil/penutupan](../../backend/services/ledger_write_operation.go), [data pendukung](../../backend/services/raport_support.go), dan [tes MariaDB](../../backend/services/ledger_write_operation_integration_test.go). Sebanyak 18 tes khusus frontend dan seluruh 324 tes frontend lulus. Uji MariaDB pada database fiktif terpisah lulus untuk replay, revisi, hasil akun Wali/Admin, penutupan, serta dua pengiriman data pendukung bersamaan. Sintaks JSX diperiksa tanpa `pnpm build`. Gangguan jaringan pada browser operasional dan tampilan panel belum diuji langsung.
+
+## Akun asal saat menyimpan
+
+Koreksi nilai, simpan data pendukung, kunci/buka Leger, dan impor DKN membawa ID akun yang membuka halaman. Backend mencocokkannya dengan akun sesi aktif sebelum memproses perubahan. Header akun yang tidak ada atau berbeda ditolak dengan HTTP 409 dan pesan **“Akun sudah berubah. Buka kembali proses dengan akun pemiliknya.”** Contoh: Admin A membuka Leger, kemudian tab lain berganti login menjadi Admin B; kiriman dari halaman lama Admin A tidak diterima sebagai tindakan Admin B. Buka kembali halaman dengan akun yang benar sebelum menyimpan.
+
+Saat memeriksa, melanjutkan atau menghentikan impor DKN, ID akun tetap diambil dari catatan proses asal, bukan diganti mengikuti sesi baru. Penolakan akun berbeda tidak menghapus catatan pemulihan DKN. Hak kelas/periode, revisi, kunci Leger dan aturan impor parsial tetap diperiksa seperti sebelumnya. Frontend dan backend perlu diperbarui bersamaan; halaman lama yang belum mengirim ID akun harus dimuat ulang.
+
+**Bukti dan batas uji, 20 Desember 2026:** [pemanggil API](../../frontend/src/lib/authApi.js), [controller Leger](../../backend/controllers/siswa/leger.go), [kunci](../../backend/controllers/siswa/leger_lock.go), serta [pemulihan DKN](../../frontend/src/lib/dknPendingOperation.mjs). Uji handler menolak akun berbeda/absen sebelum database; uji frontend memeriksa header dan alur lanjut/periksa/hentikan DKN. Pergantian login antar-tab pada browser operasional belum diuji langsung pada perubahan ini.
+
 ## Fungsi tombol dan alur kerja
 
 | Tombol atau kontrol                                     | Perilaku                                                                                                                                                                                                                        |

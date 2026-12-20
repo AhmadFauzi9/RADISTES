@@ -113,6 +113,9 @@ func (c Controller) ReadLedger(w http.ResponseWriter, r *http.Request, a models.
 }
 
 func (c Controller) CorrectLedger(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	class, period, err := ledgerIDs(r)
 	if err != nil || class == 0 || period == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID rombel atau periode tidak valid.")
@@ -130,7 +133,12 @@ func (c Controller) CorrectLedger(w http.ResponseWriter, r *http.Request, a mode
 			return
 		}
 	}
-	if err = services.CorrectLedgerBatch(r.Context(), c.DB, a, period, class, input.Rows); err != nil {
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		err = services.CorrectLedgerDirectOnce(r.Context(), c.DB, a, period, class, input.Rows, key)
+	} else {
+		err = services.CorrectLedgerBatch(r.Context(), c.DB, a, period, class, input.Rows)
+	}
+	if err != nil {
 		gradeFailure(w, err)
 		return
 	}
@@ -138,6 +146,9 @@ func (c Controller) CorrectLedger(w http.ResponseWriter, r *http.Request, a mode
 }
 
 func (c Controller) ImportDKNOnce(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	class, period, err := ledgerIDs(r)
 	if err != nil || class == 0 || period == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID rombel atau periode tidak valid.")
@@ -158,6 +169,9 @@ func (c Controller) ImportDKNOnce(w http.ResponseWriter, r *http.Request, a mode
 }
 
 func (c Controller) SaveReportSupport(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	class, period, err := ledgerIDs(r)
 	if err != nil || class == 0 || period == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID rombel atau periode tidak valid.")
@@ -175,7 +189,12 @@ func (c Controller) SaveReportSupport(w http.ResponseWriter, r *http.Request, a 
 		helper.Problem(w, http.StatusBadRequest, "ID siswa tidak valid.")
 		return
 	}
-	revision, err := services.SaveReportSupport(r.Context(), c.DB, a, period, class, input.StudentID, input.Data, *input.Revision)
+	var revision uint64
+	if key := r.Header.Get("Idempotency-Key"); key != "" {
+		revision, err = services.SaveReportSupportOnce(r.Context(), c.DB, a, period, class, input.StudentID, input.Data, *input.Revision, key)
+	} else {
+		revision, err = services.SaveReportSupport(r.Context(), c.DB, a, period, class, input.StudentID, input.Data, *input.Revision)
+	}
 	if err != nil {
 		gradeFailure(w, err)
 		return

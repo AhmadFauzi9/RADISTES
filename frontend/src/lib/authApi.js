@@ -596,10 +596,10 @@ export function readLegerLocks(periodId, signal) {
   );
 }
 
-export function updateLegerLock(classId, periodId, locked) {
+export function updateLegerLock(classId, periodId, locked, expectedAccountId) {
   return authRequest(
     `/rombel/${encodeURIComponent(classId)}/kunci-leger?periode_id=${encodeURIComponent(periodId)}`,
-    { method: "PUT", body: { terkunci: locked }, requiresSession: true },
+    { method: "PUT", body: { terkunci: locked }, requiresSession: true, expectedAccountId },
   );
 }
 
@@ -610,14 +610,14 @@ export function readClassLedger(classId, periodId, signal) {
   );
 }
 
-export function correctClassLedger(classId, periodId, rows) {
+export function correctClassLedger(classId, periodId, rows, expectedAccountId, idempotencyKey) {
   return authRequest(
     `/rombel/${encodeURIComponent(classId)}/leger?periode_id=${encodeURIComponent(periodId)}`,
-    { method: "PUT", body: { nilai: rows }, requiresSession: true },
+    { method: "PUT", body: { nilai: rows }, requiresSession: true, expectedAccountId, idempotencyKey },
   );
 }
 
-export function importDKNOnce(classId, periodId, rows, key) {
+export function importDKNOnce(classId, periodId, rows, key, expectedAccountId) {
   return trackMutation(async () => {
     const capability = await authRequest("/kapabilitas-operasi-siswa", {
       requiresSession: true,
@@ -636,6 +636,7 @@ export function importDKNOnce(classId, periodId, rows, key) {
         body: { nilai: rows },
         requiresSession: true,
         idempotencyKey: key,
+        expectedAccountId,
       },
     );
     if (result?.ok !== true) throw new Error("Hasil impor DKN belum pasti.");
@@ -643,11 +644,12 @@ export function importDKNOnce(classId, periodId, rows, key) {
   });
 }
 
-export function closeDKNOperation(key) {
+export function closeDKNOperation(key, expectedAccountId) {
   return trackMutation(() =>
     authRequest(`/admin/operasi-dkn/${encodeURIComponent(key)}/tutup`, {
       method: "POST",
       requiresSession: true,
+      expectedAccountId,
     }),
   );
 }
@@ -658,6 +660,8 @@ export function saveReportSupport(
   studentId,
   revision,
   data,
+  expectedAccountId,
+  idempotencyKey,
 ) {
   return authRequest(
     `/rombel/${encodeURIComponent(classId)}/pendukung-raport?periode_id=${encodeURIComponent(periodId)}`,
@@ -665,8 +669,19 @@ export function saveReportSupport(
       method: "PUT",
       body: { siswa_id: studentId, revisi: revision, data },
       requiresSession: true,
+      expectedAccountId,
+      idempotencyKey,
     },
   );
+}
+
+export function readLedgerWriteOperation(classId,periodId,key,expectedAccountId,closing=false) {
+  return authRequest(`/rombel/${encodeURIComponent(classId)}/operasi-leger/${encodeURIComponent(key)}${closing?'/tutup':''}?periode_id=${encodeURIComponent(periodId)}`,{method:closing?'POST':'GET',requiresSession:true,expectedAccountId});
+}
+
+export async function ensureLedgerWriteRecovery() {
+  const capability=await authRequest('/kapabilitas-operasi-siswa',{requiresSession:true});
+  if(capability?.idempotensi_leger_langsung!==1){const error=new Error('Server belum mendukung pemulihan penyimpanan langsung Leger. Perbarui backend.');error.status=412;throw error;}
 }
 
 export function readGradeDraft(assignmentId, signal) {
@@ -681,21 +696,24 @@ export function saveGradeDraftApi(
   revision,
   rows,
   idempotencyKey,
+  expectedAccountId,
 ) {
   return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/draft`, {
     method: "PUT",
     body: { revisi: revision, nilai: rows },
     requiresSession: true,
     idempotencyKey,
+    expectedAccountId,
   });
 }
 
-export function submitGradeDraft(assignmentId, revision, idempotencyKey) {
+export function submitGradeDraft(assignmentId, revision, idempotencyKey, expectedAccountId) {
   return authRequest(`/penugasan/${encodeURIComponent(assignmentId)}/setoran`, {
     method: "POST",
     body: { revisi: revision },
     requiresSession: true,
     idempotencyKey,
+    expectedAccountId,
   });
 }
 
@@ -705,6 +723,7 @@ export async function gradeMutationOnce(
   revision,
   rows,
   key,
+  expectedAccountId,
 ) {
   const capability = await authRequest("/kapabilitas-operasi-siswa", {
     requiresSession: true,
@@ -717,22 +736,22 @@ export async function gradeMutationOnce(
     throw error;
   }
   if (kind === "draft")
-    return saveGradeDraftApi(assignmentId, revision, rows, key);
-  if (kind === "kirim") return submitGradeDraft(assignmentId, revision, key);
+    return saveGradeDraftApi(assignmentId, revision, rows, key, expectedAccountId);
+  if (kind === "kirim") return submitGradeDraft(assignmentId, revision, key, expectedAccountId);
   throw new Error("Jenis proses nilai tidak valid.");
 }
 
-export function readGradeOperation(assignmentId, key) {
+export function readGradeOperation(assignmentId, key, expectedAccountId) {
   return authRequest(
     `/penugasan/${encodeURIComponent(assignmentId)}/operasi-nilai/${encodeURIComponent(key)}`,
-    { requiresSession: true },
+    { requiresSession: true, expectedAccountId },
   );
 }
 
-export function closeGradeOperation(assignmentId, key) {
+export function closeGradeOperation(assignmentId, key, expectedAccountId) {
   return authRequest(
     `/penugasan/${encodeURIComponent(assignmentId)}/operasi-nilai/${encodeURIComponent(key)}/tutup`,
-    { method: "POST", requiresSession: true },
+    { method: "POST", requiresSession: true, expectedAccountId },
   );
 }
 

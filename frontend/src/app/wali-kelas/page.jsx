@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { readWaliPeriods, readWaliClasses, saveWaliAssignments, importWaliAssignments, readAdminOperation, recordBrowserActivity, readTeacherAccounts } from '@/lib/authApi';
 import { newOperationKey } from '@/lib/retryOperation.mjs';
-import { readStoredWaliPending, reserveStoredWaliPending, prepareStoredWaliPending, clearStoredWaliPending } from '@/lib/waliPendingOperation.mjs';
+import { readStoredWaliPending, reserveStoredWaliPending, prepareStoredWaliPending, clearStoredWaliPending, subscribeWaliPending } from '@/lib/waliPendingOperation.mjs';
 import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
@@ -19,6 +19,8 @@ import useAppDialog from '@/components/common/useAppDialog';
 import { confirmWaliPresence } from '@/lib/confirmWaliPresence';
 import { compareWaliAssignments, comparisonIsCurrent } from '@/lib/waliComparison.mjs';
 import { duplicateWaliAssignments } from '@/lib/waliAssignmentIntegrity.mjs';
+import { createLatestRequest } from '@/lib/latestRequest';
+import { readLatestRecovery } from '@/lib/latestRecoveryRead.mjs';
 
 function waliImportErrors(result) {
   return result.hasil.filter(item => item.error).map(item => {
@@ -106,19 +108,27 @@ export default function WaliKelasPage() {
     if (!isSuperAdmin || !currentUser?.id) return;
     setRecoveryScope('');
     let active = true;
-    readStoredWaliPending(window.localStorage, scopeKey).then(saved => {
-      if (!active) return;
-      setPendingWaliKey(saved?.key || null);
-      setPendingWaliRequest(saved?.request || null);
-      setUncertainScopes(previous => ({ ...previous, [scopeKey]: Boolean(saved) }));
-    }).catch(error => {
-      if (!active) return;
-      setPendingWaliKey(null);
-      setPendingWaliRequest(null);
-      setUncertainScopes(previous => ({ ...previous, [scopeKey]: true }));
-      showToast(error.message || 'Pemulihan Wali belum dapat dimuat dari server. Muat ulang setelah koneksi tersedia.', 'warning');
-    }).finally(() => { if(active) setRecoveryScope(scopeKey); });
-    return () => { active = false; };
+    const requests = createLatestRequest();
+    const refresh = () => {
+      if (!active || scopeRef.current !== scopeKey) return Promise.resolve(false);
+      return readLatestRecovery(requests, () => readStoredWaliPending(window.localStorage, scopeKey), saved => {
+        if (!active || scopeRef.current !== scopeKey) return;
+        setPendingWaliKey(saved?.key || null);
+        setPendingWaliRequest(saved?.request || null);
+        setUncertainScopes(previous => ({ ...previous, [scopeKey]: Boolean(saved) }));
+        setRecoveryScope(scopeKey);
+      }, error => {
+        if (!active || scopeRef.current !== scopeKey) return;
+        setPendingWaliKey(null);
+        setPendingWaliRequest(null);
+        setUncertainScopes(previous => ({ ...previous, [scopeKey]: true }));
+        showToast(error.message || 'Pemulihan Wali belum dapat dimuat dari server. Muat ulang setelah koneksi tersedia.', 'warning');
+        setRecoveryScope(scopeKey);
+      });
+    };
+    refresh();
+    const unsubscribe = subscribeWaliPending(scopeKey, refresh);
+    return () => { active = false; requests.invalidate(); unsubscribe(); };
   }, [scopeKey, isSuperAdmin, currentUser?.id, recoveryRefresh]);
   const previousScope = useRef(scopeKey);
   useEffect(() => {

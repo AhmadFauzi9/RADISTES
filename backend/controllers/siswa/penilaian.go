@@ -90,6 +90,9 @@ func (c Controller) ReadGradeDraft(w http.ResponseWriter, r *http.Request, a mod
 }
 
 func (c Controller) SaveGradeDraft(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	id, err := assignmentID(r)
 	if err != nil || id == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
@@ -121,6 +124,9 @@ func (c Controller) SaveGradeDraft(w http.ResponseWriter, r *http.Request, a mod
 }
 
 func (c Controller) SubmitGradeDraft(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	id, err := assignmentID(r)
 	if err != nil || id == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
@@ -151,6 +157,9 @@ func (c Controller) SubmitGradeDraft(w http.ResponseWriter, r *http.Request, a m
 }
 
 func (c Controller) ReadGradeOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	id, err := assignmentID(r)
 	if err != nil || id == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")
@@ -170,6 +179,9 @@ func (c Controller) ReadGradeOperation(w http.ResponseWriter, r *http.Request, a
 }
 
 func (c Controller) CloseGradeOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, true) {
+		return
+	}
 	id, err := assignmentID(r)
 	if err != nil || id == 0 {
 		helper.Problem(w, http.StatusBadRequest, "ID penugasan tidak valid.")

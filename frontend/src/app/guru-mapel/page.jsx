@@ -29,6 +29,7 @@ import useAppDialog from "@/components/common/useAppDialog";
 import { confirmWaliPresence } from "@/lib/confirmWaliPresence";
 import { filterTeacherRows } from "@/lib/teacherAssignmentsView";
 import { isUncertainTeacherMutation } from "@/lib/deleteTeacherAssignments";
+import { teacherRecoveryMessage } from "@/lib/teacherRecoveryMessage.mjs";
 import InactiveTeachersPage from "@/components/auth/InactiveTeachersPage";
 import {
   readTeachers,
@@ -209,13 +210,12 @@ export default function GuruMapelPage() {
             setAssignmentUncertain(Boolean(value));
           }
         })
-        .catch(() => {
+        .catch((error) => {
           if (active && ticket === version) {
             assignmentUncertainRef.current = true;
             setAssignmentUncertain(true);
-            setTeacherRecoveryError(
-              "Penyimpanan pemulihan guru tidak tersedia. Perubahan ditahan. Periksa izin penyimpanan browser lalu muat ulang.",
-            );
+            setTeacherRecoveryReady(false);
+            setTeacherRecoveryError(teacherRecoveryMessage(error));
           }
         });
     };

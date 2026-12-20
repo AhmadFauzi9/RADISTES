@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { readSession } from '@/lib/authApi';
 import {startProfileOperation,readPendingProfile,subscribeProfileOperations,retryPendingProfile,checkPendingProfile,closePendingProfile} from '@/lib/profilePendingOperation.mjs';
 import { newPasswordError, passwordMinLength } from '@/lib/passwordPolicy';
 import styles from './profile.module.css';
 import { trackMutation } from '@/lib/pendingMutations.mjs';
+import { createLatestRequest } from '@/lib/latestRequest';
+import { readLatestRecovery } from '@/lib/latestRecoveryRead.mjs';
 
 const roleLabels = {
   superadmin: 'Superadmin',
@@ -55,15 +57,18 @@ function ProfileEditor({ currentUser }) {
   const [recoveryReady, setRecoveryReady] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
   const alive = useRef(true);
+  const recoveryRequests = useRef(createLatestRequest());
+  const refreshProfileRecovery = useCallback(() => {
+    if (!alive.current) return Promise.resolve(false);
+    return readLatestRecovery(recoveryRequests.current, () => readPendingProfile(id),
+      record => { if (alive.current) { setPendingProfile(record); setRecoveryReady(true); setRecoveryError(''); } },
+      error => { if (alive.current) { setRecoveryReady(false); setRecoveryError(error.message || 'Catatan pemulihan Profil belum dapat dibaca.'); } });
+  }, [id]);
   useEffect(() => {
     alive.current = true;
-    async function load() {
-      try { const record=await readPendingProfile(id);if(alive.current){setPendingProfile(record);setRecoveryReady(true);setRecoveryError('');} }
-      catch(error){if(alive.current){setRecoveryReady(false);setRecoveryError(error.message || 'Catatan pemulihan Profil belum dapat dibaca.');}}
-    }
-    load(); const unsubscribe=subscribeProfileOperations(id,load);window.addEventListener('focus',load);
-    return () => {alive.current=false;unsubscribe();window.removeEventListener('focus',load);};
-  },[id]);
+    refreshProfileRecovery(); const unsubscribe=subscribeProfileOperations(id,refreshProfileRecovery);window.addEventListener('focus',refreshProfileRecovery);
+    return () => {alive.current=false;recoveryRequests.current.invalidate();unsubscribe();window.removeEventListener('focus',refreshProfileRecovery);};
+  },[id,refreshProfileRecovery]);
   const editedName = draftName.trim();
   const editedUsername = draftUsername.trim().toLowerCase();
   const changePassword = Object.values(passwords).some(Boolean);
@@ -135,7 +140,9 @@ function ProfileEditor({ currentUser }) {
     try {
       const result=await (mode==='close'?closePendingProfile(id):mode==='retry'?retryPendingProfile(id):checkPendingProfile(id));
       if(!alive.current)return;
-      setPendingProfile(await readPendingProfile(id));setSaveUncertain(false);setPasswords(emptyPasswords);setVisiblePasswords({});setPhoto(null);setRemovePhoto(false);
+      await refreshProfileRecovery();
+      if (!alive.current) return;
+      setSaveUncertain(false);setPasswords(emptyPasswords);setVisiblePasswords({});setPhoto(null);setRemovePhoto(false);
       let session;
       try {session=await readSession();}
       catch(error){if(alive.current){setRecoveryReady(false);setRecoveryError('Hasil proses sudah dipastikan, tetapi data akun terbaru belum dapat dimuat. Muat ulang Profil sebelum menyimpan lagi.');}return;}
@@ -221,8 +228,8 @@ function ProfileEditor({ currentUser }) {
       }
       setFeedback({ text: 'Perubahan berhasil disimpan.' });
     } catch (error) {
-      try { const record=await readPendingProfile(id);if(alive.current)setPendingProfile(record); }
-      catch(failure){if(alive.current){setRecoveryReady(false);setRecoveryError(failure.message);}}
+      await refreshProfileRecovery();
+      if (!alive.current) return;
       if (!error.status || error.status === 408 || error.status >= 500) {
         setSaveUncertain(true);
         setFeedback({ error: true, text: `${saved.length ? `Berhasil menyimpan ${saved.join(' dan ')}. ` : ''}Hasil penyimpanan ${step} belum pasti.` });

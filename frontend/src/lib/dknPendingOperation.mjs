@@ -127,7 +127,7 @@ async function startDKNOperationInternal(accountId, classId, periodId, rows) {
     throw error;
   }
   try {
-    const result = await importDKNOnce(classId, periodId, rows, record.key);
+    const result = await importDKNOnce(classId, periodId, rows, record.key, record.accountId);
     if (!result.pending?.length || result.stopped) await clear(accountId, record.key);
     return result;
   } catch (error) {
@@ -145,6 +145,7 @@ async function retryPendingDKNInternal(accountId) {
     record.periodId,
     record.rows,
     record.key,
+    record.accountId,
   );
   if (!result.pending?.length || result.stopped) await clear(accountId, record.key);
   return result;
@@ -152,7 +153,7 @@ async function retryPendingDKNInternal(accountId) {
 export async function checkPendingDKN(accountId) {
   const record = await readPendingDKN(accountId);
   if (!record) throw new Error("Proses DKN tidak ditemukan.");
-  const response = await readAdminOperation(record.key);
+  const response = await readAdminOperation(record.key, undefined, record.accountId);
   if (response?.status === "dibatalkan" && response.jenis === "dkn.dibatalkan" && response.hasil?.dibatalkan === true) {
     await clear(accountId, record.key);
     return response;
@@ -169,7 +170,7 @@ export async function checkPendingDKN(accountId) {
 async function cancelPendingDKNInternal(accountId) {
   const record = await readPendingDKN(accountId);
   if (!record) throw new Error("Proses DKN tidak ditemukan.");
-  const result = await closeDKNOperation(record.key);
+  const result = await closeDKNOperation(record.key, record.accountId);
   if (
     result?.status !== "dibatalkan" &&
     !(

@@ -473,7 +473,7 @@ func correctLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, perio
 		if err != nil {
 			return err
 		}
-		if !admin || !active {
+		if !active || (operation.Kind == "leger.impor_dkn" && !admin) {
 			return ErrGradeForbidden
 		}
 		_, replay, opErr := BeginIdempotentOperation(ctx, tx, *operation)
@@ -520,7 +520,11 @@ func correctLedgerBatch(ctx context.Context, db *sql.DB, a models.Account, perio
 		}
 	}
 	if operation != nil {
-		if err = CompleteIdempotentOperation(ctx, tx, *operation, json.RawMessage(`{"ok":true}`)); err != nil {
+		result := json.RawMessage(`{"ok":true}`)
+		if operation.Kind == "leger.koreksi" {
+			result, _ = json.Marshal(map[string]any{"ok": true, "periode_id": periodID, "rombel_id": classID})
+		}
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, result); err != nil {
 			return err
 		}
 	}

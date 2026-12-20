@@ -1,5 +1,27 @@
 # Guru Mapel
 
+## Pesan galat pembacaan pemulihan
+
+Jika status pemulihan belum dapat dibaca, perubahan guru tetap ditahan. Pesan mengikuti penyebab yang tersedia: koneksi ke backend, sesi login tidak berlaku, penolakan akses (403), konflik proses/akun (409), timeout, galat server beserta kode HTTP, respons server tidak lengkap/tidak valid, atau catatan penyimpanan browser yang bermasalah. Alasan penolakan yang dikirim server tetap ditampilkan. Petunjuk memeriksa izin penyimpanan situs hanya digunakan ketika pembacaan penyimpanan browser memang ditolak; kegagalan server tidak lagi diarahkan menjadi masalah izin browser.
+
+Pembaca menandai asal kegagalan server dan browser secara terpisah. Respons server yang tidak dapat dibaca sebagai JSON disebut sebagai masalah respons server. Jika server tidak mempunyai proses dan catatan browser gagal dibaca, pesan menjelaskan masalah catatan lokal. Catatan server yang sah tetap dapat dibaca sesuai perilaku sebelumnya ketika penyimpanan browser tidak tersedia. Keberhasilan pembacaan berikutnya membersihkan pesan dan memperbarui penahanan sesuai status proses; kegagalan tidak membersihkan catatan atau menyatakan proses selesai.
+
+**Bukti, 20 Desember 2026:** [halaman Guru Mapel](../../frontend/src/app/guru-mapel/page.jsx), [pembaca pemulihan Guru](../../frontend/src/lib/teacherPendingOperation.mjs), [pemetaan pesan](../../frontend/src/lib/teacherRecoveryMessage.mjs), dan [tes pesan/pembaca](../../frontend/tests/teacher-recovery-message.test.mjs). Sebanyak 20 tes khusus dan seluruh 361 tes frontend lulus. Sintaks JSX diperiksa tanpa build. Pengujian menggunakan respons HTTP dan penyimpanan tiruan; tampilan pesan di browser operasional belum diuji langsung. Backend dan aturan perubahan data tidak diubah pada A7.
+
+## Pembaruan panel pemulihan Guru Nonaktif
+
+Panel pemulihan di **Guru Nonaktif** hanya menerima respons dari pembacaan terbaru, baik saat halaman dibuka, jendela kembali aktif, ada pemberitahuan antar-tab, maupun setelah tindakan pemulihan. Respons atau galat lama yang datang terlambat diabaikan agar tidak menghilangkan proses aktif atau memunculkan proses yang sudah selesai. Pembacaan tertunda dibuat tidak berlaku saat halaman ditutup atau akun berganti. Perubahan ini tidak mengubah tindakan aktifkan/hapus akun, isi catatan, atau penyimpanan riwayat akademik.
+
+**Bukti, 20 Desember 2026:** [halaman Guru Nonaktif](../../frontend/src/components/auth/InactiveTeachersPage.jsx), [pembaca respons terbaru](../../frontend/src/lib/latestRecoveryRead.mjs), dan [tes urutan respons](../../frontend/tests/latest-recovery-read.test.mjs). Sembilan tes khusus dan seluruh 333 tes frontend lulus. Sintaks JSX diperiksa tanpa build; pemeriksaan interaktif di browser operasional belum dilakukan untuk perbaikan A5.
+
+## Konflik pendaftaran pemulihan antarperangkat
+
+Ketika perangkat lain lebih dahulu mendaftarkan proses untuk akun yang sama, pendaftaran baru dapat ditolak server. Calon catatan lokal yang baru ditolak secara pasti (4xx selain 408) dibersihkan berdasarkan ID-nya agar panel dapat membaca proses server. Tindakan ini tidak menutup atau menghapus proses perangkat lain dan tidak menjalankan perubahan guru yang ditolak. Aturan juga diterapkan pada pendaftaran penghapusan penugasan terpilih melalui mekanisme pemulihan Guru.
+
+Koneksi terputus, timeout (408), galat server (5xx), dan respons tidak lengkap tetap mempertahankan ID serta isi pemulihan. Penolakan saat melanjutkan catatan lama tidak otomatis membersihkannya. Pemeriksaan akun, hak akses dan riwayat akademik tidak berubah.
+
+**Bukti, 20 Desember 2026:** [pemulihan Guru](../../frontend/src/lib/teacherPendingOperation.mjs) dan [tes konflik pendaftaran](../../frontend/tests/recovery-reservation-conflict.test.mjs). Uji otomatis menggunakan data fiktif dan server/IndexedDB tiruan; dua perangkat fisik belum diuji langsung pada perubahan ini.
+
 **Satu tombol Hapus per guru.** Tombol tempat sampah pada baris guru membuka modal dua pilihan. **Hapus penugasan saja** (pilihan awal) mengakhiri penugasan mapel guru pada periode aktif, termasuk yang tersembunyi filter; guru, akun, tugas wali dan riwayat nilai tetap ada. **Nonaktifkan akun dan akhiri penugasannya** mencabut akses login, menghapus sesi aktif dan mengakhiri penugasan mapel aktif, tetapi mempertahankan identitas, kontak, nilai, arsip, pengaturan raport dan relasi penggabungan. Guru tidak lagi muncul pada daftar guru aktif. Pilihan kedua disimpan dalam satu transaksi dan tidak ditolak hanya karena ada riwayat akademik.
 
 Pilih opsi lalu tekan tombol hapus sesuai opsi tersebut; **Batal** menutup tanpa perubahan. Backend lama yang belum mendukung penghapusan gabungan ditolak oleh pemeriksaan kapabilitas; jalankan ulang backend terbaru. Pilihan/cakupan diikat pada identitas operasi idempoten sehingga pengulangan menggunakan tindakan yang sama. Tombol **Hapus Terpilih** pada toolbar membuka modal dua pilihan yang sama untuk guru yang dicentang. Tidak ada tombol hapus penugasan terpisah pada toolbar. Untuk beberapa guru, penghapusan guru/akun dilakukan dalam transaksi per guru: guru yang gagal tetap dipilih, sedangkan yang berhasil tidak dibatalkan oleh kegagalan guru lain. Jika hasil belum pasti, guru berikutnya tidak diproses.

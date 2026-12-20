@@ -1,5 +1,13 @@
 # Pengaturan Raport
 
+## Konflik pendaftaran pemulihan antarperangkat
+
+Jika perangkat lain lebih dahulu mendaftarkan proses untuk akun yang sama, server menolak pendaftaran baru. Calon catatan lokal dari pendaftaran baru yang pasti ditolak (4xx selain 408) dibersihkan hanya jika ID-nya masih cocok. Pembacaan panel berikutnya mengikuti proses yang terdaftar di server; proses milik perangkat lain tidak ditutup atau dihapus dan pengaturan yang ditolak belum dikirim.
+
+Pada koneksi terputus, timeout (408), galat server (5xx), atau respons pendaftaran tidak lengkap, catatan lokal tetap disimpan untuk pemeriksaan hasil. Catatan lama yang sedang dilanjutkan juga tidak dihapus hanya karena pendaftarannya ditolak. Aturan berlaku pada pengaturan Admin, pengaturan Wali, dan aktivasi tahun ajaran melalui mekanisme ini.
+
+**Bukti, 20 Desember 2026:** [pemulihan pengaturan](../../frontend/src/lib/settingsPendingOperation.mjs) dan [tes konflik pendaftaran](../../frontend/tests/recovery-reservation-conflict.test.mjs). Uji otomatis memakai data fiktif dan server/IndexedDB tiruan; dua perangkat fisik belum diuji langsung pada perubahan ini.
+
 ## Fungsi tombol dan kontrol
 
 | Tombol atau kontrol              | Perilaku                                                                                                         |

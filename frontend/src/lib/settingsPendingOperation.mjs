@@ -102,13 +102,20 @@ async function clear(accountId,key){
     if(globalThis.indexedDB) await clearLocal(accountId,key);else notify(accountId);
   } catch(error) { error.pendingSettings=true;throw error; }
 }
-async function execute(record) {
+async function execute(record, newRequest = false) {
   if(record.restricted){const error=new Error('Hak akses pengaturan sudah berubah. Tutup proses untuk membersihkan pemulihan tanpa membuka isinya.');error.status=403;error.pendingSettings=true;throw error;}
   await ensureSettingsRecovery();
   try {
     const result=await reserveSettingsRecovery(record.accountId,record);
     if(result?.ok!==true)throw new Error('Pendaftaran pemulihan pengaturan belum pasti.');
-  } catch(error) { error.pendingSettings=true;throw error; }
+  } catch(error) {
+    error.pendingSettings=true;
+    // Only a new, definitively rejected reservation can discard its local
+    // candidate. An interrupted/replayed reservation may already be durable.
+    if(newRequest && error.status>=400 && error.status!==408 && error.status<500)
+      await clearLocal(record.accountId,record.key);
+    throw error;
+  }
   try {
   let result;
   if (record.kind === "admin")
@@ -174,7 +181,7 @@ async function startSettingsOperationInternal(accountId, kind, args) {
   try {
     let result;
     try {
-      result = await execute(record);
+      result = await execute(record, true);
     } catch (error) {
       if (error.pendingSettings || (error.status && error.status !== 408 && error.status < 500))
         throw error;

@@ -28,7 +28,7 @@ func profileOperationError(w http.ResponseWriter, err error) bool {
 		helper.Problem(w, http.StatusForbidden, "Password saat ini salah atau sesi sudah berubah.")
 		return true
 	}
-	var input *services.StudentInputError
+	var input services.StudentInputError
 	if errors.As(err, &input) {
 		helper.Problem(w, http.StatusUnprocessableEntity, err.Error())
 		return true

@@ -1,5 +1,15 @@
 # Wali Kelas
 
+## Pembaruan panel pemulihan antar-tab
+
+Panel memeriksa ulang pemulihan ketika ada pemberitahuan perubahan pada akun, tahun ajaran dan semester yang sama, ketika penyimpanan browser berubah, serta saat jendela kembali aktif. Pembuatan/pembersihan catatan lokal dan pendaftaran/penyelesaian server yang berhasil memberi pemberitahuan. Penyelesaian dari perangkat yang tidak mempunyai salinan lokal juga mengirim pemberitahuan kepada tab browser perangkat tersebut; perangkat lain membaca perubahan server ketika jendelanya kembali aktif. Tidak ditambahkan pemeriksaan berkala atau koneksi realtime lintas perangkat.
+
+Pemberitahuan hanya membawa lingkup proses, tanpa isi data guru. Panel tetap membaca status sebenarnya dari server dan tidak menganggap pemberitahuan sebagai bukti keberhasilan penyimpanan. Pemberitahuan akun atau periode lain diabaikan. Hanya hasil pembacaan terbaru yang boleh memperbarui panel; respons atau galat lama diabaikan. Saat halaman ditutup, akun berganti, atau periode berubah, langganan lama dilepas dan pembacaan tertunda dibuat tidak berlaku. Tanpa BroadcastChannel, perubahan penyimpanan antar-tab dan fokus jendela tetap menjadi pemicu.
+
+Jika pembacaan gagal, perubahan tetap ditahan mengikuti penanganan yang sudah ada. Aturan simpan, impor, idempotensi dan hak akses tidak diubah.
+
+**Bukti, 20 Desember 2026:** [halaman Wali Kelas](../../frontend/src/app/wali-kelas/page.jsx), [pemberitahuan pemulihan](../../frontend/src/lib/waliPendingOperation.mjs), dan [tes pemberitahuan](../../frontend/tests/wali-pending-notifications.test.mjs). Delapan tes baru dan seluruh 341 tes frontend lulus; sintaks JSX diperiksa tanpa build. Pengujian menggunakan EventTarget, kanal dan respons server tiruan, termasuk penyelesaian dari penyimpanan perangkat lain yang kosong. Pengujian interaktif antar-tab/perangkat fisik belum dilakukan untuk perbaikan A6.
+
 **Cakupan:** Penugasan wali dan akun guru oleh Admin.
 
 Untuk wali yang juga mengajar, ikuti [Alur Wali Kelas ke Guru Mapel](07-guru-mapel.md#alur-wali-kelas-ke-guru-mapel) untuk melengkapi kode kurikulum dan membuat penugasan mengajar pertama dengan akun yang sama.

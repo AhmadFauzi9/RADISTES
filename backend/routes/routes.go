@@ -115,6 +115,8 @@ func NewWithRecovery(db *sql.DB, secureCookies bool, recovery *services.Recovery
 	mux.HandleFunc("GET /api/v1/rombel/{id}/leger", middleware.RequireSession(db, students.ReadLedger))
 	mux.HandleFunc("PUT /api/v1/rombel/{id}/leger", middleware.RequireSession(db, students.CorrectLedger))
 	mux.HandleFunc("PUT /api/v1/rombel/{id}/pendukung-raport", middleware.RequireSession(db, students.SaveReportSupport))
+	mux.HandleFunc("GET /api/v1/rombel/{id}/operasi-leger/{proses}", middleware.RequireSession(db, students.LedgerWriteOperation))
+	mux.HandleFunc("POST /api/v1/rombel/{id}/operasi-leger/{proses}/tutup", middleware.RequireSession(db, students.LedgerWriteOperation))
 	mux.HandleFunc("GET /api/v1/rombel/{id}/arsip-raport/sumber", middleware.RequireSession(db, students.PrepareReportArchive))
 	mux.HandleFunc("GET /api/v1/rombel/{id}/arsip-raport", middleware.RequireSession(db, students.ListReportArchives))
 	mux.HandleFunc("POST /api/v1/rombel/{id}/arsip-raport", middleware.RequireSession(db, students.PublishReportArchive))

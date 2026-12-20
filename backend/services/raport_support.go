@@ -36,6 +36,22 @@ type ReportSupport struct {
 }
 
 func SaveReportSupport(ctx context.Context, db *sql.DB, a models.Account, periodID, classID, studentID uint64, raw json.RawMessage, expected uint64) (uint64, error) {
+	return saveReportSupport(ctx, db, a, periodID, classID, studentID, raw, expected, nil)
+}
+
+func SaveReportSupportOnce(ctx context.Context, db *sql.DB, a models.Account, periodID, classID, studentID uint64, raw json.RawMessage, expected uint64, key string) (uint64, error) {
+	op, err := ledgerWriteOperation(a.ID, key, "leger.pendukung", periodID, classID, struct {
+		Student  uint64
+		Data     json.RawMessage
+		Revision uint64
+	}{studentID, raw, expected})
+	if err != nil {
+		return 0, err
+	}
+	return saveReportSupport(ctx, db, a, periodID, classID, studentID, raw, expected, &op)
+}
+
+func saveReportSupport(ctx context.Context, db *sql.DB, a models.Account, periodID, classID, studentID uint64, raw json.RawMessage, expected uint64, operation *IdempotentOperation) (uint64, error) {
 	if len(raw) == 0 || len(raw) > 16384 {
 		return 0, studentInputError("Data pendukung tidak valid.")
 	}
@@ -72,6 +88,28 @@ func SaveReportSupport(ctx context.Context, db *sql.DB, a models.Account, period
 		return 0, err
 	}
 	defer tx.Rollback()
+	if operation != nil {
+		var active bool
+		if err = tx.QueryRowContext(ctx, `SELECT aktif FROM akun WHERE id=? FOR UPDATE`, a.ID).Scan(&active); err != nil {
+			return 0, err
+		}
+		if !active {
+			return 0, ErrGradeForbidden
+		}
+		result, replay, e := BeginIdempotentOperation(ctx, tx, *operation)
+		if e != nil {
+			return 0, e
+		}
+		if replay {
+			var saved struct {
+				Revision uint64 `json:"revisi"`
+			}
+			if e = json.Unmarshal(result, &saved); e != nil {
+				return 0, e
+			}
+			return saved.Revision, tx.Commit()
+		}
+	}
 	if err = ensureRosterUnlocked(ctx, tx, periodID, classID); err != nil {
 		return 0, err
 	}
@@ -96,6 +134,12 @@ func SaveReportSupport(ctx context.Context, db *sql.DB, a models.Account, period
 	revision++
 	if _, err = tx.ExecContext(ctx, `INSERT INTO data_pendukung_raport (periode_id,rombel_id,siswa_id,data_json,revisi) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE data_json=VALUES(data_json),revisi=VALUES(revisi)`, periodID, classID, studentID, string(clean), revision); err != nil {
 		return 0, err
+	}
+	if operation != nil {
+		result, _ := json.Marshal(map[string]any{"revisi": revision, "periode_id": periodID, "rombel_id": classID})
+		if err = CompleteIdempotentOperation(ctx, tx, *operation, result); err != nil {
+			return 0, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return 0, err
