@@ -49,6 +49,9 @@ func (c Controller) MasterClasses(w http.ResponseWriter, r *http.Request, accoun
 }
 
 func (c Controller) AddMasterClass(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengatur kelas.")
 		return
@@ -94,6 +97,9 @@ func (c Controller) AddMasterClass(w http.ResponseWriter, r *http.Request, accou
 }
 
 func (c Controller) DeleteMasterClass(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengatur kelas.")
 		return

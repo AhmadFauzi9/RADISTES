@@ -4,6 +4,7 @@ import {
   teacherMutationOnce,
   readAdminOperation,
   closeTeacherOperation,
+  readTeacherRecovery, reserveTeacherRecovery, finishTeacherRecovery, closeTeacherRecovery, recordTeacherRecoveryFailure,
 } from "./authApi.js";
 
 const name = "radister-teacher-pending-v1";
@@ -51,7 +52,7 @@ export function subscribeTeacherOperations(accountId, callback) {
     return () => {};
   }
 }
-export async function readPendingTeacher(accountId) {
+async function readLocalPendingTeacher(accountId) {
   const r = await access(accountId, "readonly", (s, k) => s.get(k));
   if (!r) return null;
   if (
@@ -86,7 +87,7 @@ export async function readPendingTeacher(accountId) {
     throw new Error("Daftar pemulihan penghapusan tidak valid.");
   return r;
 }
-async function clear(accountId, key) {
+async function clearLocal(accountId, key) {
   await access(accountId, "readwrite", (s, k) => {
     const r = s.get(k);
     r.onsuccess = () => {
@@ -96,8 +97,45 @@ async function clear(accountId, key) {
   });
   notify(accountId);
 }
+export async function readPendingTeacher(accountId){
+  let local,localError;
+  try{local=await readLocalPendingTeacher(accountId)}catch(error){localError=error}
+  const result=await readTeacherRecovery(accountId,local?.key || '');
+  if(!result || !Object.hasOwn(result,'proses') || typeof result.local_final!=='boolean')throw new Error('Respons pemulihan guru server tidak lengkap.');
+  if(local && result.local_final && result.proses?.key!==local.key){await clearLocal(accountId,local.key);local=null}
+  const r=result.proses;
+  if(r){
+    if(r.accountId!==String(accountId)||!/^[a-f0-9]{32}$/.test(r.key)||!['tambah','edit','hapus','aktifkan','hapus-permanen','akhiri','penugasan','hapus-terpilih'].includes(r.kind)||!Array.isArray(r.args)||(r.kind==='hapus-terpilih'&&(!Array.isArray(r.items)||!Number.isInteger(r.next)||r.next<0||r.next>r.items.length)))throw new Error('Catatan pemulihan guru server tidak valid.');
+    if(local && local.key!==r.key)throw new Error('Ada dua catatan guru berbeda. Periksa proses pada browser asal terlebih dahulu.');
+    return r;
+  }
+  if(localError)throw localError;
+  return local || null;
+}
+async function clear(accountId,key){
+  try{const result=await finishTeacherRecovery(accountId,key);if(result?.ok!==true)throw new Error('Pembersihan pemulihan guru server belum pasti.');if(globalThis.indexedDB)await clearLocal(accountId,key);else notify(accountId)}
+  catch(error){error.pendingTeacher=true;throw error}
+}
+async function prepare(record){
+  if(record.restricted){const error=new Error('Hak akses guru sudah berubah. Tutup proses tanpa membuka atau mengulang isinya.');error.pendingTeacher=true;throw error}
+  try{const result=await reserveTeacherRecovery(record.accountId,record);if(result?.ok!==true)throw new Error('Pendaftaran pemulihan guru belum pasti.')}
+  catch(error){error.pendingTeacher=true;throw error}
+  // Migrate old local failure notes only after the corresponding request is
+  // durably stopped. Successful operations remain authoritative on server.
+  if(record.kind==='hapus-terpilih')for(const item of record.items.slice(0,record.next))if(item.status==='gagal'&&item.error){
+    await closeTeacherOperation(item.key,record.accountId);
+    await recordTeacherRecoveryFailure(record.accountId,record.key,item.key,item.error);
+  }
+}
 async function execute(record) {
-  return teacherMutationOnce(record.kind, record.args, record.key);
+  await prepare(record);
+  try{return await teacherMutationOnce(record.kind, record.args, record.key,record.accountId)}
+  catch(error){
+    if(error.status&&error.status!==408&&error.status<500){
+      try{await closeTeacherRecovery(record.accountId,record.key);await clear(record.accountId,record.key)}catch{const uncertain=new Error('Hasil proses guru perlu diperiksa melalui pemulihan server.');uncertain.pendingTeacher=true;throw uncertain}
+    }
+    throw error;
+  }
 }
 async function startTeacherOperationInternal(
   accountId,
@@ -105,6 +143,7 @@ async function startTeacherOperationInternal(
   args,
   context = {},
 ) {
+  if(await readPendingTeacher(accountId)){const error=new Error('Masih ada proses guru yang belum selesai.');error.status=409;error.pendingTeacher=true;throw error}
   const record = {
     accountId: String(accountId),
     kind,
@@ -130,15 +169,13 @@ async function startTeacherOperationInternal(
     try {
       result = await execute(record);
     } catch (error) {
-      if (error.status && error.status !== 408 && error.status < 500)
+      if (error.pendingTeacher || (error.status && error.status !== 408 && error.status < 500))
         throw error;
       result = await execute(record);
     }
     await clear(accountId, record.key);
     return result;
   } catch (error) {
-    if (error.status && error.status !== 408 && error.status < 500)
-      await clear(accountId, record.key);
     throw error;
   }
 }
@@ -153,9 +190,10 @@ async function retryPendingTeacherInternal(accountId) {
 export async function checkPendingTeacher(accountId) {
   const record = await readPendingTeacher(accountId);
   if (!record) throw new Error("Proses guru tidak ditemukan.");
+  if(record.restricted)throw new Error('Hak akses guru sudah berubah. Gunakan Tutup Proses Guru.');
   if (record.kind === "hapus-terpilih")
     return inspectTeacherDeletion(accountId);
-  const result = await readAdminOperation(record.key);
+  const result = await readAdminOperation(record.key,undefined,accountId);
   const kind = {
     tambah: "guru.tambah",
     edit: "guru.edit",
@@ -176,7 +214,9 @@ export async function checkPendingTeacher(accountId) {
 }
 
 async function save(record) {
-  await access(record.accountId, "readwrite", (s, k) => s.put(record, k));
+  const item=record.items?.[record.next-1];
+  if(item?.status==='gagal'&&item.error)await recordTeacherRecoveryFailure(record.accountId,record.key,item.key,item.error);
+  if(globalThis.indexedDB)await access(record.accountId, "readwrite", (s, k) => s.put(record, k));
   notify(record.accountId);
 }
 async function exclusive(accountId, action) {
@@ -200,6 +240,8 @@ export async function startTeacherDeletion(accountId, items, periodId) {
     );
   if (!items.length || new Set(items.map((i) => i.id)).size !== items.length)
     throw new Error("Daftar penghapusan tidak valid.");
+  if(!Number.isSafeInteger(periodId)||periodId<1)throw new Error('Pilih periode penghapusan penugasan yang valid.');
+  if(await readPendingTeacher(accountId)){const error=new Error('Masih ada proses guru yang belum selesai.');error.status=409;error.pendingTeacher=true;throw error}
   const record = {
     accountId: String(accountId),
     key: newOperationKey(),
@@ -226,6 +268,7 @@ export async function startTeacherDeletion(accountId, items, periodId) {
     e.status = 412;
     throw e;
   }
+  await prepare(record);
   return continueTeacherDeletion(accountId);
 }
 function batchResult(record) {
@@ -244,12 +287,13 @@ async function continueTeacherDeletionInternal(accountId) {
     let r = await readPendingTeacher(accountId);
     if (r?.kind !== "hapus-terpilih")
       throw new Error("Daftar penghapusan tidak ditemukan.");
+    await prepare(r);
     while (r.next < r.items.length) {
       const item = r.items[r.next];
       let status = "dihapus",
         error = "";
       try {
-        await teacherMutationOnce("akhiri", [item.id], item.key);
+        await teacherMutationOnce("akhiri", [item.id], item.key,accountId);
       } catch (e) {
         if (
           !e.status ||
@@ -260,6 +304,8 @@ async function continueTeacherDeletionInternal(accountId) {
           throw e;
         status = "gagal";
         error = e.message;
+        const closed=await closeTeacherOperation(item.key,accountId);
+        if(closed.status==='selesai'){status='dihapus';error=''}else if(closed.error){error=closed.error}
       }
       r = {
         ...r,
@@ -280,7 +326,7 @@ async function inspectTeacherDeletion(accountId) {
       throw new Error("Daftar penghapusan tidak ditemukan.");
     if (r.next === r.items.length) return batchResult(r);
     const item = r.items[r.next],
-      result = await readAdminOperation(item.key);
+      result = await readAdminOperation(item.key,undefined,accountId);
     const failure = result?.hasil?.error;
     if (
       result?.status !== "selesai" ||
@@ -309,42 +355,24 @@ async function closePendingTeacherInternal(accountId) {
   return exclusive(accountId, async () => {
     let r = await readPendingTeacher(accountId);
     if (!r) throw new Error("Proses guru tidak ditemukan.");
+    if(r.restricted){const result=await closeTeacherRecovery(accountId,r.key);await clear(accountId,r.key);return result}
     if (r.kind !== "hapus-terpilih") {
-      const result = await closeTeacherOperation(r.key);
-      if (!["selesai", "dibatalkan", "gagal"].includes(result?.status))
+      const result = await closeTeacherRecovery(accountId,r.key);
+      if (!["ditutup", "selesai", "dibatalkan", "gagal"].includes(result?.status))
         throw new Error("Penutupan belum pasti.");
       await clear(accountId, r.key);
       return result;
     }
-    while (r.next < r.items.length) {
-      const item = r.items[r.next],
-        result = await closeTeacherOperation(item.key);
-      if (!["selesai", "dibatalkan", "gagal"].includes(result?.status))
-        throw new Error("Penutupan belum pasti.");
-      r = {
-        ...r,
-        next: r.next + 1,
-        items: r.items.map((v, i) =>
-          i === r.next
-            ? {
-                ...v,
-                status: result.status === "selesai" ? "dihapus" : "gagal",
-                error:
-                  result.status === "dibatalkan"
-                    ? "Belum diproses karena penghapusan dihentikan."
-                    : result.error || "",
-              }
-            : v,
-        ),
-      };
-      await save(r);
-    }
+    await prepare(r);
+    await closeTeacherRecovery(accountId,r.key);
+    r=await readPendingTeacher(accountId);
     return batchResult(r);
   });
 }
 export async function finishTeacherDeletion(accountId) {
   return exclusive(accountId, async () => {
     const r = await readPendingTeacher(accountId);
+    if(r?.restricted){await closeTeacherRecovery(accountId,r.key);await clear(accountId,r.key);return}
     if (r?.kind !== "hapus-terpilih" || r.next !== r.items.length)
       throw new Error("Penghapusan belum selesai.");
     await clear(accountId, r.key);

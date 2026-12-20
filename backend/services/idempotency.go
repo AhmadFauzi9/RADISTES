@@ -40,6 +40,10 @@ func ReadAdminOperation(ctx context.Context, db *sql.DB, accountID uint64, key s
 	var kind string
 	var result []byte
 	err := db.QueryRowContext(ctx, `SELECT jenis,hasil_json FROM operasi_idempoten WHERE akun_id=? AND kunci=? AND jenis IN ('tahun_ajaran.aktif','tahun_ajaran.tambah','master_kelas.tambah','master_kelas.hapus','pengaturan_raport.simpan','mata_pelajaran.simpan','wali.penugasan','siswa.tambah','siswa.akhiri','siswa.edit','siswa.impor_biodata','leger.impor_dkn','guru.tambah','guru.edit','guru.hapus','guru.penugasan','guru.akhiri_penugasan','guru.aktifkan','guru.hapus_permanen')`, accountID, key).Scan(&kind, &result)
+	if errors.Is(err, sql.ErrNoRows) {
+		// A stop accepted before the import arrived is also a durable outcome.
+		err = db.QueryRowContext(ctx, `SELECT jenis,hasil_json FROM operasi_idempoten WHERE akun_id=? AND kunci=? AND jenis='dkn.dibatalkan'`, accountID, key).Scan(&kind, &result)
+	}
 	if err != nil {
 		return "", nil, err
 	}

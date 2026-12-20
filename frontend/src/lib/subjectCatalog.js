@@ -14,11 +14,11 @@ export const DEFAULT_SUBJECT_CATALOG = MATA_PELAJARAN.flatMap(({ key, name, shor
 
   if (key === 'pai') {
     return [
-      subject,
-      { id: 'aqidah', name: 'Akidah Akhlak', code: 'AA', parentId: 'pai' },
-      { id: 'qurdist', name: 'Al Qur`an Hadis', code: 'QH', parentId: 'pai' },
-      { id: 'fiqih', name: 'Fikih', code: 'FIK', parentId: 'pai' },
-      { id: 'ski', name: 'Sejarah Kebudayaan Islam', code: 'SKI', parentId: 'pai' },
+      { ...subject, active: false },
+      { id: 'aqidah', name: 'Akidah Akhlak', code: 'AA', parentId: 'pai', active: true },
+      { id: 'qurdist', name: 'Al Qur`an Hadis', code: 'QH', parentId: 'pai', active: true },
+      { id: 'fiqih', name: 'Fikih', code: 'FIK', parentId: 'pai', active: true },
+      { id: 'ski', name: 'Sejarah Kebudayaan Islam', code: 'SKI', parentId: 'pai', active: true },
     ];
   }
 

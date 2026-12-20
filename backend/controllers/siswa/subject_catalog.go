@@ -17,6 +17,9 @@ func (c Controller) ReadSubjectCatalog(w http.ResponseWriter, r *http.Request, a
 }
 
 func (c Controller) SaveSubjectCatalog(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	if !a.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengubah mata pelajaran.")
 		return
@@ -46,6 +49,9 @@ func (c Controller) SaveSubjectCatalog(w http.ResponseWriter, r *http.Request, a
 }
 
 func (c Controller) CloseSubjectCatalogOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	result, err := services.CloseSubjectCatalogOperation(r.Context(), c.DB, a.ID, r.PathValue("id"))
 	if err != nil {
 		studentFailure(w, err)

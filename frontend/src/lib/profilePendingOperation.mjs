@@ -8,6 +8,7 @@ import {
   updateProfilePassword,
   readProfileOperation,
   closeProfileOperation,
+  readProfileRecovery, reserveProfileRecovery, finishProfileRecovery,
 } from "./authApi.js";
 
 const databaseName = "radister-profile-pending-v1";
@@ -71,7 +72,7 @@ export function subscribeProfileOperations(accountId, callback) {
     return () => {};
   }
 }
-export async function readPendingProfile(accountId) {
+async function readLocalPendingProfile(accountId) {
   const r = await access(accountId, "readonly", (s, k) => s.get(k));
   if (!r) return null;
   if (
@@ -84,7 +85,7 @@ export async function readPendingProfile(accountId) {
     throw new Error("Catatan pemulihan Profil tidak valid.");
   return r;
 }
-async function clear(accountId, key) {
+async function clearLocal(accountId, key) {
   await access(accountId, "readwrite", (s, k) => {
     const request = s.get(k);
     request.onsuccess = () => {
@@ -94,20 +95,61 @@ async function clear(accountId, key) {
   });
   notify(accountId);
 }
+function validRecord(r,accountId) {
+  if(!r||r.accountId!==String(accountId)||!kinds[r.kind]||!/^[a-f0-9]{32}$/.test(r.key)||!Array.isArray(r.args))throw new Error('Catatan pemulihan Profil server tidak valid.');
+  if(['password','hapus_foto'].includes(r.kind)&&r.args.length)throw new Error('Catatan pemulihan Profil tidak boleh memuat isian password.');
+  if(r.kind==='identitas'&&(r.args.length!==1||!r.args[0]||Object.keys(r.args[0]).some(key=>!['nama','username'].includes(key))))throw new Error('Isi pemulihan identitas Profil tidak valid.');
+  if(r.kind==='foto'&&(r.args.length!==1||!(r.args[0] instanceof Blob)))throw new Error('Foto pemulihan Profil tidak valid.');
+  return r;
+}
+async function encodeRecord(r) {
+  validRecord(r,r.accountId);
+  if(r.kind!=='foto')return {key:r.key,kind:r.kind,args:r.args};
+  const blob=r.args[0];if(blob.size>1048576||!['image/png','image/jpeg','image/webp'].includes(blob.type))throw new Error('Foto Profil harus PNG, JPEG, atau WebP maksimal 1 MB.');
+  const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return {key:r.key,kind:r.kind,args:[{type:blob.type,data:btoa(binary)}]};
+}
+function decodeRecord(r,accountId) {
+  if(r?.kind==='foto'){
+    const photo=r.args?.[0];if(r.args.length!==1||!photo||!['image/png','image/jpeg','image/webp'].includes(photo.type)||typeof photo.data!=='string'||photo.data.length>1398104)throw new Error('Foto pemulihan Profil server tidak valid.');
+    const bytes=Uint8Array.from(atob(photo.data),char=>char.charCodeAt(0));if(bytes.length>1048576)throw new Error('Foto pemulihan Profil terlalu besar.');
+    r={...r,args:[new Blob([bytes],{type:photo.type})]};
+  }
+  return validRecord(r,accountId);
+}
+export async function readPendingProfile(accountId) {
+  let local,localError;
+  try{local=await readLocalPendingProfile(accountId)}catch(error){localError=error}
+  const result=await readProfileRecovery(accountId,local?.key||'');
+  if(!result||!Object.hasOwn(result,'proses')||typeof result.local_final!=='boolean')throw new Error('Respons pemulihan Profil server tidak lengkap.');
+  if(local&&result.local_final&&result.proses?.key!==local.key){await clearLocal(accountId,local.key);local=null}
+  if(result.proses){const remote=decodeRecord(result.proses,accountId);if(local&&local.key!==remote.key)throw new Error('Ada dua catatan Profil berbeda. Periksa proses pada browser asal terlebih dahulu.');return remote}
+  if(localError)throw localError;return local||null;
+}
+async function clear(accountId,key) {
+  try{const result=await finishProfileRecovery(accountId,key);if(result?.ok!==true)throw new Error('Pembersihan pemulihan Profil server belum pasti.');if(globalThis.indexedDB)await clearLocal(accountId,key);else notify(accountId)}
+  catch(error){error.pendingProfile=true;throw error}
+}
+async function prepare(record){
+  try{const encoded=await encodeRecord(record);const result=await reserveProfileRecovery(record.accountId,encoded);if(result?.ok!==true)throw new Error('Pendaftaran pemulihan Profil belum pasti.')}
+  catch(error){error.pendingProfile=true;throw error}
+}
 async function execute(record, passwordArgs) {
+  await prepare(record);
+  try {
   switch (record.kind) {
     case "identitas":
-      return updateProfile(record.args[0], record.key, record.accountId);
+      return await updateProfile(record.args[0], record.key, record.accountId);
     case "foto":
-      return updateProfilePhoto(record.args[0], record.key, record.accountId);
+      return await updateProfilePhoto(record.args[0], record.key, record.accountId);
     case "hapus_foto":
-      return removeProfilePhoto(record.key, record.accountId);
+      return await removeProfilePhoto(record.key, record.accountId);
     case "password":
       if (!passwordArgs)
         throw new Error(
           "Password tidak disimpan pada catatan pemulihan. Periksa status atau tutup proses dahulu.",
         );
-      return updateProfilePassword(
+      return await updateProfilePassword(
         ...passwordArgs,
         record.key,
         record.accountId,
@@ -115,18 +157,28 @@ async function execute(record, passwordArgs) {
     default:
       throw new Error("Jenis proses Profil tidak valid.");
   }
+  } catch(error){
+    if(error.status&&error.status!==408&&error.status<500){
+      try{await closeProfileOperation(record.key,record.accountId);await clear(record.accountId,record.key)}catch{const uncertain=new Error('Hasil Profil perlu diperiksa melalui pemulihan server.');uncertain.pendingProfile=true;throw uncertain}
+    }
+    throw error;
+  }
 }
 export function startProfileOperation(accountId, kind, args) {
   return trackMutation(async () => {
     if (!kinds[kind] || !accountId)
       throw new Error("Identitas proses Profil tidak valid.");
     await ensureProfileRecovery();
+    if(await readPendingProfile(accountId)){const error=new Error('Masih ada proses Profil yang belum selesai. Periksa statusnya.');error.status=409;error.pendingProfile=true;throw error}
     const record = {
       accountId: String(accountId),
       kind,
       args: kind === "password" ? [] : args,
       key: newOperationKey(),
     };
+    // Validate before writing the browser copy, including rejection of fields
+    // such as password embedded in an identity payload.
+    validRecord(record,accountId);
     try {
       await access(accountId, "readwrite", (s, k) => s.add(record, k));
       notify(accountId);
@@ -147,8 +199,6 @@ export function startProfileOperation(accountId, kind, args) {
       await clear(accountId, record.key);
       return result;
     } catch (error) {
-      if (error.status && error.status !== 408 && error.status < 500)
-        await clear(accountId, record.key);
       throw error;
     }
   });
@@ -170,7 +220,7 @@ export function retryPendingProfile(accountId) {
 export async function checkPendingProfile(accountId) {
   const record = await readPendingProfile(accountId);
   if (!record) throw new Error("Proses Profil tidak ditemukan.");
-  const result = await readProfileOperation(record.key);
+  const result = await readProfileOperation(record.key,accountId);
   if (
     !(
       result?.status === "dibatalkan" && result.jenis === "profil.dibatalkan"
@@ -185,7 +235,7 @@ export function closePendingProfile(accountId) {
   return trackMutation(async () => {
     const record = await readPendingProfile(accountId);
     if (!record) throw new Error("Proses Profil tidak ditemukan.");
-    const result = await closeProfileOperation(record.key);
+    const result = await closeProfileOperation(record.key,accountId);
     if (
       result?.status !== "dibatalkan" &&
       !(result?.status === "selesai" && result.jenis === kinds[record.kind])

@@ -51,6 +51,9 @@ func (c Controller) AcademicYears(w http.ResponseWriter, r *http.Request, accoun
 }
 
 func (c Controller) AddAcademicYear(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengatur tahun ajaran.")
 		return
@@ -84,6 +87,9 @@ func (c Controller) AddAcademicYear(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (c Controller) ActivateAcademicYear(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengatur tahun ajaran.")
 		return

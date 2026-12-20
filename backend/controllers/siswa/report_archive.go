@@ -31,6 +31,12 @@ func archiveFailure(w http.ResponseWriter, err error) {
 		helper.Problem(w, http.StatusForbidden, "Anda tidak memiliki akses ke arsip ini.")
 		return
 	}
+	var broken *services.ReportArchiveIntegrityError
+	if errors.As(err, &broken) {
+		w.Header().Set("Cache-Control", "no-store")
+		helper.Problem(w, http.StatusConflict, broken.Error())
+		return
+	}
 	var invalid services.StudentInputError
 	if errors.As(err, &invalid) {
 		helper.Problem(w, http.StatusUnprocessableEntity, invalid.Error())

@@ -42,6 +42,8 @@ Jika masih ada penyimpanan berjalan, aplikasi menampilkan **Menunggu penyimpanan
 
 Saat tab atau browser ditutup, aplikasi membatalkan permintaan aktif dan menolak pengiriman ulang dari dokumen yang sedang ditutup. Jika pembatalan sampai ke Go sebelum transaksi commit, transaksi digulung balik. Jika transaksi sudah commit, data tetap tersimpan. Menutup browser tidak dapat menjamin semua proses batal, misalnya bila koneksi sudah hilang sebelum sinyal pembatalan terkirim. Pada login berikutnya, periksa hasil proses yang belum pasti; jangan menganggap penutupan browser sama dengan pembatalan yang sudah terbukti di server.
 
+**Keputusan pemilik, 20 Desember 2026 — butir 32:** alur ini disetujui. Logout melalui aplikasi menunggu rangkaian penyimpanan selesai sebelum sesi dicabut. Menutup tab/browser tetap mengikuti upaya pembatalan dan pemeriksaan hasil di atas; catatan pemulihan tidak dibuang hanya karena browser ditutup. Pada impor parsial, keberhasilan baris yang telah tersimpan tetap dipertahankan.
+
 **Contoh.** Jika username latihan adalah `admin-latihan`, isi username tersebut dan password yang Anda buat saat setup. Setelah lima percobaan salah untuk username yang sama dalam 15 menit, server memberi waktu tunggu 15 menit. Gunakan akun uji jika ingin menguji pembatasan itu.
 
 **Batas pembatasan:** Hitungan percobaan disimpan dalam memori proses backend, bukan dalam database. Menghidupkan ulang proses mengosongkan hitungan; beberapa proses backend juga tidak berbagi hitungan. Perilaku ini dibaca dari [pembatasan login](../../backend/controllers/auth/login_limit.go) dan [controller](../../backend/controllers/auth/controller.go), bukan bukti bahwa lingkungan sekolah memiliki perlindungan tambahan di luar aplikasi.

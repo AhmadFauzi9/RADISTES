@@ -4,6 +4,9 @@ import {
   saveSubjectCatalogToServer,
   readAdminOperation,
   closeSubjectCatalogOperation,
+  readCatalogRecovery,
+  reserveCatalogRecovery,
+  finishCatalogRecovery,
 } from "./authApi.js";
 
 const databaseName = "radister-catalog-pending-v1";
@@ -89,13 +92,22 @@ export function subscribeCatalogOperations(accountId, onChange) {
 }
 
 export async function readPendingCatalogOperation(accountId) {
-  const record = await transact(accountId, "readonly", (store, key) =>
-    store.get(key),
-  );
-  return record ? validate(record, accountId) : null;
+  let record, storageError;
+  try { record=await transact(accountId,'readonly',(store,key)=>store.get(key)); }
+  catch(error){storageError=error}
+  if(record)validate(record,accountId);
+  let response;
+  try { response=await readCatalogRecovery(accountId,record?.key || ''); }
+  catch(error){if(record && ![401,403,409].includes(error.status))return {...record,serverUnavailable:true};throw error}
+  if(response?.allowed===false)return null;
+  if(!response || !Object.hasOwn(response,'proses') || typeof response.local_final!=='boolean')throw new Error('Pemulihan katalog server tidak lengkap.');
+  if(record && response.local_final && response.proses?.key!==record.key){await clearLocal(accountId,record.key);record=null}
+  if(response.proses)return {...validate(response.proses,accountId),serverBacked:true};
+  if(storageError)throw storageError;
+  return record || null;
 }
 
-async function clear(accountId, operationKey) {
+async function clearLocal(accountId, operationKey) {
   await transact(accountId, "readwrite", (store, key) => {
     const request = store.get(key);
     request.onsuccess = () => {
@@ -104,6 +116,36 @@ async function clear(accountId, operationKey) {
     return request;
   });
   notify(accountId);
+}
+
+async function clear(accountId,key){
+  const result=await finishCatalogRecovery(accountId,key);
+  if(result?.ok!==true)throw new Error('Pembersihan pemulihan katalog server belum pasti.');
+  if(globalThis.indexedDB)await clearLocal(accountId,key);else notify(accountId);
+}
+
+async function executeCatalogOperation(accountId,record,signal,newRequest=false){
+  try {
+    const reserved=await reserveCatalogRecovery(accountId,record,signal);
+    if(reserved?.ok!==true)throw new Error('Pendaftaran pemulihan katalog belum dapat dipastikan.');
+  }catch(error){
+    if(error?.status && error.status!==408 && error.status<500){
+      if(newRequest || error.status===410){if(globalThis.indexedDB)await clearLocal(accountId,record.key);if(error.status===409)error.pendingCatalog=true}
+      else error.pendingCatalog=true;
+    }
+    throw error;
+  }
+  try {
+    const result=await saveSubjectCatalogToServer(record.items,record.revision,signal,record.key,accountId);
+    if(!validResult(result))throw new Error('Hasil penyimpanan mata pelajaran belum pasti.');
+    await clear(accountId,record.key);return result;
+  }catch(error){
+    if(error?.status && error.status!==408 && error.status<500){
+      try{await closeSubjectCatalogOperation(record.key,accountId);await clear(accountId,record.key)}
+      catch{const uncertain=new Error('Hasil proses mata pelajaran perlu diperiksa melalui pemulihan server.');uncertain.pendingCatalog=true;throw uncertain}
+    }
+    throw error;
+  }
 }
 
 function validResult(result) {
@@ -135,37 +177,13 @@ async function startCatalogOperationInternal(
     error.pendingCatalog = cause?.name === "ConstraintError";
     throw error;
   }
-  try {
-    const result = await saveSubjectCatalogToServer(
-      record.items,
-      record.revision,
-      signal,
-      record.key,
-    );
-    if (!validResult(result))
-      throw new Error("Hasil penyimpanan mata pelajaran belum pasti.");
-    await clear(accountId, record.key);
-    return result;
-  } catch (error) {
-    if (error?.status && error.status !== 408 && error.status < 500)
-      await clear(accountId, record.key);
-    throw error;
-  }
+  return executeCatalogOperation(accountId,record,signal,true);
 }
 
 async function retryPendingCatalogOperationInternal(accountId) {
   const record = await readPendingCatalogOperation(accountId);
   if (!record) throw new Error("Proses mata pelajaran tidak ditemukan.");
-  const result = await saveSubjectCatalogToServer(
-    record.items,
-    record.revision,
-    undefined,
-    record.key,
-  );
-  if (!validResult(result))
-    throw new Error("Hasil penyimpanan mata pelajaran belum pasti.");
-  await clear(accountId, record.key);
-  return result;
+  return executeCatalogOperation(accountId,record);
 }
 
 export async function checkPendingCatalogOperation(accountId) {
@@ -187,7 +205,7 @@ export async function checkPendingCatalogOperation(accountId) {
 async function closePendingCatalogOperationInternal(accountId) {
   const record = await readPendingCatalogOperation(accountId);
   if (!record) throw new Error("Proses mata pelajaran tidak ditemukan.");
-  const result = await closeSubjectCatalogOperation(record.key);
+  const result = await closeSubjectCatalogOperation(record.key,accountId);
   if (
     result?.status !== "dibatalkan" &&
     !(result?.status === "selesai" && validResult(result))

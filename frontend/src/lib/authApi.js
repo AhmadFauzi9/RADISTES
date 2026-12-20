@@ -140,6 +140,16 @@ export function readWaliPeriods(signal) {
   return authRequest("/periode", { signal, requiresSession: true });
 }
 
+export function readWaliRecovery(accountId, year, semester, key = '') {
+  return authRequest(`/wali/pemulihan?tahun=${encodeURIComponent(year)}&semester=${encodeURIComponent(semester)}&kunci=${encodeURIComponent(key)}`, { requiresSession:true, expectedAccountId:accountId });
+}
+export function reserveWaliRecovery(accountId, record) {
+  return authRequest('/wali/pemulihan', { method:'PUT', body:record, idempotencyKey:record.key, requiresSession:true, expectedAccountId:accountId });
+}
+export function finishWaliRecovery(accountId, year, semester, key) {
+  return authRequest(`/wali/pemulihan/${encodeURIComponent(key)}?tahun=${encodeURIComponent(year)}&semester=${encodeURIComponent(semester)}`, { method:'DELETE', requiresSession:true, expectedAccountId:accountId });
+}
+
 export function readTeachers(signal) {
   return authRequest("/guru", { signal, requiresSession: true });
 }
@@ -157,6 +167,7 @@ export function saveSubjectCatalogToServer(
   revision,
   signal,
   idempotencyKey = newOperationKey(),
+  expectedAccountId,
 ) {
   return trackMutation(async () => {
     try {
@@ -179,6 +190,7 @@ export function saveSubjectCatalogToServer(
         body: { items, revision },
         signal,
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       });
     try {
@@ -199,27 +211,39 @@ export function saveSubjectCatalogToServer(
   });
 }
 
-export function closeSubjectCatalogOperation(key) {
+export function closeSubjectCatalogOperation(key, expectedAccountId) {
   if (!/^[a-f0-9]{32}$/.test(key || ""))
     throw new Error("Identitas proses mata pelajaran tidak valid.");
   return trackMutation(() =>
     authRequest(`/mata-pelajaran/operasi/${key}/tutup`, {
       method: "POST",
       requiresSession: true,
+      expectedAccountId,
     }),
   );
+}
+
+export function readCatalogRecovery(accountId, localKey = '') {
+  return authRequest(`/mata-pelajaran/pemulihan?kunci=${encodeURIComponent(localKey)}`, { requiresSession: true, expectedAccountId: accountId });
+}
+export function reserveCatalogRecovery(accountId, record, signal) {
+  return authRequest('/mata-pelajaran/pemulihan', { method:'PUT', body:{key:record.key,items:record.items,revision:record.revision}, idempotencyKey:record.key, requiresSession:true, expectedAccountId:accountId, signal });
+}
+export function finishCatalogRecovery(accountId, key) {
+  return authRequest(`/mata-pelajaran/pemulihan/${encodeURIComponent(key)}`, { method:'DELETE', requiresSession:true, expectedAccountId:accountId });
 }
 
 export function readReportSettings(signal) {
   return authRequest("/pengaturan-raport", { signal, requiresSession: true });
 }
-export function saveReportSettings(data, revision, signal, idempotencyKey) {
+export function saveReportSettings(data, revision, signal, idempotencyKey, expectedAccountId) {
   return authRequest("/pengaturan-raport", {
     method: "PUT",
     body: { data, revision },
     signal,
     requiresSession: true,
     idempotencyKey,
+    expectedAccountId,
   });
 }
 export function readReportWaliSettings(period, signal) {
@@ -228,17 +252,27 @@ export function readReportWaliSettings(period, signal) {
     { signal, requiresSession: true },
   );
 }
-export function readWaliSettingsOperation(classId, period, key) {
+export function readWaliSettingsOperation(classId, period, key, expectedAccountId) {
   return authRequest(
     `/rombel/${encodeURIComponent(classId)}/operasi-pengaturan/${encodeURIComponent(key)}?periode_id=${encodeURIComponent(period)}`,
-    { requiresSession: true },
+    { requiresSession: true, expectedAccountId },
   );
 }
-export function closeSettingsOperation(key) {
+export function closeSettingsOperation(key, expectedAccountId) {
   return authRequest(`/operasi-pengaturan/${encodeURIComponent(key)}/tutup`, {
     method: "POST",
     requiresSession: true,
+    expectedAccountId,
   });
+}
+export function readSettingsRecovery(accountId, key = '') {
+  return authRequest(`/pengaturan-raport/pemulihan?kunci=${encodeURIComponent(key)}`, { requiresSession:true, expectedAccountId:accountId });
+}
+export function reserveSettingsRecovery(accountId, record) {
+  return authRequest('/pengaturan-raport/pemulihan', { method:'PUT', body:{key:record.key,kind:record.kind,args:record.args}, idempotencyKey:record.key, requiresSession:true, expectedAccountId:accountId });
+}
+export function finishSettingsRecovery(accountId, key) {
+  return authRequest(`/pengaturan-raport/pemulihan/${encodeURIComponent(key)}`, { method:'DELETE', requiresSession:true, expectedAccountId:accountId });
 }
 export async function ensureSettingsRecovery() {
   const value = await authRequest("/kapabilitas-operasi-siswa", {
@@ -262,6 +296,7 @@ export function saveReportWaliSettings(
   idempotencyKey,
   confirmConflict = false,
   conflictToken = "",
+  expectedAccountId,
 ) {
   return authRequest(
     `/rombel/${encodeURIComponent(classId)}/pengaturan-raport?periode_id=${encodeURIComponent(period)}`,
@@ -279,6 +314,7 @@ export function saveReportWaliSettings(
       signal,
       requiresSession: true,
       idempotencyKey,
+      expectedAccountId,
     },
   );
 }
@@ -306,7 +342,7 @@ export function editTeacherWithAssignments(id, data) {
   });
 }
 
-export async function teacherMutationOnce(kind, args, key) {
+export async function teacherMutationOnce(kind, args, key, expectedAccountId) {
   const capability = await authRequest("/kapabilitas-operasi-siswa", {
     requiresSession: true,
   });
@@ -390,15 +426,32 @@ export async function teacherMutationOnce(kind, args, key) {
     body,
     requiresSession: true,
     idempotencyKey: key,
+    expectedAccountId,
   });
   if (result?.ok !== true) throw new Error("Hasil perubahan guru belum pasti.");
   return result;
 }
-export function closeTeacherOperation(key) {
+export function closeTeacherOperation(key, expectedAccountId) {
   return authRequest(`/operasi-guru/${encodeURIComponent(key)}/tutup`, {
     method: "POST",
     requiresSession: true,
+    expectedAccountId,
   });
+}
+export function readTeacherRecovery(accountId,key='') {
+  return authRequest(`/guru/pemulihan?kunci=${encodeURIComponent(key)}`,{requiresSession:true,expectedAccountId:accountId});
+}
+export function reserveTeacherRecovery(accountId,record) {
+  return authRequest('/guru/pemulihan',{method:'PUT',body:{key:record.key,kind:record.kind,args:record.args,context:record.context || {},...(record.kind==='hapus-terpilih'?{items:record.items,next:record.next}:{})},idempotencyKey:record.key,requiresSession:true,expectedAccountId:accountId});
+}
+export function finishTeacherRecovery(accountId,key) {
+  return authRequest(`/guru/pemulihan/${encodeURIComponent(key)}`,{method:'DELETE',requiresSession:true,expectedAccountId:accountId});
+}
+export function closeTeacherRecovery(accountId,key) {
+  return authRequest(`/guru/pemulihan/${encodeURIComponent(key)}/tutup`,{method:'POST',requiresSession:true,expectedAccountId:accountId});
+}
+export function recordTeacherRecoveryFailure(accountId,key,rowKey,error) {
+  return authRequest('/guru/pemulihan/hasil',{method:'POST',body:{key,rowKey,error},requiresSession:true,expectedAccountId:accountId});
 }
 
 export function readSubjectTeacherAssignments(periodId, signal) {
@@ -480,25 +533,27 @@ function masterMutationOnce(action, key) {
   });
 }
 
-export function addAcademicYear(name, key = newOperationKey()) {
+export function addAcademicYear(name, key = newOperationKey(), expectedAccountId) {
   return masterMutationOnce(
     (idempotencyKey) =>
       authRequest("/tahun-ajaran", {
         method: "POST",
         body: { nama: name },
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       }),
     key,
   );
 }
 
-export function activateAcademicYear(id, key = newOperationKey()) {
+export function activateAcademicYear(id, key = newOperationKey(), expectedAccountId) {
   return masterMutationOnce(
     (idempotencyKey) =>
       authRequest(`/tahun-ajaran/${encodeURIComponent(id)}/aktif`, {
         method: "PUT",
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       }),
     key,
@@ -709,6 +764,20 @@ export function readClassStudents(classId, periodId, signal) {
   );
 }
 
+export function readStudentUpdates(periodId, fingerprint = '', signal) {
+  return authRequest(`/siswa/pembaruan?periode_id=${encodeURIComponent(periodId)}&sidik=${encodeURIComponent(fingerprint)}`, { signal, requiresSession: true });
+}
+
+export function readStudentRecovery(accountId, localKey = '') {
+  return authRequest(`/siswa/pemulihan?kunci=${encodeURIComponent(localKey)}`, { requiresSession: true, expectedAccountId: accountId });
+}
+export function reserveStudentRecovery(accountId, record) {
+  return authRequest('/siswa/pemulihan', { method: 'PUT', body: { key: record.key, kind: record.kind, args: record.args }, idempotencyKey: record.key, requiresSession: true, expectedAccountId: accountId });
+}
+export function finishStudentRecovery(accountId, key) {
+  return authRequest(`/siswa/pemulihan/${encodeURIComponent(key)}/selesai`, { method: 'DELETE', requiresSession: true, expectedAccountId: accountId });
+}
+
 export function addStudent(details) {
   return authRequest("/siswa", {
     method: "POST",
@@ -811,7 +880,7 @@ export function importStudentBiodataApi(periodId, rows) {
 }
 
 // A preflight avoids replaying against older servers that ignore the key.
-export async function studentMutationOnce(kind, args, key) {
+export async function studentMutationOnce(kind, args, key, expectedAccountId) {
   if (!/^[a-f0-9]{32}$/.test(key || "") || !Array.isArray(args))
     throw new Error("Identitas proses siswa tidak valid.");
   let action;
@@ -821,6 +890,7 @@ export async function studentMutationOnce(kind, args, key) {
         method: "POST",
         body: args[0],
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       });
   else if (kind === "edit" && args.length === 4)
@@ -831,6 +901,7 @@ export async function studentMutationOnce(kind, args, key) {
           method: "PATCH",
           body: args[3],
           requiresSession: true,
+          expectedAccountId,
           idempotencyKey,
         },
       );
@@ -842,6 +913,7 @@ export async function studentMutationOnce(kind, args, key) {
           method: "PATCH",
           body: args[3],
           requiresSession: true,
+          expectedAccountId,
           idempotencyKey,
         },
       );
@@ -849,7 +921,7 @@ export async function studentMutationOnce(kind, args, key) {
     action = (idempotencyKey) =>
       authRequest(
         `/siswa/${encodeURIComponent(args[0])}/keanggotaan?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`,
-        { method: "DELETE", requiresSession: true, idempotencyKey },
+        { method: "DELETE", requiresSession: true, idempotencyKey, expectedAccountId },
       );
   else if (kind === "impor-biodata" && args.length === 2)
     action = (idempotencyKey) =>
@@ -859,6 +931,7 @@ export async function studentMutationOnce(kind, args, key) {
           method: "POST",
           body: { rows: args[1] },
           requiresSession: true,
+          expectedAccountId,
           idempotencyKey,
         },
       );
@@ -933,46 +1006,60 @@ export function readMasterClasses(year, signal) {
   });
 }
 
-export function addMasterClass(year, code, key = newOperationKey(), importing = false) {
+export function addMasterClass(year, code, key = newOperationKey(), importing = false, expectedAccountId) {
   return masterMutationOnce(
     (idempotencyKey) =>
       authRequest("/master-kelas", {
         method: "POST",
         body: { tahun_ajaran: year, kode: code, ...(importing && {impor:true}) },
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       }),
     key,
   );
 }
 
-export function deleteMasterClass(id, key = newOperationKey()) {
+export function deleteMasterClass(id, key = newOperationKey(), expectedAccountId) {
   return masterMutationOnce(
     (idempotencyKey) =>
       authRequest(`/master-kelas/${encodeURIComponent(id)}`, {
         method: "DELETE",
         requiresSession: true,
+        expectedAccountId,
         idempotencyKey,
       }),
     key,
   );
 }
 
-export function closeMasterOperation(key) {
+export function closeMasterOperation(key, expectedAccountId) {
   if (!/^[a-f0-9]{32}$/.test(key || ""))
     throw new Error("Identitas proses master tidak valid.");
   return trackMutation(() =>
     authRequest(`/admin/operasi-master/${key}/tutup`, {
       method: "POST",
       requiresSession: true,
+      expectedAccountId,
     }),
   );
 }
 
-export function readAdminOperation(key, signal) {
+export function readMasterRecovery(accountId,localKey='') {
+  return authRequest(`/master/pemulihan?kunci=${encodeURIComponent(localKey)}`,{requiresSession:true,expectedAccountId:accountId});
+}
+export function reserveMasterRecovery(accountId,operation) {
+  return authRequest('/master/pemulihan',{method:'PUT',body:{key:operation.key,kind:operation.kind,args:operation.args},idempotencyKey:operation.key,requiresSession:true,expectedAccountId:accountId});
+}
+export function finishMasterRecovery(accountId,key) {
+  return authRequest(`/master/pemulihan/${encodeURIComponent(key)}`,{method:'DELETE',requiresSession:true,expectedAccountId:accountId});
+}
+
+export function readAdminOperation(key, signal, expectedAccountId) {
   return authRequest(`/admin/operasi/${encodeURIComponent(key)}`, {
     signal,
     requiresSession: true,
+    expectedAccountId,
   });
 }
 
@@ -982,6 +1069,7 @@ export function saveWaliAssignments(
   semester,
   rows,
   key = newOperationKey(),
+  expectedAccountId,
 ) {
   return trackMutation(() =>
     retryUncertainOperation(async (idempotencyKey) => {
@@ -990,6 +1078,7 @@ export function saveWaliAssignments(
         body: { periode_id: periodId, tahun_ajaran: year, semester, rows },
         requiresSession: true,
         idempotencyKey,
+        expectedAccountId,
       });
       if (
         !result ||
@@ -1009,6 +1098,7 @@ export function importWaliAssignments(
   semester,
   rows,
   key = newOperationKey(),
+  expectedAccountId,
 ) {
   return trackMutation(() =>
     retryUncertainOperation(async (idempotencyKey) => {
@@ -1017,6 +1107,7 @@ export function importWaliAssignments(
         body: { periode_id: periodId, tahun_ajaran: year, semester, rows },
         requiresSession: true,
         idempotencyKey,
+        expectedAccountId,
       });
       const expected = new Set(rows.map((item) => item.row));
       if (
@@ -1109,16 +1200,27 @@ export async function ensureProfileRecovery() {
     throw error;
   }
 }
-export function readProfileOperation(key) {
+export function readProfileOperation(key, expectedAccountId) {
   return authRequest(`/me/operasi/${encodeURIComponent(key)}`, {
     requiresSession: true,
+    expectedAccountId,
   });
 }
-export function closeProfileOperation(key) {
+export function closeProfileOperation(key, expectedAccountId) {
   return authRequest(`/me/operasi/${encodeURIComponent(key)}/tutup`, {
     method: "POST",
     requiresSession: true,
+    expectedAccountId,
   });
+}
+export function readProfileRecovery(accountId,key='') {
+  return authRequest(`/me/pemulihan?kunci=${encodeURIComponent(key)}`,{requiresSession:true,expectedAccountId:accountId});
+}
+export function reserveProfileRecovery(accountId,record) {
+  return authRequest('/me/pemulihan',{method:'PUT',body:{key:record.key,kind:record.kind,args:record.args},idempotencyKey:record.key,requiresSession:true,expectedAccountId:accountId});
+}
+export function finishProfileRecovery(accountId,key) {
+  return authRequest(`/me/pemulihan/${encodeURIComponent(key)}`,{method:'DELETE',requiresSession:true,expectedAccountId:accountId});
 }
 
 export function readAdminRecovery(signal) {

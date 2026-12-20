@@ -128,11 +128,12 @@ async function startDKNOperationInternal(accountId, classId, periodId, rows) {
   }
   try {
     const result = await importDKNOnce(classId, periodId, rows, record.key);
-    await clear(accountId, record.key);
+    if (!result.pending?.length || result.stopped) await clear(accountId, record.key);
     return result;
   } catch (error) {
-    if (error?.status && error.status !== 408 && error.status < 500)
-      await clear(accountId, record.key);
+    // Access can be revoked after some rows committed. Keep recovery data even
+    // on 4xx errors; only a confirmed terminal result may clear it.
+    error.pendingDKN = true;
     throw error;
   }
 }
@@ -145,20 +146,24 @@ async function retryPendingDKNInternal(accountId) {
     record.rows,
     record.key,
   );
-  await clear(accountId, record.key);
+  if (!result.pending?.length || result.stopped) await clear(accountId, record.key);
   return result;
 }
 export async function checkPendingDKN(accountId) {
   const record = await readPendingDKN(accountId);
   if (!record) throw new Error("Proses DKN tidak ditemukan.");
   const response = await readAdminOperation(record.key);
+  if (response?.status === "dibatalkan" && response.jenis === "dkn.dibatalkan" && response.hasil?.dibatalkan === true) {
+    await clear(accountId, record.key);
+    return response;
+  }
   if (
-    response?.status !== "selesai" ||
+    !["selesai", "belum_selesai", "dihentikan"].includes(response?.status) ||
     response.jenis !== "leger.impor_dkn" ||
     response.hasil?.ok !== true
   )
     throw new Error("Hasil impor DKN tidak lengkap atau tidak sesuai.");
-  await clear(accountId, record.key);
+  if (!response.hasil.pending?.length || response.hasil.stopped) await clear(accountId, record.key);
   return response;
 }
 async function cancelPendingDKNInternal(accountId) {
@@ -168,7 +173,7 @@ async function cancelPendingDKNInternal(accountId) {
   if (
     result?.status !== "dibatalkan" &&
     !(
-      result?.status === "selesai" &&
+      ["selesai", "dihentikan"].includes(result?.status) &&
       result.jenis === "leger.impor_dkn" &&
       result.hasil?.ok === true
     )

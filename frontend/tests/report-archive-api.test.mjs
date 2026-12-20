@@ -51,6 +51,16 @@ test('hasil yang tidak pasti dibedakan dari penolakan server', async t => {
   await assert.rejects(publishReportArchive(3, 4, hash, '', documents, 'raport-sts-v3', fingerprint, operationKey), error => !(error instanceof ArchiveUncertainError) && error.message === 'Sumber berubah');
 });
 
+test('alasan penolakan PDF beserta nama dan NIS diteruskan tanpa pengulangan', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const message = 'PDF raport Siswa Fiktif (NIS UJI001): terdapat 2 halaman; template raport saat ini memerlukan 1 halaman A4 per siswa.';
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ error: message }, { status: 422 }); };
+  await assert.rejects(publishReportArchive(3, 4, hash, '', documents, 'raport-sts-v3', fingerprint, operationKey), error => error.status === 422 && error.message === message && !(error instanceof ArchiveUncertainError));
+  assert.equal(calls, 1);
+});
+
 test('respons terputus diulang dengan identitas dan isi dokumen yang sama', async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
@@ -118,4 +128,12 @@ test('penghapusan arsip mengirim siswa, versi dan cakupan yang eksplisit', async
   };
   assert.equal(await deleteReportArchiveStudent(3, 12, 'semua'), 2);
   await assert.rejects(deleteReportArchiveStudent(3, 12, 'tidak-dikenal'), /Cakupan/);
+});
+
+test('unduhan arsip rusak meneruskan nama NIS versi dan alasan tanpa pengganti otomatis',async t=>{
+  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original});let calls=0;
+  const message='Arsip raport Siswa Fiktif (NIS UJI001), versi 2, ID penerbitan 17: isi berkas tidak lengkap: terbaca 10 dari 20 byte yang tercatat. Unduhan dihentikan. Hubungi Admin untuk memeriksa atau memulihkan PDF asli dari cadangan; arsip tidak diganti otomatis.';
+  globalThis.fetch=async()=>{calls++;return Response.json({error:message},{status:409})};
+  await assert.rejects(readReportArchivePdf(17,12),error=>error.status===409&&error.message===message);
+  assert.equal(calls,1);
 });

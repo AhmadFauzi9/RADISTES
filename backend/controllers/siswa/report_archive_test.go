@@ -3,6 +3,7 @@ package siswa
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +14,33 @@ import (
 	"radister/backend/models"
 	"radister/backend/services"
 )
+
+func TestArchiveFailurePreservesPDFReason(t *testing.T) {
+	message := "PDF raport Siswa Fiktif (NIS UJI001): penanda akhir PDF (%%EOF) tidak ditemukan; berkas mungkin terpotong. Siapkan ulang penerbitan."
+	res := httptest.NewRecorder()
+	archiveFailure(res, services.StudentInputError(message))
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil || res.Code != http.StatusUnprocessableEntity || body.Error != message {
+		t.Fatalf("PDF rejection lost details: status=%d body=%s error=%v", res.Code, res.Body.String(), err)
+	}
+}
+
+func TestArchiveFailurePreservesStoredPDFIntegrityDetails(t *testing.T) {
+	broken := &services.ReportArchiveIntegrityError{PublicationID: 17, StudentID: 12, Version: 2, NIS: "UJI001", Name: "Siswa Fiktif", Reason: "isi berkas tidak lengkap: terbaca 10 dari 20 byte yang tercatat"}
+	res := httptest.NewRecorder()
+	archiveFailure(res, fmt.Errorf("read: %w", broken))
+	var body struct {
+		Error string `json:"error"`
+	}
+	if e := json.Unmarshal(res.Body.Bytes(), &body); e != nil || res.Code != http.StatusConflict || body.Error != broken.Error() {
+		t.Fatalf("integrity details lost: %d %s %v", res.Code, res.Body.String(), e)
+	}
+	if res.Header().Get("Cache-Control") != "no-store" || res.Header().Get("Content-Type") == "application/pdf" {
+		t.Fatal("invalid PDF response headers", res.Header())
+	}
+}
 
 func TestArchiveHandlersRejectInvalidInput(t *testing.T) {
 	controller := Controller{authorizeArchive: func(_ context.Context, actor models.Account, _, _ uint64) error {

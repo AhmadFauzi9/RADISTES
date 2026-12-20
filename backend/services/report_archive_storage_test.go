@@ -68,16 +68,20 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	class := insert("INSERT INTO rombel(tahun_ajaran_id,kode) VALUES (?,'7A')", year)
 	student := insert("INSERT INTO siswa(nis,nama,lp,keterangan) VALUES ('001','Siswa Uji','L','Aktif')")
 	actor := insert("INSERT INTO akun(username,nama,is_admin,salt,password_hash) VALUES ('admin-uji','Admin Uji',TRUE,?,?)", make([]byte, 16), make([]byte, 32))
-	unassignedTeacher := insert("INSERT INTO guru(kode,nama) VALUES ('tanpa-wali','Guru Tidak Bertugas')")
+	unassignedTeacher := insert("INSERT INTO guru(kode_kurikulum,nama) VALUES ('901','Guru Tidak Bertugas')")
 	unassigned := insert("INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'tanpa-wali','Guru Tidak Bertugas',FALSE,?,?)", unassignedTeacher, make([]byte, 16), make([]byte, 32))
 	if _, err = db.ExecContext(ctx, "INSERT INTO keanggotaan_rombel(periode_id,rombel_id,siswa_id,urutan) VALUES (?,?,?,1)", period, class, student); err != nil {
 		t.Fatal(err)
 	}
-	teacher := insert("INSERT INTO guru(kode,nama) VALUES ('wali-uji','Wali Uji')")
+	teacher := insert("INSERT INTO guru(kode_kurikulum,nama) VALUES ('902','Wali Uji')")
 	if _, err = db.ExecContext(ctx, "INSERT INTO penugasan_wali(periode_id,rombel_id,guru_id) VALUES (?,?,?)", period, class, teacher); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Uji", Code: "IPA", Active: true}}, 0); err != nil {
+	catalog, err := ReadSubjectCatalog(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Uji", Code: "IPA", Active: true}}, catalog.Revision); err != nil {
 		t.Fatal(err)
 	}
 	const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aL8AAAAASUVORK5CYII="
@@ -134,7 +138,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		snapshotTx.Rollback()
 		t.Fatal(err)
 	}
-	if _, err = SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Baru Uji", Code: "IPA", Active: true}}, 1); err != nil {
+	if _, err = SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Baru Uji", Code: "IPA", Active: true}}, catalog.Revision+1); err != nil {
 		snapshotTx.Rollback()
 		t.Fatal(err)
 	}
@@ -196,7 +200,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	}()
 	go func() {
 		started <- struct{}{}
-		_, e := SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Sesudah", Code: "IPA", Active: true}}, 2)
+		_, e := SaveSubjectCatalog(ctx, db, []SubjectCatalogItem{{ID: "ipa", Name: "Sains Sesudah", Code: "IPA", Active: true}}, catalog.Revision+2)
 		completed <- e
 	}()
 	go func() {
@@ -251,7 +255,17 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uploads := []archiveUpload{{StudentID: student, PDF: []byte("%PDF-1.4\ncontoh sintetis\n%%EOF\n")}}
+	uploads := []archiveUpload{{StudentID: student, PDF: archiveTestPDF(1, 595, 842, "contoh sintetis")}}
+	// A malformed PDF must roll back the publication and every archive chunk.
+	if _, _, err = publishReportArchive(ctx, db, adminAccount, period, class, publishHash, "", []archiveUpload{{StudentID: student, PDF: []byte("%PDF-1.4\ncontoh palsu\n%%EOF")}}); err == nil || !strings.Contains(err.Error(), "NIS 001") {
+		t.Fatalf("malformed PDF accepted or missing student identity: %v", err)
+	}
+	for _, table := range []string{"raport_penerbitan", "raport_penerbitan_siswa", "raport_penerbitan_pdf_bagian", "raport_penerbitan_sumber_bagian"} {
+		var rows int
+		if e := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&rows); e != nil || rows != 0 {
+			t.Fatalf("PDF rejection left data in %s: %d %v", table, rows, e)
+		}
+	}
 	if _, _, err = publishReportArchive(ctx, db, adminAccount, period, class, publishHash, "", nil); err == nil {
 		t.Fatal("incomplete documents accepted")
 	}
@@ -333,7 +347,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 		t.Fatalf("concurrent versions: %v", versions)
 	}
 	waliAccountID := insert("INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'wali-akun-uji','Wali Uji',FALSE,?,?)", teacher, make([]byte, 16), make([]byte, 32))
-	otherTeacher := insert("INSERT INTO guru(kode,nama) VALUES ('wali-baru-uji','Wali Baru Uji')")
+	otherTeacher := insert("INSERT INTO guru(kode_kurikulum,nama) VALUES ('903','Wali Baru Uji')")
 	otherAccountID := insert("INSERT INTO akun(guru_id,username,nama,is_admin,salt,password_hash) VALUES (?,'wali-baru-akun','Wali Baru Uji',FALSE,?,?)", otherTeacher, make([]byte, 16), make([]byte, 32))
 	waliAccount := models.Account{ID: waliAccountID}
 	otherAccount := models.Account{ID: otherAccountID, Admin: true} // A forged role flag must not grant access.
@@ -502,7 +516,7 @@ func TestReportArchiveStorageMariaDB(t *testing.T) {
 	if id, v, replayErr := PublishReportArchiveOnce(ctx, db, adminAccount, period, class, publishHash, "", reportArchiveTemplateVersion, onceKey, onceUploads); replayErr != nil || id != publication1 || v != 1 {
 		t.Fatalf("replay after source change: %d %d %v", id, v, replayErr)
 	}
-	correctedPDF := []byte("%PDF-1.4\nraport koreksi sintetis\n%%EOF\n")
+	correctedPDF := archiveTestPDF(1, 595, 842, "raport koreksi sintetis")
 	publication5, version, e := publishReportArchive(ctx, db, adminAccount, period, class, correctedHash, "Koreksi nilai uji", []archiveUpload{{StudentID: student, PDF: correctedPDF}})
 	if e != nil || version != 6 {
 		t.Fatalf("publish correction: %d %v", version, e)

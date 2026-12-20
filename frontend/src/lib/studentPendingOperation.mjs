@@ -6,6 +6,9 @@ import {
   readStudentEditOperation,
   cancelStudentOperation,
   closeStudentOperation,
+  readStudentRecovery,
+  reserveStudentRecovery,
+  finishStudentRecovery,
 } from "./authApi.js";
 
 const databaseName = "radister-student-pending-v1";
@@ -89,13 +92,23 @@ function validate(record, accountId) {
 }
 
 export async function readPendingStudentOperation(accountId) {
-  const record = await transact(accountId, "readonly", (store, key) =>
-    store.get(key),
-  );
-  return record ? validate(record, accountId) : null;
+  let record, storageError;
+  try { record = await transact(accountId, 'readonly', (store,key)=>store.get(key)); }
+  catch (error) { storageError = error; }
+  if (record) validate(record, accountId);
+  let response;
+  try { response = await readStudentRecovery(accountId, record?.key || ''); }
+  catch (error) { if (record && ![401,403,409].includes(error.status)) return { ...record, serverUnavailable: true }; throw error; }
+  if (!response || !Object.hasOwn(response,'proses') || typeof response.local_final !== 'boolean') throw new Error('Hasil pemeriksaan pemulihan server tidak lengkap.');
+  if (record && response.local_final && response.proses?.key !== record.key) {
+    await clearLocal(accountId,record.key); record = null;
+  }
+  if (response.proses) return { ...validate(response.proses,accountId), serverBacked:true };
+  if (storageError) throw storageError;
+  return record || null;
 }
 
-async function clear(accountId, operationKey) {
+async function clearLocal(accountId, operationKey) {
   await transact(accountId, "readwrite", (store, key) => {
     const request = store.get(key);
     request.onsuccess = () => {
@@ -104,6 +117,44 @@ async function clear(accountId, operationKey) {
     return request;
   });
   notifyPendingChange(accountId);
+}
+
+async function clear(accountId, key) {
+  const result = await finishStudentRecovery(accountId, key);
+  if (result?.ok !== true) throw new Error('Pembersihan pemulihan server belum dapat dipastikan.');
+  if (globalThis.indexedDB) await clearLocal(accountId,key);
+  else notifyPendingChange(accountId);
+}
+
+async function executeSavedStudentOperation(accountId, record, newRequest = false) {
+  if (record.restricted) { const error=new Error('Hak akses proses ini sudah berubah. Hentikan proses dan hubungi Admin untuk memeriksa hasilnya.'); error.status=403; error.pendingStudent=true; throw error; }
+  try {
+    const reserved=await reserveStudentRecovery(accountId,record);
+    if (reserved?.ok !== true) throw new Error('Pendaftaran pemulihan server belum dapat dipastikan.');
+  } catch (error) {
+    if (error.status && error.status !== 408 && error.status < 500) {
+      // A rejected reservation never executes this request. Do not delete a
+      // different process already registered by the same account elsewhere.
+      if (newRequest || error.status === 410) {
+        if (globalThis.indexedDB) await clearLocal(accountId,record.key);
+        if (error.status === 409) error.pendingStudent = true;
+      } else error.pendingStudent = true;
+    }
+    throw error;
+  }
+  try {
+    const result=await studentMutationOnce(record.kind,record.args,record.key,accountId);
+    await clear(accountId,record.key);
+    return result;
+  } catch (error) {
+    if (error?.status && error.status !== 408 && error.status < 500) {
+      // The reservation remains durable until a cancellation marker or a
+      // committed result proves late requests cannot still change data.
+      try { await closeStudentOperation(record.key); await clear(accountId,record.key); }
+      catch { const uncertain=new Error('Hasil proses siswa perlu diperiksa melalui pemulihan server.'); uncertain.pendingStudent=true; throw uncertain; }
+    }
+    throw error;
+  }
 }
 
 async function startStudentOperationInternal(accountId, kind, args) {
@@ -127,26 +178,7 @@ async function startStudentOperationInternal(accountId, kind, args) {
     if (pending) error.pendingStudent = true;
     throw error;
   }
-  try {
-    const result = await studentMutationOnce(
-      record.kind,
-      record.args,
-      record.key,
-    );
-    await clear(accountId, record.key);
-    return result;
-  } catch (error) {
-    if (error?.status && error.status !== 408 && error.status < 500) {
-      try {
-        await clear(accountId, record.key);
-      } catch {
-        throw new Error(
-          "Hasil proses perlu diperiksa karena penyimpanan browser tidak tersedia.",
-        );
-      }
-    }
-    throw error;
-  }
+  return executeSavedStudentOperation(accountId,record,true);
 }
 
 async function retryPendingStudentOperationInternal(accountId) {
@@ -154,18 +186,13 @@ async function retryPendingStudentOperationInternal(accountId) {
   if (!record) throw new Error("Proses siswa tidak ditemukan.");
   // A previous request may still be running, so even a later rejection is not
   // sufficient evidence to discard the original operation.
-  const result = await studentMutationOnce(
-    record.kind,
-    record.args,
-    record.key,
-  );
-  await clear(accountId, record.key);
-  return result;
+  return executeSavedStudentOperation(accountId,record);
 }
 
 export async function checkPendingStudentOperation(accountId) {
   const record = await readPendingStudentOperation(accountId);
   if (!record) throw new Error("Proses siswa tidak ditemukan.");
+  if (record.restricted) { const error = new Error('Hak akses berubah. Hentikan proses tanpa membuka biodata dan hubungi Admin.'); error.status=403; throw error; }
   const response =
     record.kind === "edit" || record.kind === "biodata"
       ? await readStudentEditOperation(record.key)

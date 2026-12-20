@@ -1,3 +1,4 @@
+import { readWaliRecovery, reserveWaliRecovery, finishWaliRecovery } from './authApi.js';
 const prefix = "radister_wali_pending_v1:";
 const keyPattern = /^[a-f0-9]{32}$/;
 
@@ -38,6 +39,7 @@ function validRequest(request) {
     );
   return Boolean(
     request &&
+    Object.keys(request).every(key => ['kind','periodId','year','semester','rows','localErrors'].includes(key)) &&
     (!request.kind || request.kind === "impor") &&
     (!request.localErrors ||
       (request.kind === "impor" &&
@@ -45,6 +47,7 @@ function validRequest(request) {
         request.localErrors.every(
           (item) =>
             item &&
+            Object.keys(item).every(key => ['row','message'].includes(key)) &&
             Number.isSafeInteger(item.row) &&
             item.row > 0 &&
             typeof item.message === "string",
@@ -82,4 +85,60 @@ export function writeWaliPending(storage, scope, key, request) {
 
 export function clearWaliPending(storage, scope) {
   storage.removeItem(storageKey(scope));
+}
+
+function parseScope(scope) {
+  const parts = String(scope).split('\0');
+  if (parts.length !== 3 || !/^[1-9]\d*$/.test(parts[0]) || !/^\d{4}\/\d{4}$/.test(parts[1]) || !['GANJIL','GENAP'].includes(parts[2])) throw new Error('Lingkup pemulihan Wali tidak valid.');
+  return parts;
+}
+
+export async function readStoredWaliPending(storage, scope) {
+  const [account, year, semester] = parseScope(scope);
+  let local,localError;
+  try { local = readWaliPending(storage, scope); } catch(error) { localError = error; }
+  const result = await readWaliRecovery(account, year, semester, local?.key || '');
+  if (!result || !Object.hasOwn(result,'proses') || typeof result.local_final !== 'boolean') throw new Error('Respons pemulihan Wali server tidak lengkap.');
+  if (local && result.local_final && result.proses?.key !== local.key) {
+    if (readWaliPending(storage,scope)?.key === local.key) clearWaliPending(storage,scope);
+    local = null;
+  }
+  if (result.proses) {
+    const record = result.proses;
+    if (!keyPattern.test(record.key) || !validRequest(record.request) || record.request.year !== year || record.request.semester !== semester) throw new Error('Catatan pemulihan Wali server tidak valid.');
+    // Never overwrite a different legacy request that has not reached server.
+    if(local && local.key !== record.key) throw new Error('Ada dua catatan proses Wali berbeda. Periksa proses pada browser asal terlebih dahulu.');
+    return record;
+  }
+  if (localError) throw localError;
+  return local || null;
+}
+
+export async function prepareStoredWaliPending(scope, key, request) {
+  const [account,year,semester] = parseScope(scope);
+  if (!validRequest(request) || request.year !== year || request.semester !== semester) throw new Error('Isi proses tidak sesuai periode pemulihan Wali.');
+  try {
+    const result = await reserveWaliRecovery(account,{key,request});
+    if (result?.ok !== true) throw new Error('Pendaftaran pemulihan Wali belum pasti.');
+  } catch(error) { error.pendingWali = !error.status || error.status === 408 || error.status >= 500 || error.status === 409; throw error; }
+}
+
+export async function reserveStoredWaliPending(storage, scope, key, request) {
+  const saved = await readStoredWaliPending(storage,scope);
+  if (saved) { const error = new Error('Masih ada proses Wali pada akun dan periode ini. Periksa proses tersebut terlebih dahulu.'); error.pendingWali = true; throw error; }
+  writeWaliPending(storage,scope,key,request);
+  try { await prepareStoredWaliPending(scope,key,request); }
+  catch(error) {
+    if (error.status && error.status !== 408 && error.status < 500 && readWaliPending(storage,scope)?.key === key) clearWaliPending(storage,scope);
+    throw error;
+  }
+}
+
+export async function clearStoredWaliPending(storage, scope, key) {
+  const [account,year,semester] = parseScope(scope);
+  try {
+    const result = await finishWaliRecovery(account,year,semester,key);
+    if (result?.ok !== true) throw new Error('Pembersihan catatan pemulihan Wali belum pasti.');
+    if (readWaliPending(storage,scope)?.key === key) clearWaliPending(storage,scope);
+  } catch(error) { error.pendingWali = true; throw error; }
 }

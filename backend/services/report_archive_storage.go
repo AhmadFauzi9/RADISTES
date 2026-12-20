@@ -13,6 +13,15 @@ import (
 
 const archivePartSize = 32 * 1024
 
+// Only deterministic integrity failures are classified here. Database or
+// transport errors must not be reported as proof that an archive is damaged.
+type archivePartsIntegrityError struct {
+	code   string
+	reason string
+}
+
+func (e *archivePartsIntegrityError) Error() string { return e.code }
+
 // These types are deliberately private: callers must establish authorization,
 // lock the roster, and validate a consistent source before beginning storage.
 type reportArchiveDocument struct {
@@ -92,8 +101,11 @@ func writeArchiveParts(ctx context.Context, tx *sql.Tx, query string, ids []any,
 // readArchiveParts checks ordering, byte count, and digest before returning data.
 func readArchiveParts(rows *sql.Rows, expectedSize uint64, expectedHash []byte) ([]byte, error) {
 	defer rows.Close()
-	if expectedSize == 0 || len(expectedHash) != sha256.Size {
-		return nil, errors.New("invalid archive metadata")
+	if expectedSize == 0 {
+		return nil, &archivePartsIntegrityError{code: "invalid archive metadata", reason: "catatan ukuran berkas kosong atau tidak valid"}
+	}
+	if len(expectedHash) != sha256.Size {
+		return nil, &archivePartsIntegrityError{code: "invalid archive metadata", reason: "catatan pemeriksaan keutuhan berkas tidak lengkap"}
 	}
 	var result bytes.Buffer
 	var next uint64
@@ -103,8 +115,17 @@ func readArchiveParts(rows *sql.Rows, expectedSize uint64, expectedHash []byte) 
 		if err := rows.Scan(&index, &part); err != nil {
 			return nil, err
 		}
-		if index != next || len(part) == 0 || len(part) > archivePartSize || uint64(result.Len())+uint64(len(part)) > expectedSize {
-			return nil, errors.New("invalid archive parts")
+		if index != next {
+			return nil, &archivePartsIntegrityError{code: "invalid archive parts", reason: fmt.Sprintf("bagian berkas tidak berurutan atau hilang: bagian ke-%d yang diperlukan tidak ditemukan pada urutannya", next+1)}
+		}
+		if len(part) == 0 {
+			return nil, &archivePartsIntegrityError{code: "invalid archive parts", reason: fmt.Sprintf("bagian berkas ke-%d kosong", index+1)}
+		}
+		if len(part) > archivePartSize {
+			return nil, &archivePartsIntegrityError{code: "invalid archive parts", reason: fmt.Sprintf("bagian berkas ke-%d melebihi ukuran penyimpanan 32 KiB", index+1)}
+		}
+		if uint64(result.Len())+uint64(len(part)) > expectedSize {
+			return nil, &archivePartsIntegrityError{code: "invalid archive parts", reason: fmt.Sprintf("ukuran isi berkas melebihi catatan arsip %d byte", expectedSize)}
 		}
 		if _, err := result.Write(part); err != nil {
 			return nil, err
@@ -115,11 +136,11 @@ func readArchiveParts(rows *sql.Rows, expectedSize uint64, expectedHash []byte) 
 		return nil, err
 	}
 	if uint64(result.Len()) != expectedSize {
-		return nil, errors.New("incomplete archive")
+		return nil, &archivePartsIntegrityError{code: "incomplete archive", reason: fmt.Sprintf("isi berkas tidak lengkap: terbaca %d dari %d byte yang tercatat", result.Len(), expectedSize)}
 	}
 	hash := sha256.Sum256(result.Bytes())
 	if !bytes.Equal(hash[:], expectedHash) {
-		return nil, fmt.Errorf("archive digest mismatch")
+		return nil, &archivePartsIntegrityError{code: "archive digest mismatch", reason: "hasil pemeriksaan keutuhan berkas tidak cocok dengan catatan saat penerbitan"}
 	}
 	return result.Bytes(), nil
 }

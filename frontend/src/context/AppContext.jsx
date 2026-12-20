@@ -86,6 +86,8 @@ export function AppProvider({ children }) {
   const [subjectCatalogUncertain, setSubjectCatalogUncertain] = useState(false);
   const [subjectCatalogVersion, setSubjectCatalogVersion] = useState(0);
   const [subjectCatalogPending, setSubjectCatalogPending] = useState(null);
+  const catalogPendingKey = useRef('');
+  catalogPendingKey.current = subjectCatalogPending?.key || '';
   const catalogAccount = useRef(null);
   const subjectRevision = useRef(0);
   const subjectSaving = useRef(false);
@@ -272,7 +274,17 @@ export function AppProvider({ children }) {
     if (!currentUser?.id) return;
     const refresh = () => setSubjectCatalogVersion(value => value + 1);
     const unsubscribe = subscribeCatalogOperations(currentUser.id, refresh);
-    return unsubscribe;
+    let active=true, reading=false;
+    const inspect=async()=>{
+      if(reading || subjectSaving.current || document.visibilityState==='hidden')return;
+      reading=true;
+      try {const record=await readPendingCatalogOperation(currentUser.id);if(active && (record?.key || '')!==catalogPendingKey.current)refresh()}
+      catch {} finally {reading=false}
+    };
+    const timer=setInterval(inspect,10000);
+    window.addEventListener('focus',inspect);
+    document.addEventListener('visibilitychange',inspect);
+    return ()=>{active=false;unsubscribe();clearInterval(timer);window.removeEventListener('focus',inspect);document.removeEventListener('visibilitychange',inspect)};
   }, [currentUser?.id]);
 
   const saveSubjectCatalog = async items => {

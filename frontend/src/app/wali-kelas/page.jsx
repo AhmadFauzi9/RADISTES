@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { readWaliPeriods, readWaliClasses, saveWaliAssignments, importWaliAssignments, readAdminOperation, recordBrowserActivity, readTeacherAccounts } from '@/lib/authApi';
 import { newOperationKey } from '@/lib/retryOperation.mjs';
-import { readWaliPending, writeWaliPending, clearWaliPending } from '@/lib/waliPendingOperation.mjs';
+import { readStoredWaliPending, reserveStoredWaliPending, prepareStoredWaliPending, clearStoredWaliPending } from '@/lib/waliPendingOperation.mjs';
 import { teacherAccountByName } from '@/lib/teacherAccounts';
 import TeacherAccountCells, { useTeacherAccounts } from '@/components/auth/TeacherPasswordCell';
 import ImportWaliKelasModal from '@/components/wali/ImportWaliKelasModal';
@@ -73,6 +73,7 @@ export default function WaliKelasPage() {
   const [uncertainScopes, setUncertainScopes] = useState({});
   const [conflictScopes, setConflictScopes] = useState({});
   const [recoveryScope, setRecoveryScope] = useState('');
+  const [recoveryRefresh, setRecoveryRefresh] = useState(0);
   const [pendingWaliKey, setPendingWaliKey] = useState(null);
   const [pendingWaliRequest, setPendingWaliRequest] = useState(null);
   const [checkingWali, setCheckingWali] = useState(false);
@@ -104,19 +105,21 @@ export default function WaliKelasPage() {
   useEffect(() => {
     if (!isSuperAdmin || !currentUser?.id) return;
     setRecoveryScope('');
-    try {
-      const saved = readWaliPending(window.localStorage, scopeKey);
+    let active = true;
+    readStoredWaliPending(window.localStorage, scopeKey).then(saved => {
+      if (!active) return;
       setPendingWaliKey(saved?.key || null);
       setPendingWaliRequest(saved?.request || null);
       setUncertainScopes(previous => ({ ...previous, [scopeKey]: Boolean(saved) }));
-    } catch {
+    }).catch(error => {
+      if (!active) return;
       setPendingWaliKey(null);
       setPendingWaliRequest(null);
       setUncertainScopes(previous => ({ ...previous, [scopeKey]: true }));
-      showToast('Catatan proses Wali tidak dapat dibaca. Periksa penyimpanan browser.', 'warning');
-    }
-    setRecoveryScope(scopeKey);
-  }, [scopeKey, isSuperAdmin, currentUser?.id]);
+      showToast(error.message || 'Pemulihan Wali belum dapat dimuat dari server. Muat ulang setelah koneksi tersedia.', 'warning');
+    }).finally(() => { if(active) setRecoveryScope(scopeKey); });
+    return () => { active = false; };
+  }, [scopeKey, isSuperAdmin, currentUser?.id, recoveryRefresh]);
   const previousScope = useRef(scopeKey);
   useEffect(() => {
     if (previousScope.current === scopeKey) return;
@@ -197,15 +200,16 @@ export default function WaliKelasPage() {
       if (isImport && !retry) throw new Error('Ulangi proses impor yang sama untuk memeriksa hasil setiap baris.');
       if (retry && !await confirmWaliPresence({classes:pendingWaliRequest.rows.map(row => isImport ? row.assignment?.rombel : row.rombel),periodId:pendingWaliRequest.periodId,scope,currentScope:() => scopeRef.current,dialog,showToast})) return;
       if (!mountedRef.current || scopeRef.current !== scope) return;
+      if (retry) await prepareStoredWaliPending(scope,pendingWaliKey,pendingWaliRequest);
       const result = retry
-        ? await (isImport ? importWaliAssignments : saveWaliAssignments)(pendingWaliRequest.periodId, pendingWaliRequest.year, pendingWaliRequest.semester, pendingWaliRequest.rows, pendingWaliKey)
+        ? await (isImport ? importWaliAssignments : saveWaliAssignments)(pendingWaliRequest.periodId, pendingWaliRequest.year, pendingWaliRequest.semester, pendingWaliRequest.rows, pendingWaliKey, scope.split('\0')[0])
         : await readAdminOperation(pendingWaliKey);
       if (!mountedRef.current || scopeRef.current !== scope) return;
       if (!retry && (result?.jenis !== 'wali.penugasan' || result.status !== 'selesai')) throw new Error('Hasil proses tidak cocok.');
       if (!retry && pendingWaliRequest && result?.hasil?.updated !== pendingWaliRequest.rows.length) throw new Error('Jumlah hasil proses tidak cocok.');
       if (retry) await rememberNewAccounts(result.baru || []);
       if (!mountedRef.current || scopeRef.current !== scope) return;
-      clearWaliPending(window.localStorage, scope);
+      await clearStoredWaliPending(window.localStorage, scope, pendingWaliKey);
       setPendingWaliKey(null);
       setPendingWaliRequest(null);
       setUncertainScopes(previous => ({ ...previous, [scope]: false }));
@@ -216,6 +220,12 @@ export default function WaliKelasPage() {
       refreshTeachers();
       showToast(isImport && (pendingWaliRequest.localErrors?.length || waliImportErrors(result).length) ? 'Impor selesai; periksa baris yang gagal.' : 'Penyimpanan selesai. Daftar penugasan akan dimuat ulang.', isImport && (pendingWaliRequest.localErrors?.length || waliImportErrors(result).length) ? 'warning' : 'success');
     } catch (error) {
+      if (error.pendingWali || (error.status && error.status !== 408 && error.status < 500 && error.status !== 404)) {
+        try {
+          if (!error.pendingWali) await clearStoredWaliPending(window.localStorage,scope,pendingWaliKey);
+          if (mountedRef.current && scopeRef.current === scope) setRecoveryRefresh(previous => previous + 1);
+        } catch { /* Keep the recovery visible until server cleanup is certain. */ }
+      }
       if (mountedRef.current && scopeRef.current === scope) showToast(error.status === 404 ? 'Hasil belum tersedia; proses mungkin masih berjalan atau belum diterima. Periksa kembali nanti.' : (error.message || 'Status proses belum dapat diperiksa.'), 'warning');
     } finally { if (mountedRef.current) setCheckingWali(false); }
   }
@@ -286,12 +296,12 @@ export default function WaliKelasPage() {
       for (;;) {
         const operationKey = newOperationKey();
         const request = { periodId, year: schoolSettings.tahunAjaran, semester: schoolSettings.semester, rows: pending.map(row => ({ ...row })) };
-        writeWaliPending(window.localStorage, baseline.scope, operationKey, request);
         setPendingWaliKey(operationKey);
         setPendingWaliRequest(request);
         try {
-          const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending, operationKey);
-          clearWaliPending(window.localStorage, baseline.scope);
+          await reserveStoredWaliPending(window.localStorage, baseline.scope, operationKey, request);
+          const result = await saveWaliAssignments(periodId, schoolSettings.tahunAjaran, schoolSettings.semester, pending, operationKey, baseline.scope.split('\0')[0]);
+          await clearStoredWaliPending(window.localStorage, baseline.scope, operationKey);
           if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
           if (!mountedRef.current) return false;
           if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
@@ -318,18 +328,19 @@ export default function WaliKelasPage() {
             return { classes: null, pending };
           }
         } catch (error) {
-          if (error.status && error.status !== 408 && error.status < 500) {
-            clearWaliPending(window.localStorage, baseline.scope);
+          if (!error.pendingWali && error.status && error.status !== 408 && error.status < 500) {
+            await clearStoredWaliPending(window.localStorage, baseline.scope, operationKey);
             if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
           }
           if (!mountedRef.current) return false;
           if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
           if (baseline.scope !== scopeRef.current) {
-            if (!error.status || error.status === 408 || error.status >= 500) setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
+            if (error.pendingWali || !error.status || error.status === 408 || error.status >= 500) setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
             showToast('Hasil perubahan pada periode sebelumnya perlu diperiksa sebelum mencoba lagi.', 'warning'); return false;
           }
-          if (!error.status || error.status === 408 || error.status >= 500) {
+          if (error.pendingWali || !error.status || error.status === 408 || error.status >= 500) {
             setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
+            setRecoveryRefresh(previous => previous + 1);
             setWaliReady(false);
             showToast('Hasil penyimpanan belum dapat dipastikan. Muat ulang dan periksa penugasan sebelum mencoba lagi.', 'warning');
             return false;
@@ -360,6 +371,7 @@ export default function WaliKelasPage() {
     } catch (error) {
       if (!mountedRef.current) return false;
       if (baseline.scope.split('\0', 1)[0] !== scopeRef.current.split('\0', 1)[0]) return false;
+      if(error.pendingWali) { setUncertainScopes(previous => ({...previous,[baseline.scope]:true})); setRecoveryRefresh(previous => previous+1); }
       const prefix = error.details?.row ? `Baris ${error.details.row}: ` : '';
       showToast(prefix + (error.message || 'Penugasan belum dapat disimpan.'), 'warning');
       return false;
@@ -458,23 +470,24 @@ export default function WaliKelasPage() {
       });
       const operationKey = newOperationKey();
       const request = { kind: 'impor', periodId, year: schoolSettings.tahunAjaran, semester: schoolSettings.semester, rows, localErrors };
-      writeWaliPending(window.localStorage, baseline.scope, operationKey, request);
       setPendingWaliKey(operationKey);
       setPendingWaliRequest(request);
       let result;
       try {
-        result = await importWaliAssignments(periodId, request.year, request.semester, rows, operationKey);
+        await reserveStoredWaliPending(window.localStorage, baseline.scope, operationKey, request);
+        result = await importWaliAssignments(periodId, request.year, request.semester, rows, operationKey, baseline.scope.split('\0')[0]);
       } catch (error) {
-        if (error.status && error.status !== 408 && error.status < 500) {
-          clearWaliPending(window.localStorage, baseline.scope);
+        if (!error.pendingWali && error.status && error.status !== 408 && error.status < 500) {
+          await clearStoredWaliPending(window.localStorage, baseline.scope, operationKey);
           if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
         } else {
           setUncertainScopes(previous => ({ ...previous, [baseline.scope]: true }));
+          setRecoveryRefresh(previous => previous + 1);
           if (mountedRef.current && scopeRef.current === baseline.scope) setWaliReady(false);
         }
         throw error;
       }
-      clearWaliPending(window.localStorage, baseline.scope);
+      await clearStoredWaliPending(window.localStorage, baseline.scope, operationKey);
       if (scopeRef.current === baseline.scope) { setPendingWaliKey(null); setPendingWaliRequest(null); }
       if (!mountedRef.current || scopeRef.current !== baseline.scope) return false;
       refreshTeachers();
@@ -494,6 +507,7 @@ export default function WaliKelasPage() {
       }
       return { errors };
     } catch (error) {
+      if(error.pendingWali) { setUncertainScopes(previous => ({...previous,[baseline.scope]:true})); setRecoveryRefresh(previous => previous+1); }
       if (mountedRef.current && scopeRef.current === baseline.scope) showToast(error.message || 'Hasil impor belum dapat dipastikan. Ulangi proses yang sama.', 'warning');
       return false;
     } finally {

@@ -12,6 +12,9 @@ import (
 )
 
 func (c Controller) UpdateBiodata(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	studentID, studentErr := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	rombelID, rombelErr := strconv.ParseUint(r.URL.Query().Get("rombel_id"), 10, 63)
 	periodeID, periodErr := strconv.ParseUint(r.URL.Query().Get("periode_id"), 10, 63)
@@ -58,6 +61,9 @@ func (c Controller) UpdateBiodata(w http.ResponseWriter, r *http.Request, a mode
 }
 
 func (c Controller) ImportBiodata(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	if !a.Admin {
 		helper.Problem(w, http.StatusForbidden, "Impor biodata hanya tersedia untuk Admin.")
 		return

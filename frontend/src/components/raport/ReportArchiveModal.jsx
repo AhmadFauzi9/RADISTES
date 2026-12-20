@@ -7,6 +7,7 @@ import PrintableRaport from "./PrintableRaport";
 import ReportCompletenessModal from "./ReportCompletenessModal";
 import { reportSupportMissing } from "@/lib/reportCompleteness.mjs";
 import { archiveReportView } from "@/lib/archiveReportView";
+import { formatArchivePublicationTime } from "@/lib/archivePublicationTime.mjs";
 import {
   ArchiveUncertainError,
   deleteReportArchiveStudent,
@@ -864,7 +865,9 @@ export default function ReportArchiveModal({
                         {version.diterbitkan_oleh}
                         <br />
                         <span className="text-slate-500">
-                          {version.diterbitkan_pada}
+                          <time dateTime={version.diterbitkan_pada} title="Waktu Indonesia Barat">
+                            {formatArchivePublicationTime(version.diterbitkan_pada)}
+                          </time>
                           {version.alasan ? ` · ${version.alasan}` : ""}
                         </span>
                         <br />
@@ -997,10 +1000,14 @@ export default function ReportArchiveModal({
                   type="checkbox"
                   checked={reviewed}
                   disabled={Boolean(busy)}
+                  aria-describedby="archive-review-hint"
                   onChange={(event) => setReviewed(event.target.checked)}
                 />{" "}
-                Saya telah memeriksa data dan pratinjau raport.
+                Data raport sudah sesuai dan siap diterbitkan.
               </label>
+              <p id="archive-review-hint" className="text-xs text-slate-500">
+                Satu konfirmasi untuk {view.students.length} siswa. Buka pratinjau bila perlu.
+              </p>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"

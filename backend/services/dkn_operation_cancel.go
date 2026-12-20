@@ -8,8 +8,8 @@ import (
 	"errors"
 )
 
-// CloseDKNOperation waits for an in-flight import through the same account
-// lock. A cancellation marker prevents a delayed import from committing.
+// CloseDKNOperation waits only for the current row, then stops subsequent rows.
+// The grade changes and progress already committed are retained.
 func CloseDKNOperation(ctx context.Context, db *sql.DB, accountID uint64, key string) (map[string]any, error) {
 	op := IdempotentOperation{AccountID: accountID, Key: key, Kind: "dkn.dibatalkan", Payload: []byte("dkn.cancel.v1")}
 	if op.validate() != nil {
@@ -53,14 +53,24 @@ func CloseDKNOperation(ctx context.Context, db *sql.DB, accountID uint64, key st
 	if kind != "leger.impor_dkn" {
 		return nil, studentInputError("Identitas proses bukan impor DKN.")
 	}
-	var result struct {
-		OK bool `json:"ok"`
-	}
+	var result ImportBatchResult
 	if json.Unmarshal(raw, &result) != nil || !result.OK {
 		return nil, errors.New("hasil proses DKN tidak valid")
+	}
+	status := "selesai"
+	if len(result.Pending) > 0 {
+		result.Stopped = true
+		status = "dihentikan"
+		raw, err = json.Marshal(result)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE operasi_idempoten SET hasil_json=? WHERE akun_id=? AND kunci=?`, raw, accountID, key); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "selesai", "jenis": kind, "hasil": result}, nil
+	return map[string]any{"status": status, "jenis": kind, "hasil": result}, nil
 }

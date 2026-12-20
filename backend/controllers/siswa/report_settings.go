@@ -11,6 +11,9 @@ import (
 )
 
 func (c Controller) CloseSettingsOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	result, err := services.CloseSettingsOperation(r.Context(), c.DB, a.ID, r.PathValue("proses"))
 	if err != nil {
 		gradeFailure(w, err)
@@ -21,6 +24,9 @@ func (c Controller) CloseSettingsOperation(w http.ResponseWriter, r *http.Reques
 }
 
 func (c Controller) ReadWaliSettingsOperation(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	class, period, err := ledgerIDs(r)
 	if err != nil || class == 0 || period == 0 {
 		helper.Problem(w, 400, "Rombel atau periode tidak valid.")
@@ -48,6 +54,9 @@ func (c Controller) ReadReportSettings(w http.ResponseWriter, r *http.Request, a
 	helper.JSON(w, http.StatusOK, result)
 }
 func (c Controller) SaveReportSettings(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	if !a.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat menyimpan pengaturan raport.")
 		return
@@ -90,6 +99,9 @@ func (c Controller) ReadWaliReportSettings(w http.ResponseWriter, r *http.Reques
 	helper.JSON(w, http.StatusOK, map[string]any{"wali": items})
 }
 func (c Controller) SaveWaliReportSettings(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	class, period, err := ledgerIDs(r)
 	if err != nil || class == 0 || period == 0 {
 		helper.Problem(w, http.StatusBadRequest, "Rombel atau periode tidak valid.")

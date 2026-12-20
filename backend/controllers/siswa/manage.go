@@ -37,6 +37,9 @@ func studentFailure(w http.ResponseWriter, err error) {
 	helper.InternalError(w, "kelola siswa", err)
 }
 func (c Controller) AddStudent(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	if !a.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat menambah siswa.")
 		return
@@ -173,6 +176,9 @@ func (c Controller) CloseStudentImport(w http.ResponseWriter, r *http.Request, a
 	helper.JSON(w, http.StatusOK, result)
 }
 func (c Controller) EditStudent(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	id, e1 := strconv.ParseUint(r.PathValue("id"), 10, 63)
 	class, e2 := strconv.ParseUint(r.URL.Query().Get("rombel_id"), 10, 63)
 	period, e3 := strconv.ParseUint(r.URL.Query().Get("periode_id"), 10, 63)
@@ -217,6 +223,9 @@ func (c Controller) EditStudent(w http.ResponseWriter, r *http.Request, a models
 	w.WriteHeader(http.StatusNoContent)
 }
 func (c Controller) EndMembership(w http.ResponseWriter, r *http.Request, a models.Account) {
+	if !studentRequestOwner(w, r, a, false) {
+		return
+	}
 	if !a.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat mengakhiri keanggotaan.")
 		return

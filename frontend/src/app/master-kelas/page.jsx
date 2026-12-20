@@ -20,6 +20,7 @@ import { trackMutation } from "@/lib/pendingMutations.mjs";
 import {
   readStoredMasterOperation,
   reserveMasterOperation,
+  prepareMasterOperation,
   clearStoredMasterOperation,
   subscribeMasterOperations,
 } from "@/lib/masterPendingOperation.mjs";
@@ -44,6 +45,8 @@ export default function MasterKelasPage() {
   const [busy, setBusy] = useState(false);
   const [mutationUncertain, setMutationUncertain] = useState(false);
   const [pendingOperation, setPendingOperation] = useState(null);
+  const pendingMasterKey=useRef('');
+  pendingMasterKey.current=pendingOperation?.key || '';
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [recoveryReady, setRecoveryReady] = useState(false);
   const [recoveryAccountId, setRecoveryAccountId] = useState(null);
@@ -68,6 +71,7 @@ export default function MasterKelasPage() {
       try {
         const saved = await readStoredMasterOperation(accountId);
         if (!active || version !== recoveryRequest.current) return;
+        if(pendingMasterKey.current && !saved){refreshMasterClasses();refreshAcademicYears()}
         setPendingOperation(saved);
         if (saved) {
           mutationGate.current.markUncertain();
@@ -104,11 +108,13 @@ export default function MasterKelasPage() {
     };
     window.addEventListener("storage", legacyChanged);
     window.addEventListener("focus", otherTabChanged);
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')refresh()},10000);
     return () => {
       active = false;
       unsubscribe();
       window.removeEventListener("storage", legacyChanged);
       window.removeEventListener("focus", otherTabChanged);
+      clearInterval(timer);
     };
   }, [currentUser?.id, isSuperAdmin]);
   const year = schoolSettings.tahunAjaran;
@@ -186,14 +192,16 @@ export default function MasterKelasPage() {
     setMutationUncertain(true);
   }
 
-  function invokeMasterOperation(operation) {
+  async function invokeMasterOperation(operation,registered=false) {
+    const accountId=currentUser.id;
+    if(!registered)await prepareMasterOperation(accountId,operation);
     const functions = {
-      "class-add": addMasterClass,
-      "class-delete": deleteMasterClass,
-      "year-add": addAcademicYear,
-      "year-activate": activateAcademicYear,
+      "class-add":()=>addMasterClass(...operation.args,operation.key,false,accountId),
+      "class-delete":()=>deleteMasterClass(...operation.args,operation.key,accountId),
+      "year-add":()=>addAcademicYear(...operation.args,operation.key,accountId),
+      "year-activate":()=>activateAcademicYear(...operation.args,operation.key,accountId),
     };
-    return functions[operation.kind](...operation.args, operation.key);
+    return functions[operation.kind]();
   }
 
   async function clearResolvedOperation(accountId, operation) {
@@ -227,29 +235,30 @@ export default function MasterKelasPage() {
       const failure = new Error(
         error.pendingMaster
           ? error.message
-          : "Penyimpanan pemulihan master tidak tersedia atau penuh. Perubahan belum dikirim.",
+          : error.message || "Penyimpanan pemulihan master tidak tersedia. Perubahan belum dikirim.",
       );
       failure.status = 412;
       throw failure;
     }
     if (accountRef.current !== accountId) {
-      await clearStoredMasterOperation(accountId, operation.key);
       const error = new Error("Akun berubah sebelum permintaan dikirim.");
       error.status = 412;
+      error.pendingMaster=true;
       throw error;
     }
     setPendingOperation(operation);
     try {
-      const result = await invokeMasterOperation(operation);
+      const result = await invokeMasterOperation(operation,true);
       await clearResolvedOperation(accountId, operation);
       return result;
     } catch (error) {
       if (error.status && error.status !== 408 && error.status < 500) {
         try {
+          await closeMasterOperation(operation.key,accountId);
           await clearResolvedOperation(accountId, operation);
         } catch {
           throw new Error(
-            "Hasil proses perlu diperiksa karena penyimpanan browser tidak tersedia.",
+            "Hasil proses master belum pasti. Periksa pemulihan server sebelum mencoba lagi.",
           );
         }
       }
@@ -278,7 +287,7 @@ export default function MasterKelasPage() {
       try {
         let outcome;
         if (mode === "close")
-          outcome = await closeMasterOperation(operation.key);
+          outcome = await closeMasterOperation(operation.key,accountId);
         else if (mode) await invokeMasterOperation(operation);
         else {
           const result = await readAdminOperation(operation.key);
@@ -524,6 +533,7 @@ export default function MasterKelasPage() {
             ulangi, atau tutup proses.
           </p>
           {recoveryMessage && <p>{recoveryMessage}</p>}
+          {pendingOperation && <p>{pendingOperation.serverBacked ? 'Proses tercatat di server dan dapat dipulihkan dari perangkat lain dengan akun yang sama.' : 'Catatan tersedia di browser asal; penerimaan server belum dipastikan.'}</p>}
           {pendingOperation && (
             <div className="flex flex-wrap gap-2">
               <button

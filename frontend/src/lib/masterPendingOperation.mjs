@@ -1,3 +1,4 @@
+import { readMasterRecovery, reserveMasterRecovery, finishMasterRecovery } from './authApi.js';
 const prefix = "radister_master_pending_v1:";
 const kinds = new Set([
   "class-add",
@@ -138,7 +139,7 @@ const sameOperation = (a, b) =>
   a?.kind === b?.kind &&
   JSON.stringify(a?.args) === JSON.stringify(b?.args);
 
-export async function readStoredMasterOperation(
+async function readLocalMasterOperation(
   accountId,
   storage = globalThis.localStorage,
 ) {
@@ -173,6 +174,31 @@ export async function readStoredMasterOperation(
   return saved || null;
 }
 
+export async function readStoredMasterOperation(accountId,storage) {
+  let saved,localError;
+  try{saved=await readLocalMasterOperation(accountId,storage ?? globalThis.localStorage)}catch(error){localError=error}
+  let response;
+  try{response=await readMasterRecovery(accountId,saved?.key || '')}
+  catch(error){if(saved && ![401,403,409].includes(error.status))return {...saved,serverUnavailable:true};throw error}
+  if(response?.allowed===false)return null;
+  if(!response || !Object.hasOwn(response,'proses') || typeof response.local_final!=='boolean')throw new Error('Pemulihan master server tidak lengkap.');
+  if(saved && response.local_final && response.proses?.key!==saved.key){await clearLocalMasterOperation(accountId,saved.key);saved=null}
+  if(response.proses){if(!validOperation(response.proses))throw new Error('Catatan pemulihan master server tidak valid.');return {...response.proses,serverBacked:true}}
+  if(localError)throw localError;
+  return saved || null;
+}
+
+export async function prepareMasterOperation(accountId,operation,newRequest=false){
+  try{const result=await reserveMasterRecovery(accountId,operation);if(result?.ok!==true)throw new Error('Pendaftaran pemulihan master belum pasti.')}
+  catch(error){
+    if(error?.status && error.status!==408 && error.status<500 && (newRequest || error.status===410)){
+      if(globalThis.indexedDB)await clearLocalMasterOperation(accountId,operation.key);
+      if(error.status===409)error.pendingMaster=true;
+    }else error.pendingMaster=true;
+    throw error;
+  }
+}
+
 export async function reserveMasterOperation(
   accountId,
   operation,
@@ -201,9 +227,10 @@ export async function reserveMasterOperation(
     error.pendingMaster = cause?.name === "ConstraintError";
     throw error;
   }
+  await prepareMasterOperation(accountId,operation,true);
 }
 
-export async function clearStoredMasterOperation(accountId, operationKey) {
+async function clearLocalMasterOperation(accountId, operationKey) {
   await transact(accountId, "readwrite", (store, key) => {
     const request = store.get(key);
     request.onsuccess = () => {
@@ -212,4 +239,10 @@ export async function clearStoredMasterOperation(accountId, operationKey) {
     return request;
   });
   notify(accountId);
+}
+
+export async function clearStoredMasterOperation(accountId,key){
+  const result=await finishMasterRecovery(accountId,key);
+  if(result?.ok!==true)throw new Error('Pembersihan pemulihan master server belum pasti.');
+  if(globalThis.indexedDB)await clearLocalMasterOperation(accountId,key);else notify(accountId);
 }

@@ -50,13 +50,16 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
     try {
       const result = mode === 'check' ? await checkPendingDKN(currentUser.id) : mode === 'cancel' ? await cancelPendingDKN(currentUser.id) : await retryPendingDKN(currentUser.id);
       if (recoveryScope.current === scope) {
-        setPending(null); setIsUncertain(false); refreshStudentRoster();
         const saved = result?.hasil || result;
-        if (Array.isArray(saved?.failed) && saved.failed.length) {
+        const unfinished = Boolean(saved.pending?.length && !saved.stopped);
+        const recoveryRecord = unfinished ? await readPendingDKN(currentUser.id) : null;
+        setPending(recoveryRecord);
+        setIsUncertain(Boolean(recoveryRecord)); refreshStudentRoster();
+        if (saved?.pending?.length || saved?.failed?.length) {
           setImportResult(saved); setParsedData([]);
-          showToast(`${saved.updated} diperbarui, ${saved.skipped} dilewati, ${saved.failed.length} gagal.`, 'warning');
+          showToast(`${saved.updated} diperbarui, ${saved.skipped} dilewati, ${saved.failed.length} gagal, ${saved.pending?.length || 0} belum diproses.`, 'warning');
         } else {
-          showToast(result?.status === 'dibatalkan' ? 'Impor DKN dibatalkan. Data Leger dimuat ulang.' : 'Impor DKN tersimpan. Data Leger dimuat ulang.', 'success'); onClose();
+          showToast(result?.status === 'dibatalkan' ? 'Impor DKN dihentikan sebelum nilai disimpan.' : 'Impor DKN tersimpan. Data Leger dimuat ulang.', 'success'); onClose();
         }
       }
     }
@@ -193,7 +196,11 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         const failed = [...(result.failed || []), ...invalidRows.map(item => ({ row_number: item.row, nis: item.nis, error: item.reason }))];
         setImportResult({ ...result, failed });
         setParsedData([]);
-        if (failed.length) return;
+        if (result.pending?.length) {
+          setIsUncertain(!result.stopped);
+          setPending(result.stopped ? null : await readPendingDKN(currentUser.id));
+        }
+        if (failed.length || result.pending?.length) return;
       }
       onClose();
     } catch (error) {
@@ -327,9 +334,9 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         {/* Kesalahan identitas menghentikan seluruh impor, nilai tidak valid tetap dilaporkan terpisah. */}
         {fileName && !isProcessing && !rosterAvailable && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Daftar siswa kelas tujuan belum tersedia. Pilih kelas yang memiliki data, atau muat ulang halaman sebelum memeriksa file.</p>}
         {importResult && <section role="status" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs">
-          <p className="font-bold">{importResult.updated} diperbarui · {importResult.skipped} identik dilewati · {importResult.failed.length} gagal</p>
-          <ul className="mt-2 max-h-52 overflow-auto space-y-2 text-rose-800">{importResult.failed.map((item, index) => <li key={`${item.row_number}-${index}`}>Baris {item.row_number} · NIS {item.nis || '-'}: {item.error}</li>)}</ul>
-          <p className="mt-2">Perbaiki baris gagal lalu pilih kembali file. Nilai identik yang sudah tersimpan akan dilewati.</p>
+          <p className="font-bold">{importResult.stopped ? 'Impor dihentikan · ' : ''}{importResult.updated} diperbarui · {importResult.skipped} identik dilewati · {importResult.failed.length} gagal · {importResult.pending?.length || 0} belum diproses</p>
+          <ul className="mt-2 max-h-52 overflow-auto space-y-2 text-rose-800">{importResult.failed.map((item, index) => <li key={`failed-${index}`}>Baris {item.row_number} · NIS {item.nis || '-'} · {item.nama || '-'} · Mapel {item.mapel_kode || selectedMapel}: {item.error}</li>)}{importResult.pending?.map((item, index) => <li key={`pending-${index}`} className="text-amber-900">Baris {item.row_number} · NIS {item.nis || '-'} · {item.nama || '-'} · Mapel {item.mapel_kode}: {importResult.stopped ? 'Tidak diproses karena impor dihentikan.' : 'Belum tersimpan pada pemeriksaan terakhir.'}</li>)}</ul>
+          <p className="mt-2">Nilai yang sudah tersimpan tetap dipertahankan. {isUncertain ? 'Pilih Lanjutkan impor untuk memproses sisanya dengan ID yang sama.' : 'Perbaiki baris gagal atau belum diproses lalu pilih kembali file. Nilai identik yang sudah tersimpan akan dilewati.'}</p>
         </section>}
         {identityErrors.length > 0 && <section role="alert" className="overflow-hidden rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-900">
           <div className="space-y-1 p-3"><p className="font-bold">{identityErrors.length} baris memiliki masalah identitas</p><p>{onImport ? 'Perbaiki identitas sebelum memasukkan nilai ke draft.' : 'Baris yang valid tetap diproses; hasil pemeriksaan server ditampilkan setelah impor.'} Nomor baris mengacu pada lembar pertama.</p></div>
@@ -407,7 +414,7 @@ export default function ImportDknModal({ isOpen, onClose, targetClass = '', targ
         {isApplying && <p role="status" className="text-xs text-brand-700">Memproses impor DKN...</p>}
         {pendingError && <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">{pendingError} Impor ditahan.</p>}
         {pendingLoading && <p role="status" className="text-xs">Memeriksa proses impor sebelumnya...</p>}
-        {isUncertain && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p>Hasil impor belum dapat dipastikan. Server mungkin sudah menyimpan perubahan. Penutupan memeriksa server: proses yang sudah tersimpan tetap berlaku.</p>{pending && <><p className="mt-1">ID proses: <code className="break-all select-all">{pending.key}</code></p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={isApplying} onClick={() => recover('check')} className="module-control">Periksa hasil proses</button><button type="button" disabled={isApplying} onClick={() => recover('retry')} className="module-control">Ulangi proses yang sama</button><button type="button" disabled={isApplying} onClick={() => recover('cancel')} className="module-control">Tutup proses</button></div></>}</div>}
+        {isUncertain && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p>Impor belum selesai atau hasil terakhir belum diketahui. Periksa hasil untuk melihat baris yang sudah tersimpan. Hentikan impor hanya menghentikan sisanya; nilai yang sudah tersimpan tetap dipertahankan.</p>{pending && <><p className="mt-1">ID proses: <code className="break-all select-all">{pending.key}</code></p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={isApplying} onClick={() => recover('check')} className="module-control">Periksa hasil</button><button type="button" disabled={isApplying} onClick={() => recover('retry')} className="module-control">Lanjutkan impor</button><button type="button" disabled={isApplying} onClick={() => recover('cancel')} className="module-control">Hentikan impor</button></div></>}</div>}
         <div className="flex items-center justify-end gap-2">
           <button data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"

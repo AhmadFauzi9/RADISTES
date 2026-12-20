@@ -2,6 +2,7 @@ package siswa
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -38,6 +39,9 @@ func (c Controller) CloseStudentOperation(w http.ResponseWriter, r *http.Request
 }
 
 func (c Controller) CloseMasterOperation(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	result, err := services.CloseMasterOperation(r.Context(), c.DB, account.ID, r.PathValue("id"))
 	if err != nil {
 		studentFailure(w, err)
@@ -58,6 +62,9 @@ func (c Controller) CloseDKNOperation(w http.ResponseWriter, r *http.Request, ac
 }
 
 func (c Controller) ReadAdminOperation(w http.ResponseWriter, r *http.Request, account models.Account) {
+	if !studentRequestOwner(w, r, account, false) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin dapat memeriksa proses ini.")
 		return
@@ -72,7 +79,21 @@ func (c Controller) ReadAdminOperation(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	helper.JSON(w, http.StatusOK, map[string]any{"jenis": kind, "status": "selesai", "hasil": result})
+	status := "selesai"
+	if kind == "dkn.dibatalkan" {
+		status = "dibatalkan"
+	}
+	if kind == "leger.impor_dkn" {
+		var progress services.ImportBatchResult
+		if json.Unmarshal(result, &progress) == nil {
+			if progress.Stopped {
+				status = "dihentikan"
+			} else if len(progress.Pending) > 0 {
+				status = "belum_selesai"
+			}
+		}
+	}
+	helper.JSON(w, http.StatusOK, map[string]any{"jenis": kind, "status": status, "hasil": result})
 }
 
 func (c Controller) ReadStudentEditOperation(w http.ResponseWriter, r *http.Request, account models.Account) {

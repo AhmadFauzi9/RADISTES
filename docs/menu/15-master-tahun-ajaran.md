@@ -21,7 +21,7 @@ Menu pengelolaan hanya tampil untuk Admin. API pembacaan tahun memerlukan sesi d
 
 Jika daftar tahun gagal dimuat, status dan jumlah ditandai **Tidak tersedia** dan perubahan tahun ditahan. Periksa koneksi dan muat ulang. Daftar kosong yang berhasil dimuat tetap memungkinkan Admin menambah tahun pertama.
 
-Jika respons tambah atau aktivasi tahun terputus, 408, atau 5xx, hasilnya belum pasti. Perubahan tahun dan kelas pada halaman ditahan: muat ulang dan periksa data sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses, dan penahanan tidak berlaku di tab atau perangkat lain.
+**Keputusan pemilik, 19 Desember 2026 — butir 23 disetujui:** jika respons tambah atau aktivasi tahun terputus, 408, atau 5xx, hasilnya belum pasti. Halaman menahan perubahan tahun dan kelas sampai proses diperiksa, diulang dengan ID serta isi semula, atau ditutup melalui pemeriksaan server. Catatan proses disimpan pada server dan browser asal; akun yang sama dapat memulihkan catatan yang sudah diterima server dari perangkat lain. Server membatasi satu proses master aktif per akun, mencegah penambahan ganda, dan tidak mengulangi aktivasi yang telah selesai. Catatan sementara dibersihkan setelah hasil pasti tanpa menghapus data tahun. Kiriman yang belum diterima server tetap membutuhkan browser asal. [Rincian alur, migrasi catatan browser, dan batas uji](14-master-kelas.md)
 
 Saat perubahan tahun atau kelas pada halaman ini sedang diproses, tombol perubahan pada kedua bagian dinonaktifkan sampai respons diterima.
 

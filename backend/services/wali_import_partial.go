@@ -88,6 +88,9 @@ func ImportWaliAssignmentsOnce(ctx context.Context, db *sql.DB, accountID uint64
 	if err != nil {
 		return results, err
 	}
+	if _, err = lockTx.ExecContext(ctx, `UPDATE operasi_idempoten SET hasil_json=? WHERE akun_id=? AND kunci=? AND jenis='wali.impor.manifest'`, []byte(`{"selesai":true}`), accountID, key); err != nil {
+		return results, err
+	}
 	if err = lockTx.Commit(); err != nil {
 		return results, err
 	}

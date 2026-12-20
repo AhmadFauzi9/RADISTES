@@ -28,6 +28,19 @@ func TestSaveRequiresAdmin(t *testing.T) {
 	}
 }
 
+func TestWaliMutationRejectsChangedAccount(t *testing.T) {
+	c := Controller{}
+	for _, handler := range []func(http.ResponseWriter, *http.Request, models.Account){c.Save, c.Import} {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(`{}`))
+		r.Header.Set("X-Radister-Account", "11")
+		w := httptest.NewRecorder()
+		handler(w, r, models.Account{ID: 12, Admin: true})
+		if w.Code != 409 {
+			t.Fatalf("wrong account: %d", w.Code)
+		}
+	}
+}
+
 func TestImportRequiresAdminAndOriginalAssignment(t *testing.T) {
 	request := func(body string) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/wali/penugasan/impor", strings.NewReader(body))

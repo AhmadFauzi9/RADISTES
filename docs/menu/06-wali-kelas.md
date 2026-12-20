@@ -4,7 +4,7 @@
 
 Untuk wali yang juga mengajar, ikuti [Alur Wali Kelas ke Guru Mapel](07-guru-mapel.md#alur-wali-kelas-ke-guru-mapel) untuk melengkapi kode kurikulum dan membuat penugasan mengajar pertama dengan akun yang sama.
 
-**Permintaan pemilik:** tampilkan modal loading dan tahan logout selama penyimpanan, serta upayakan pembatalan proses yang masih dapat dibatalkan jika browser ditutup. Fitur belum tersedia. Browser tertutup tidak selalu dapat dideteksi sebelum transaksi selesai; perubahan yang sudah tersimpan di server tidak otomatis dibatalkan. Status proses perlu diperiksa melalui mekanisme idempotensi yang direncanakan.
+**Keputusan pemilik — butir 32:** modal loading menahan navigasi dan logout aplikasi selama penyimpanan. Penutupan tab/browser mengupayakan pembatalan permintaan yang masih berjalan; dokumen yang ditutup tidak memulai kiriman ulang otomatis. Browser tertutup tidak selalu dapat dideteksi sebelum transaksi selesai; perubahan yang sudah commit tetap tersimpan. Periksa hasil melalui alur pemulihan/idempotensi sebelum mengulang. Pada impor parsial, baris yang sudah berhasil tidak dibatalkan oleh penutupan browser.
 
 **Keputusan pemilik:** perubahan penugasan yang belum disimpan tidak disimpan atau dibawa saat pengguna berpindah menu, halaman, periode, atau sesi. Perbandingan data terbaru berlaku selama modal masih terbuka pada konteks asal. Penyimpanan yang sudah dimulai mengikuti rencana modal loading dan penanganan idempotensi; permintaan yang telah diterima server mungkin tersimpan pada periode asal. Penyesuaian menyeluruh belum diverifikasi.
 
@@ -53,7 +53,13 @@ Untuk menghapus satu penugasan, gunakan **Hapus Penugasan** pada baris dan konfi
 
 Satu guru hanya dapat menjadi wali satu rombel dalam satu periode. Jika data lama mengandung penugasan ganda, halaman Admin menampilkan nama dan kelas terkait untuk diperiksa; sistem tidak menghapus atau memilih penugasan secara otomatis. Portal Wali tidak memilih kelas dan hak khusus Wali pada periode tersebut ditahan sampai Admin mengoreksi penugasan. Hak Guru Mapel yang memang ditugaskan tetap berlaku sesuai mapelnya.
 
-Jika hasil penyimpanan dinyatakan belum pasti karena koneksi terputus atau server mengalami kesalahan, perubahan mungkin sudah tersimpan. Halaman menahan perubahan baru dan menyediakan pengulangan dengan identitas proses yang sama. Untuk penyimpanan biasa tersedia juga **Periksa Status**; untuk impor gunakan **Ulangi Proses** agar hasil setiap baris dibaca kembali. Catatan pemulihan berada pada browser, akun, dan periode asal; pemulihan lintas browser atau perangkat belum tersedia.
+Jika hasil penyimpanan dinyatakan belum pasti karena koneksi terputus atau server mengalami kesalahan, perubahan mungkin sudah tersimpan. Halaman menahan perubahan baru dan menyediakan pengulangan dengan identitas proses yang sama. Untuk penyimpanan biasa tersedia juga **Periksa Status**; untuk impor gunakan **Ulangi Proses** agar hasil setiap baris dibaca kembali. Catatan pemulihan tersimpan pada server dan browser, terikat akun serta periode asal. Admin A dapat masuk dari browser atau perangkat lain dengan akun Admin A pada periode yang sama, membuka menu Wali Kelas, lalu memakai kontrol pemulihan yang sama. Admin B tidak memperoleh catatan milik Admin A.
+
+**Keputusan pemilik, 19 Desember 2026 — butir 27, pilihan 2:** simpan pemulihan di server dan browser. Setelah Admin menekan Simpan atau Terapkan Penugasan Wali Kelas dan menyelesaikan konfirmasi yang diperlukan, aplikasi mencatat isi kiriman serta ID proses sebelum mengirim perubahan penugasan. Isian yang belum dikirim bukan draft otomatis dan tidak disimpan oleh alur ini. Catatan memuat nama, nomor telepon, data penugasan asal, serta nomor baris dan kesalahan lokal untuk impor; password tidak disertakan. Jika pendaftaran ke server belum pasti, jangan mengirim perubahan baru; muat ulang atau pulihkan proses yang sama. Catatan lama yang hanya berada di browser dapat didaftarkan ke server sebelum pengulangan, tetapi perangkat lain belum dapat membacanya sebelum pendaftaran berhasil.
+
+Satu akun hanya mempunyai satu catatan aktif untuk satu tahun ajaran dan semester. Catatan berbeda tidak saling menimpa. Pengulangan memakai ID dan isi yang sama, mempertahankan pemeriksaan perubahan penugasan oleh petugas lain. Hasil pasti menghapus isi pemulihan sementara dari server serta salinan browser yang sesuai; bukti hasil/idempotensi tetap disimpan tanpa sandi. Browser asal membersihkan salinan lama ketika memuat pemulihan kembali setelah penyelesaian dari perangkat lain. Manifest impor yang baru terdaftar belum dianggap selesai: ulangi proses yang sama untuk melanjutkan dan membaca keberhasilan/kegagalan tiap baris. Penutupan hasil yang pasti menahan kiriman lama yang belum mulai agar tidak diterapkan belakangan; penugasan yang sudah tersimpan tidak dibatalkan.
+
+Penyimpanan server memakai migrasi `045_pemulihan_wali.sql`, dengan potongan isi 32 KiB. Uji otomatis menggunakan data fiktif dan dua koneksi database serta dua penyimpanan browser simulasi; pengujian dua perangkat fisik dicatat pada TL-27 untuk ditinjau setelah seluruh keputusan selesai. Pembaruan memerlukan backend dijalankan ulang agar migrasi dan endpoint pemulihan tersedia.
 
 Saat satu perubahan wali sedang diproses, modal loading menahan interaksi dan navigasi di dalam aplikasi sampai proses selesai. Jika nama cocok dengan beberapa guru, modal pilihan guru ditampilkan terlebih dahulu agar Admin dapat menentukan identitas. Tab atau perangkat lain tetap dapat mengirim perubahan dan diperiksa server saat penyimpanan; penutupan browser dan putusnya jaringan tidak dapat dicegah oleh modal.
 
@@ -65,7 +71,7 @@ Saat menyimpan, server memeriksa identitas, nama wali dan nomor telepon yang seb
 
 Jika periode atau daftar wali berubah ketika formulir edit atau impor masih terbuka, tutup dan buka kembali formulir sebelum menyimpan. Jika periode berubah ketika kiriman sudah berjalan, periksa hasil pada periode asal; respons lama tidak diterapkan ke daftar periode yang sedang dibuka.
 
-Jika respons periode asal terputus, 408, atau 5xx setelah berpindah periode, status belum pasti ditandai untuk periode asal. Ketika kembali ke periode tersebut pada browser dan akun yang sama, gunakan kontrol pemulihan sebelum mengubah penugasan lagi. Catatan pemulihan tidak berpindah ke browser atau perangkat lain.
+Jika respons periode asal terputus, 408, atau 5xx setelah berpindah periode, status belum pasti ditandai untuk periode asal. Kembali ke periode tersebut memakai akun yang sama, pada browser asal atau perangkat lain, lalu gunakan kontrol pemulihan sebelum mengubah penugasan lagi. Pemulihan lintas perangkat memerlukan catatan yang telah diterima server; salinan yang belum berhasil didaftarkan hanya tersedia pada browser asal.
 
 Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lama tidak diterapkan ke tampilan baru. Permintaan yang sudah diterima server masih dapat tersimpan; periksa periode asal setelah masuk kembali.
 
@@ -74,6 +80,8 @@ Jika halaman ditutup atau akun berganti ketika penyimpanan berjalan, respons lam
 ## Impor dan ekspor penugasan
 
 Impor memproses penugasan yang valid meskipun ada baris gagal. Daftar kesalahan menunjukkan nomor baris, kelas jika tersedia, dan alasan; perbaiki file lalu unggah kembali. Semua baris untuk kelas yang tercantum ganda ditahan agar Admin memeriksanya.
+
+**Keputusan pemilik, 19 Desember 2026 — butir 26, pilihan 1:** pertahankan impor parsial ketika kelas berulang. Contoh: baris `7A — Pak Budi` dan `7A — Pak Agus` sama-sama gagal, sedangkan `7B — Bu Siti` tetap diproses jika valid. Sistem tidak memilih salah satu wali secara otomatis dan tidak mengubah penugasan 7A yang sudah tersimpan. Laporan perlu memperlihatkan nomor baris, kelas, nama pada baris terkait dan alasan agar kedua baris dapat dibandingkan. Pemeriksaan kelas ganda memakai kode setelah normalisasi, sehingga `VII-A` dan `7A` dihitung sebagai kelas yang sama. Persetujuan ini menetapkan workflow yang dipertahankan, bukan menyatakan adanya pengujian baru.
 
 1. Klik **Impor Excel Wali Kelas**, lalu pilih **Unduh Template Kelas**. Template memuat kelas dari master bersama. Nama dan nomor telepon yang belum tersimpan untuk periode aktif kosong pada template.
 

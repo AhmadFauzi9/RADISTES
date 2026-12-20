@@ -61,8 +61,8 @@ function ProfileEditor({ currentUser }) {
       try { const record=await readPendingProfile(id);if(alive.current){setPendingProfile(record);setRecoveryReady(true);setRecoveryError('');} }
       catch(error){if(alive.current){setRecoveryReady(false);setRecoveryError(error.message || 'Catatan pemulihan Profil belum dapat dibaca.');}}
     }
-    load(); const unsubscribe=subscribeProfileOperations(id,load);
-    return () => {alive.current=false;unsubscribe();};
+    load(); const unsubscribe=subscribeProfileOperations(id,load);window.addEventListener('focus',load);
+    return () => {alive.current=false;unsubscribe();window.removeEventListener('focus',load);};
   },[id]);
   const editedName = draftName.trim();
   const editedUsername = draftUsername.trim().toLowerCase();
@@ -276,7 +276,7 @@ function ProfileEditor({ currentUser }) {
 
         <form method="post" aria-labelledby="edit-profil-heading" onSubmit={saveProfile} className={formCard}>
           <ProfileCardHeading id="edit-profil-heading">Edit Profil</ProfileCardHeading>
-          {recoveryError && <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">{recoveryError} Perubahan belum dikirim; muat ulang setelah penyimpanan browser tersedia.</div>}
+          {recoveryError && <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">{recoveryError} Penyimpanan baru ditahan. Muat ulang setelah koneksi dan pemulihan tersedia.</div>}
           {pendingProfile && <section aria-label="Pemulihan perubahan Profil" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p className="font-bold">Hasil perubahan {({identitas:'nama / username',foto:'foto profil',hapus_foto:'penghapusan foto',password:'password'})[pendingProfile.kind]} perlu diperiksa.</p><p>Perubahan baru ditahan sampai hasil proses ini dipastikan. {pendingProfile.kind==='password'?'Password tidak disimpan dalam catatan pemulihan. Jika hasil belum ditemukan, tutup proses lalu isi kembali password.':'Periksa status, ulangi dengan identitas yang sama, atau tutup proses. Perubahan yang sudah tersimpan tetap berlaku.'}</p><div className="flex flex-wrap gap-2"><button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('check')}>Periksa Status</button>{pendingProfile.kind!=='password'&&<button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('retry')}>Ulangi Proses</button>}<button type="button" disabled={isSaving} className={secondaryButton} onClick={()=>recoverProfile('close')}>Periksa dan Tutup Proses</button></div></section>}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-700">

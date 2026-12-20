@@ -20,7 +20,8 @@ export default function StudentRecoveryNotice({ accountId, showToast }) {
     refresh();
     const unsubscribe = subscribeStudentOperations(accountId, refresh);
     window.addEventListener('focus', refresh);
-    return () => { active = false; unsubscribe(); window.removeEventListener('focus', refresh); };
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')refresh()},10000);
+    return () => { active = false; clearInterval(timer); unsubscribe(); window.removeEventListener('focus', refresh); };
   }, [accountId]);
 
   async function closeProcess() {

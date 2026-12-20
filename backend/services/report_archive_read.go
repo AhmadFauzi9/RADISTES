@@ -4,9 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"radister/backend/models"
 )
+
+// ReportArchiveIntegrityError is disclosed only after archive authorization.
+// It describes a proven storage inconsistency, not a network/database outage.
+type ReportArchiveIntegrityError struct {
+	PublicationID uint64
+	StudentID     uint64
+	Version       uint32
+	NIS           string
+	Name          string
+	Reason        string
+}
+
+func (e *ReportArchiveIntegrityError) Error() string {
+	return fmt.Sprintf("Arsip raport %s (NIS %s), versi %d, ID penerbitan %d: %s. Unduhan dihentikan. Hubungi Admin untuk memeriksa atau memulihkan PDF asli dari cadangan; arsip tidak diganti otomatis.", e.Name, e.NIS, e.Version, e.PublicationID, e.Reason)
+}
 
 type reportArchiveVersion struct {
 	ID              uint64 `json:"id"`
@@ -169,8 +185,11 @@ func readReportArchivePDF(ctx context.Context, db *sql.DB, actor models.Account,
 	if err != nil {
 		return result, err
 	}
+	integrityFailure := func(reason string) error {
+		return &ReportArchiveIntegrityError{PublicationID: publicationID, StudentID: studentID, Version: result.Version, NIS: result.NIS, Name: result.Name, Reason: reason}
+	}
 	if size == 0 || size > maxArchivePDFBytes {
-		return result, errors.New("invalid archived PDF size")
+		return reportArchivePDF{}, integrityFailure(fmt.Sprintf("catatan ukuran PDF %d byte tidak valid; ukuran harus lebih dari 0 dan maksimal 20 MiB", size))
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT urutan,data_bagian FROM raport_penerbitan_pdf_bagian WHERE penerbitan_id=? AND siswa_id=? ORDER BY urutan`, publicationID, studentID)
 	if err != nil {
@@ -178,6 +197,10 @@ func readReportArchivePDF(ctx context.Context, db *sql.DB, actor models.Account,
 	}
 	result.Data, err = readArchiveParts(rows, size, hash)
 	if err != nil {
+		var broken *archivePartsIntegrityError
+		if errors.As(err, &broken) {
+			return reportArchivePDF{}, integrityFailure(broken.reason)
+		}
 		return reportArchivePDF{}, err
 	}
 	if err = tx.Commit(); err != nil {

@@ -1,0 +1,7 @@
+CREATE TABLE pemulihan_master (
+    akun_id BIGINT UNSIGNED PRIMARY KEY,
+    kunci VARCHAR(64) NOT NULL,
+    hash_isi BINARY(32) NOT NULL,
+    isi BLOB NOT NULL,
+    FOREIGN KEY (akun_id) REFERENCES akun(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

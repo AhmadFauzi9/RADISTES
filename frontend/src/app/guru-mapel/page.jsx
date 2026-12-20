@@ -400,14 +400,14 @@ export default function GuruMapelPage() {
                 className="module-control"
                 onClick={() =>
                   recoverTeacher(
-                    pendingTeacher.kind === "hapus-terpilih" &&
+                    !pendingTeacher.restricted && pendingTeacher.kind === "hapus-terpilih" &&
                       pendingTeacher.next === pendingTeacher.items.length
                       ? "finish"
                       : "close",
                   )
                 }
               >
-                {pendingTeacher.kind === "hapus-terpilih" &&
+                {!pendingTeacher.restricted && pendingTeacher.kind === "hapus-terpilih" &&
                 pendingTeacher.next === pendingTeacher.items.length
                   ? "Selesai Penghapusan"
                   : "Tutup Proses Guru"}
@@ -1710,6 +1710,7 @@ export default function GuruMapelPage() {
           <p>
             ID proses: <code>{pendingTeacher.key}</code>
           </p>
+          {pendingTeacher.restricted && <p>Hak akses proses guru sudah berubah. Isi dan hasil tidak ditampilkan. Gunakan Tutup Proses Guru.</p>}
           {pendingTeacher.kind === "hapus-terpilih" && (
             <div className="max-h-48 overflow-auto">
               <table className="w-full text-left">
@@ -1741,7 +1742,7 @@ export default function GuruMapelPage() {
             </div>
           )}
           <div className="flex gap-2">
-            {pendingTeacher.kind === "hapus-terpilih" &&
+            {!pendingTeacher.restricted && pendingTeacher.kind === "hapus-terpilih" &&
             pendingTeacher.next === pendingTeacher.items.length ? (
               <button
                 type="button"
@@ -1755,7 +1756,7 @@ export default function GuruMapelPage() {
               <>
                 <button
                   type="button"
-                  disabled={recoveryBusy}
+                  disabled={recoveryBusy || pendingTeacher.restricted}
                   onClick={() => recoverTeacher(true)}
                   className="module-control"
                 >
@@ -1763,7 +1764,7 @@ export default function GuruMapelPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={recoveryBusy}
+                  disabled={recoveryBusy || pendingTeacher.restricted}
                   onClick={() => recoverTeacher(false)}
                   className="module-control"
                 >

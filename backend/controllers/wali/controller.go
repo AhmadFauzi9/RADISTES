@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"radister/backend/helper"
@@ -13,9 +14,20 @@ import (
 
 type Controller struct{ DB *sql.DB }
 
+func waliRequestOwner(w http.ResponseWriter, r *http.Request, a models.Account) bool {
+	if owner := r.Header.Get("X-Radister-Account"); owner != "" && owner != strconv.FormatUint(a.ID, 10) {
+		helper.Problem(w, 409, "Akun sudah berubah. Buka kembali proses dengan akun pemiliknya.")
+		return false
+	}
+	return true
+}
+
 // Import saves each non-empty assignment independently under one operation key.
 func (c Controller) Import(w http.ResponseWriter, r *http.Request, account models.Account) {
 	w.Header().Set("Cache-Control", "no-store")
+	if !waliRequestOwner(w, r, account) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin yang dapat mengimpor penugasan wali kelas.")
 		return
@@ -62,6 +74,9 @@ func (c Controller) Import(w http.ResponseWriter, r *http.Request, account model
 
 func (c Controller) Save(w http.ResponseWriter, r *http.Request, account models.Account) {
 	w.Header().Set("Cache-Control", "no-store")
+	if !waliRequestOwner(w, r, account) {
+		return
+	}
 	if !account.Admin {
 		helper.Problem(w, http.StatusForbidden, "Hanya Admin yang dapat menyimpan penugasan wali kelas.")
 		return

@@ -15,6 +15,7 @@ import (
 type ImportRowFailure struct {
 	Row     int    `json:"row_number"`
 	NIS     string `json:"nis,omitempty"`
+	Name    string `json:"nama,omitempty"`
 	Class   string `json:"rombel,omitempty"`
 	Subject string `json:"mapel_kode,omitempty"`
 	Message string `json:"error"`
@@ -25,6 +26,8 @@ type ImportBatchResult struct {
 	Updated int                `json:"updated"`
 	Skipped int                `json:"skipped"`
 	Failed  []ImportRowFailure `json:"failed"`
+	Pending []ImportRowFailure `json:"pending,omitempty"`
+	Stopped bool               `json:"stopped,omitempty"`
 }
 
 // A savepoint isolates validation failures while keeping accepted changes and
@@ -140,7 +143,7 @@ func ImportLedgerPartialOnce(ctx context.Context, db *sql.DB, actor models.Accou
 		}
 		seen[id] = string(score)
 	}
-	return importBatchOnce(ctx, db, IdempotentOperation{AccountID: actor.ID, Key: key, Kind: "leger.impor_dkn", Payload: payload}, len(rows), func(tx *sql.Tx, index int) (bool, ImportRowFailure, error) {
+	return importDKNRowsOnce(ctx, db, IdempotentOperation{AccountID: actor.ID, Key: key, Kind: "leger.impor_dkn", Payload: payload}, rows, func(tx *sql.Tx, index int) (bool, ImportRowFailure, error) {
 		row := rows[index]
 		failure := ImportRowFailure{Row: row.RowNumber, Subject: row.Subject}
 		if failure.Row <= 0 {

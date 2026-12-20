@@ -8,6 +8,9 @@ import {
   readWaliSettingsOperation,
   ensureSettingsRecovery,
   closeSettingsOperation,
+  readSettingsRecovery,
+  reserveSettingsRecovery,
+  finishSettingsRecovery,
 } from "./authApi.js";
 
 const name = "radister-settings-pending-v1";
@@ -55,7 +58,7 @@ export function subscribeSettingsOperations(accountId, callback) {
     return () => {};
   }
 }
-export async function readPendingSettings(accountId) {
+async function readLocalPendingSettings(accountId) {
   const r = await access(accountId, "readonly", (s, k) => s.get(k));
   if (!r) return null;
   if (
@@ -67,7 +70,7 @@ export async function readPendingSettings(accountId) {
     throw new Error("Catatan pemulihan pengaturan tidak valid.");
   return r;
 }
-async function clear(accountId, key) {
+async function clearLocal(accountId, key) {
   await access(accountId, "readwrite", (s, k) => {
     const r = s.get(k);
     r.onsuccess = () => {
@@ -77,8 +80,36 @@ async function clear(accountId, key) {
   });
   notify(accountId);
 }
+export async function readPendingSettings(accountId) {
+  let saved,localError;
+  try { saved=await readLocalPendingSettings(accountId); } catch(error) { localError=error; }
+  const response=await readSettingsRecovery(accountId,saved?.key || '');
+  if(!response || !Object.hasOwn(response,'proses') || typeof response.local_final!=='boolean') throw new Error('Respons pemulihan pengaturan server tidak lengkap.');
+  if(saved && response.local_final && response.proses?.key!==saved.key){await clearLocal(accountId,saved.key);saved=null;}
+  const remote=response.proses;
+  if(remote){
+    if(remote.accountId!==String(accountId) || !['admin','wali','year'].includes(remote.kind) || !/^[a-f0-9]{32}$/.test(remote.key) || !Array.isArray(remote.args)) throw new Error('Catatan pemulihan pengaturan server tidak valid.');
+    if(saved && saved.key!==remote.key) throw new Error('Ada dua catatan pengaturan berbeda. Periksa proses pada browser asal terlebih dahulu.');
+    return remote;
+  }
+  if(localError) throw localError;
+  return saved || null;
+}
+async function clear(accountId,key){
+  try {
+    const result=await finishSettingsRecovery(accountId,key);
+    if(result?.ok!==true) throw new Error('Pembersihan pemulihan pengaturan server belum pasti.');
+    if(globalThis.indexedDB) await clearLocal(accountId,key);else notify(accountId);
+  } catch(error) { error.pendingSettings=true;throw error; }
+}
 async function execute(record) {
+  if(record.restricted){const error=new Error('Hak akses pengaturan sudah berubah. Tutup proses untuk membersihkan pemulihan tanpa membuka isinya.');error.status=403;error.pendingSettings=true;throw error;}
   await ensureSettingsRecovery();
+  try {
+    const result=await reserveSettingsRecovery(record.accountId,record);
+    if(result?.ok!==true)throw new Error('Pendaftaran pemulihan pengaturan belum pasti.');
+  } catch(error) { error.pendingSettings=true;throw error; }
+  try {
   let result;
   if (record.kind === "admin")
     result = await saveReportSettings(
@@ -86,6 +117,7 @@ async function execute(record) {
       record.args[1],
       undefined,
       record.key,
+      record.accountId,
     );
   else if (record.kind === "wali") {
     const [classId, period, revision, nipy, signature, confirm, token] =
@@ -100,8 +132,9 @@ async function execute(record) {
       record.key,
       confirm,
       token,
+      record.accountId,
     );
-  } else result = await activateAcademicYear(record.args[0], record.key);
+  } else result = await activateAcademicYear(record.args[0], record.key, record.accountId);
   if (
     record.kind === "year"
       ? result?.ok !== true
@@ -109,8 +142,16 @@ async function execute(record) {
   )
     throw new Error("Hasil pengaturan belum pasti. Periksa proses.");
   return result;
+  } catch(error) {
+    if(error.status && error.status!==408 && error.status<500){
+      try {await closeSettingsOperation(record.key,record.accountId);await clear(record.accountId,record.key);}
+      catch {const uncertain=new Error('Hasil pengaturan perlu diperiksa melalui pemulihan server.');uncertain.pendingSettings=true;throw uncertain;}
+    }
+    throw error;
+  }
 }
 async function startSettingsOperationInternal(accountId, kind, args) {
+  if(await readPendingSettings(accountId)){const error=new Error('Masih ada proses pengaturan yang belum selesai. Periksa proses tersebut terlebih dahulu.');error.status=409;error.pendingSettings=true;throw error;}
   const record = {
     accountId: String(accountId),
     kind,
@@ -135,15 +176,13 @@ async function startSettingsOperationInternal(accountId, kind, args) {
     try {
       result = await execute(record);
     } catch (error) {
-      if (error.status && error.status !== 408 && error.status < 500)
+      if (error.pendingSettings || (error.status && error.status !== 408 && error.status < 500))
         throw error;
       result = await execute(record);
     }
     await clear(accountId, record.key);
     return result;
   } catch (error) {
-    if (error.status && error.status !== 408 && error.status < 500)
-      await clear(accountId, record.key);
     throw error;
   }
 }
@@ -157,10 +196,11 @@ async function retryPendingSettingsInternal(accountId) {
 export async function checkPendingSettings(accountId) {
   const r = await readPendingSettings(accountId);
   if (!r) throw new Error("Proses pengaturan tidak ditemukan.");
+  if(r.restricted) throw new Error('Hak akses pengaturan sudah berubah. Gunakan Tutup Proses Pengaturan.');
   const result =
     r.kind === "wali"
-      ? await readWaliSettingsOperation(r.args[0], r.args[1], r.key)
-      : await readAdminOperation(r.key);
+      ? await readWaliSettingsOperation(r.args[0], r.args[1], r.key, accountId)
+      : await readAdminOperation(r.key,undefined,accountId);
   const expected = {
     admin: "pengaturan_raport.simpan",
     wali: "pengaturan_wali.simpan",
@@ -181,7 +221,7 @@ export async function checkPendingSettings(accountId) {
 async function closePendingSettingsInternal(accountId) {
   const r = await readPendingSettings(accountId);
   if (!r) throw new Error("Proses pengaturan tidak ditemukan.");
-  const result = await closeSettingsOperation(r.key);
+  const result = await closeSettingsOperation(r.key,accountId);
   if (!["ditutup", "dibatalkan"].includes(result?.status))
     throw new Error("Penutupan proses belum pasti.");
   await clear(accountId, r.key);

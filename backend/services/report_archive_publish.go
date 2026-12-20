@@ -1,7 +1,6 @@
 package services
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -196,8 +195,14 @@ func publishReportArchiveOnce(ctx context.Context, db *sql.DB, actor models.Acco
 	for _, upload := range uploads {
 		student, ok := students[upload.StudentID]
 		size := len(upload.PDF)
-		if !ok || seen[upload.StudentID] || size > maxArchivePDFBytes || size < 10 || !bytes.HasPrefix(upload.PDF, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(upload.PDF), []byte("%%EOF")) {
-			return 0, 0, studentInputError("Dokumen siswa tidak lengkap, ganda, atau bukan PDF yang didukung.")
+		if !ok {
+			return 0, 0, studentInputError(fmt.Sprintf("PDF merujuk ID siswa %d yang tidak ada dalam daftar penerbitan.", upload.StudentID))
+		}
+		if seen[upload.StudentID] {
+			return 0, 0, studentInputError(fmt.Sprintf("PDF raport %s (NIS %s) dikirim lebih dari sekali.", student.Name, student.NIS))
+		}
+		if err = validateArchiveStudentPDF(ctx, upload.PDF, student); err != nil {
+			return 0, 0, err
 		}
 		seen[upload.StudentID] = true
 		total += size

@@ -36,7 +36,8 @@ export default function InactiveTeachersPage() {
     const refresh = () => readPendingTeacher(currentUser.id).then(value => { if (alive) { setPending(value); setPendingError(""); } }).catch(cause => { if (alive) setPendingError(cause.message); });
     refresh();
     const unsubscribe = subscribeTeacherOperations(currentUser.id, refresh);
-    return () => { alive = false; unsubscribe(); };
+    window.addEventListener('focus',refresh);
+    return () => { alive = false; unsubscribe(); window.removeEventListener('focus',refresh); };
   }, [currentUser.id]);
   async function reload() { refreshTeachers(); await Promise.all([load(), reloadAccounts()]); }
   async function mutate(row, permanent) {
@@ -76,8 +77,8 @@ export default function InactiveTeachersPage() {
     {(pending || pendingError) && <section role="alert" className="module-panel space-y-3 border-amber-300 bg-amber-50 text-xs">
       <p>{pendingError || "Ada proses guru yang hasilnya belum dipastikan. Periksa sebelum mengaktifkan atau menghapus akun lain."}</p>
       {pending && ["aktifkan", "hapus-permanen"].includes(pending.kind) ? <div className="flex flex-wrap gap-2">
-        <button className="module-control" disabled={busy} onClick={() => recover("check")}>Periksa hasil</button>
-        <button className="module-control" disabled={busy} onClick={() => recover("retry")}>Ulangi proses yang sama</button>
+        <button className="module-control" disabled={busy || pending.restricted} onClick={() => recover("check")}>Periksa hasil</button>
+        <button className="module-control" disabled={busy || pending.restricted} onClick={() => recover("retry")}>Ulangi proses yang sama</button>
         <button className="module-control" disabled={busy} onClick={() => recover("close")}>Periksa dan batalkan</button>
       </div> : <p>Periksa proses di menu Guru Mapel atau muat ulang halaman.</p>}
     </section>}

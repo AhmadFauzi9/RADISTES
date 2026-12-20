@@ -6,6 +6,9 @@ import ModulePagination from "@/components/common/ModulePagination";
 import ImportStudentBiodataModal from "@/components/import/ImportStudentBiodataModal";
 import ImportStudentsModal from "@/components/import/ImportStudentsModal";
 import BulkStudentEditModal from "@/components/students/BulkStudentEditModal";
+import StudentEditChanges from "@/components/students/StudentEditChanges";
+import { syncStudentDraft } from "@/lib/studentLiveEdit.mjs";
+import { watchStudentUpdates } from "@/lib/studentLiveUpdates.mjs";
 import StudentDetails, {
   printStudentBiodata,
 } from "@/components/students/StudentDetails";
@@ -22,7 +25,7 @@ import { studentEditExpectation } from "@/lib/studentEditExpectation.mjs";
 import {
   readWaliPeriods,
   readWaliClasses,
-  readClassStudents,
+  readStudentUpdates,
   readStudentMembershipHistory,
   readWaliPresence,
   recordBrowserActivity,
@@ -64,6 +67,8 @@ export default function DataSiswaPage() {
   const [deletingKey, setDeletingKey] = useState(null);
   const [roster, setRoster] = useState([]);
   const [periodId, setPeriodId] = useState(null);
+  const liveRefresh = useRef(null);
+  const loadedScope = useRef('');
   const actionScope = useRef("");
   actionScope.current = `${currentUser?.id || ""}:${periodId || ""}:${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
   const [loading, setLoading] = useState(true);
@@ -85,6 +90,7 @@ export default function DataSiswaPage() {
   const [bulkEdit, setBulkEdit] = useState(false);
   const [detail, setDetail] = useState(null);
   const reportWriteFailure = (error) => {
+    if (error.status === 409) liveRefresh.current?.();
     if (
       error.pendingStudent ||
       !error.status ||
@@ -128,15 +134,18 @@ export default function DataSiswaPage() {
     refresh();
     const unsubscribe = subscribeStudentOperations(currentUser?.id, refresh);
     window.addEventListener("focus", refresh);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 10000);
     return () => {
       active = false;
       unsubscribe();
       window.removeEventListener("focus", refresh);
+      clearInterval(timer);
     };
   }, [currentUser?.id]);
 
   async function recoverStudentOperation(checkOnly) {
     if (!pendingStudent || saving) return;
+    if (pendingStudent.restricted) { showToast('Hak akses proses sudah berubah. Hentikan proses tanpa membuka biodata dan hubungi Admin.', 'warning'); return; }
     const accountId = currentUser.id;
     if (!checkOnly && isSuperAdmin) {
       try {
@@ -258,6 +267,7 @@ export default function DataSiswaPage() {
 
   useEffect(() => {
     setHistoryOpen(false);
+    setEditing(null);
     setSelected([]);
     setBulkEdit(false);
     setDetail(null);
@@ -267,58 +277,51 @@ export default function DataSiswaPage() {
 
   useEffect(() => {
     if (!currentUser || (!isSuperAdmin && !isWaliKelas)) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setLoadError("");
-    setRoster([]);
-    setPeriodId(null);
-    (async () => {
-      if (!schoolSettings.tahunAjaran) {
-        setLoading(false);
-        return;
-      }
-      const periods = await readWaliPeriods(controller.signal);
-      const period = periods.periode.find(
-        (item) =>
-          item.tahun_ajaran === schoolSettings.tahunAjaran &&
-          item.semester ===
-            String(schoolSettings.semester || "").toUpperCase() &&
-          item.jenis === "STS",
-      );
-      if (!period) {
-        if (!controller.signal.aborted) setLoading(false);
-        return;
-      }
-      const classes = await readWaliClasses(period.id, controller.signal);
-      const lists = await Promise.all(
-        classes.rombel.map((item) =>
-          readClassStudents(item.id, period.id, controller.signal),
-        ),
-      );
-      if (controller.signal.aborted) return;
-      setPeriodId(period.id);
-      setRoster(
-        lists.flatMap((list) =>
-          list.siswa.map((student) => ({
+    const scope = `${currentUser.id}:${schoolSettings.tahunAjaran}:${schoolSettings.semester}`;
+    if (loadedScope.current !== scope) {
+      loadedScope.current = scope;
+      setLoading(true); setLoadError(''); setRoster([]); setPeriodId(null);
+    }
+    let fingerprint = '', period;
+    const watcher = watchStudentUpdates({
+      read: async signal => {
+        if (!schoolSettings.tahunAjaran) return { unavailable: true };
+        if (!period) {
+          const periods = await readWaliPeriods(signal);
+          period = periods.periode.find(
+            (item) =>
+              item.tahun_ajaran === schoolSettings.tahunAjaran &&
+              item.semester === String(schoolSettings.semester || "").toUpperCase() &&
+              item.jenis === "STS",
+          );
+        }
+        if (!period) return { unavailable: true };
+        const result = await readStudentUpdates(period.id, fingerprint, signal);
+        if (!result?.sidik || typeof result.berubah !== 'boolean' || (result.berubah && !Array.isArray(result.siswa))) throw new Error('Pembaruan Data Siswa tidak lengkap.');
+        return result;
+      },
+      onData: result => {
+        setLoading(false); setLoadError('');
+        if (result.unavailable) { setRoster([]); setPeriodId(null); return; }
+        setPeriodId(period.id); fingerprint = result.sidik;
+        if (result.berubah) setRoster(result.siswa.map(student => ({
             ...student,
-            studentClassId: list.kode_rombel,
-            classDbId: list.rombel_id,
+            studentClassId: student.rombel,
+            classDbId: student.rombel_id,
             biodata: {
               tempatLahir: student.tempat_lahir || "",
               tanggalLahir: student.tanggal_lahir || "",
               namaOrangTua: student.nama_orang_tua || "",
             },
-          })),
-        ),
-      );
-      setLoading(false);
-    })().catch((error) => {
-      if (error.name !== "AbortError") {
-        setLoadError(error.message);
-        setLoading(false);
-      }
+        })));
+      },
+      onError: error => {
+        setLoadError(error.message || 'Pembaruan otomatis gagal. Data terakhir belum dapat dipastikan terbaru.'); setLoading(false);
+        if ([401,403].includes(error.status)) { setRoster([]); setSelected([]); setEditing(null); setBulkEdit(false); setDetail(null); fingerprint = ''; }
+      },
     });
-    return () => controller.abort();
+    liveRefresh.current = watcher.refresh;
+    return () => { watcher.stop(); if (liveRefresh.current === watcher.refresh) liveRefresh.current = null; };
   }, [
     currentUser?.id,
     isSuperAdmin,
@@ -327,6 +330,12 @@ export default function DataSiswaPage() {
     schoolSettings.semester,
     rosterVersion,
   ]);
+
+  useEffect(() => {
+    if (loading || loadError || saving || writeUncertain) return;
+    setEditing(previous => previous ? syncStudentDraft(previous, roster.find(row => row.id === previous.id), isSuperAdmin) : previous);
+    setDetail(previous => previous ? roster.find(row => row.id === previous.id) || null : previous);
+  }, [roster, loading, loadError, saving, writeUncertain, isSuperAdmin]);
 
   if (!isSuperAdmin && !isWaliKelas) {
     return (
@@ -475,6 +484,7 @@ export default function DataSiswaPage() {
   const handleSaveEdit = async (event) => {
     event.preventDefault();
     if (!editing) return;
+    if (editing.remoteLatest || editing.remoteMissing || loadError) { showToast('Periksa perubahan data terbaru sebelum menyimpan.', 'warning'); return; }
     if (isSuperAdmin && !editing.nama.trim()) return;
     if (saving || writeUncertain) return;
     if (!(await confirmActiveWali([editing.classId]))) return;
@@ -546,6 +556,7 @@ export default function DataSiswaPage() {
 
   const saveSelectedStudents = async (rows) => {
     if (saving || writeUncertain) return;
+    if (loadError || rows.some(row => row.remoteLatest || row.remoteMissing)) { showToast('Selesaikan perbandingan data terbaru sebelum menyimpan.', 'warning'); return rows.map(row => row.id); }
     if (!(await confirmActiveWali(rows.map((row) => row.studentClassId))))
       return rows.map((row) => row.id);
     return trackMutation(async () => {
@@ -590,7 +601,7 @@ export default function DataSiswaPage() {
           ) {
             stopped = true;
             reportWriteFailure(error);
-          } else showToast(`${row.nama}: ${error.message}`, "warning");
+          } else { if (error.status === 409) liveRefresh.current?.(); showToast(`${row.nama}: ${error.message}`, "warning"); }
         }
       }
       setSelected(remaining);
@@ -800,13 +811,12 @@ export default function DataSiswaPage() {
                 <code className="select-all break-all">
                   {pendingStudent.key}
                 </code>
-                . Data sementara pada profil browser dihapus setelah hasil
-                pasti.
+                . {pendingStudent.serverBacked ? 'Proses tercatat di server dan dapat diperiksa dari perangkat lain dengan akun yang sama.' : 'Catatan tersedia di browser asal; penerimaan oleh server belum dipastikan.'} Data sementara dibersihkan setelah hasil pasti.
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || pendingStudent.restricted}
                   className="module-control"
                   onClick={() => recoverStudentOperation(true)}
                 >
@@ -814,11 +824,11 @@ export default function DataSiswaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || pendingStudent.restricted}
                   className="module-control"
                   onClick={() => recoverStudentOperation(false)}
                 >
-                  Ulangi proses yang sama
+                  Lanjutkan proses yang sama
                 </button>
                 <button
                   type="button"
@@ -1375,6 +1385,7 @@ export default function DataSiswaPage() {
           onClose={() => setBulkEdit(false)}
           busy={saving}
           uncertain={writeUncertain}
+          stale={Boolean(loadError || loading)}
         />
       )}
       {isSuperAdmin && historyOpen && (
@@ -1663,6 +1674,8 @@ export default function DataSiswaPage() {
             </div>
 
             <form className="space-y-3 text-xs" onSubmit={handleSaveEdit}>
+              <StudentEditChanges draft={editing} isAdmin={isSuperAdmin} onResolve={setEditing} busy={saving || writeUncertain || Boolean(loadError)} />
+              {loadError && <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-rose-900">Pembaruan data gagal: {loadError} Isian Anda tetap tersedia. Simpan ditahan sampai data dapat diperiksa. <button type="button" disabled={saving} onClick={()=>liveRefresh.current?.()} className="underline font-bold">Periksa lagi</button></p>}
               {writeUncertain && (
                 <p role="alert" className="text-amber-800">
                   Hasil belum pasti. Tutup formulir, muat ulang, dan periksa
@@ -1757,7 +1770,7 @@ export default function DataSiswaPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || writeUncertain}
+                  disabled={saving || writeUncertain || Boolean(loadError) || Boolean(editing.remoteLatest) || editing.remoteMissing}
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
