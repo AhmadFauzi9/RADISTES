@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleSearch from '@/components/common/ModuleSearch';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import ModulePagination from '@/components/common/ModulePagination';
@@ -327,40 +330,40 @@ export default function CetakRaportPage() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          <button data-module-action data-action-variant="soft" data-action-tone="primary"
-            type="button" disabled={!activeClassId || !archiveClassIds?.[activeClassId] || !archivePeriodId}
-            onClick={() => setArchiveTarget({ classId: archiveClassIds[activeClassId], className: activeClassId, periodId: archivePeriodId })}
-            data-tooltip="Arsip Raport" aria-label="Arsip Raport">
-            <i aria-hidden="true" className="fa-solid fa-box-archive" />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary"
+        <div data-toolbar-group className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary"
             type="button"
-            disabled={catalogBlocked || !waliAvailable || hasWaliConflict || sourceUnavailable || !filtered.length || Boolean(printJob)}
+            disabled={catalogBlocked || !waliAvailable || hasWaliConflict || sourceUnavailable || !filtered.length || Boolean(printJob)} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [!waliAvailable, "wali"], [hasWaliConflict, "wali-conflict"], [sourceUnavailable, "data"], [!filtered.length, "empty"], [Boolean(printJob), "busy"]])}
             onClick={() => outputReport(isSuperAdmin ? 'download' : 'raport')}
             data-tooltip={isSuperAdmin ? 'Unduh Semua Raport PDF' : 'Cetak Semua Raport (PDF)'}
             aria-label={isSuperAdmin ? 'Unduh Semua Raport PDF' : 'Cetak Semua Raport (PDF)'}
           >
             <i aria-hidden="true" className={`fa-solid ${isDownloading ? 'fa-spinner fa-spin' : isSuperAdmin ? 'fa-download' : 'fa-print'}`} />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success"
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
-            disabled={catalogBlocked || sourceUnavailable || !filtered.length}
+            disabled={catalogBlocked || sourceUnavailable || !filtered.length} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [sourceUnavailable, "data"], [!filtered.length, "empty"]])}
             onClick={downloadLeger}
             data-tooltip="Unduh Leger Excel"
             aria-label="Unduh Leger Excel"
           >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="print"
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="print"
             type="button"
-            disabled={catalogBlocked || sourceUnavailable || !filtered.length}
+            disabled={catalogBlocked || sourceUnavailable || !filtered.length} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [sourceUnavailable, "data"], [!filtered.length, "empty"]])}
             onClick={() => outputReport('leger')}
             data-tooltip="Cetak Leger (PDF)"
             aria-label="Cetak Leger (PDF)"
           >
             <i aria-hidden="true" className="fa-solid fa-print" />
-          </button>
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary"
+            type="button" disabled={!activeClassId || !archiveClassIds?.[activeClassId] || !archivePeriodId} blockedReason={toolbarBlockedReason([[!activeClassId, "class"], [!archiveClassIds?.[activeClassId], "class"], [!archivePeriodId, "class"]])}
+            onClick={() => setArchiveTarget({ classId: archiveClassIds[activeClassId], className: activeClassId, periodId: archivePeriodId })}
+            data-tooltip="Arsip Raport" aria-label="Arsip Raport">
+            <i aria-hidden="true" className="fa-solid fa-box-archive" />
+          </ToolbarAction>
         </div>
       </div>
 

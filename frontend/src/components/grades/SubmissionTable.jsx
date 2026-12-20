@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleSearch from '@/components/common/ModuleSearch';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import ModulePagination from '@/components/common/ModulePagination';
@@ -176,16 +179,16 @@ export default function SubmissionTable({ catalogReadOnly = false }) {
             onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
           />
         </div>
-        <div className="flex items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          <button data-module-action data-action-variant="soft" data-action-tone="success"
+        <div data-toolbar-group className="flex items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success"
             type="button"
-            disabled={catalogReadOnly || !rows.length || statusUnavailable}
+            disabled={catalogReadOnly || !rows.length || statusUnavailable} blockedReason={toolbarBlockedReason([[catalogReadOnly, "catalog"], [!rows.length, "empty"], [statusUnavailable, "data"]])}
             onClick={download}
             data-tooltip="Ekspor Excel"
             aria-label="Ekspor Excel"
           >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
+          </ToolbarAction>
         </div>
       </div>
 

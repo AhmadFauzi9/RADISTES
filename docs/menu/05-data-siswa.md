@@ -1,5 +1,7 @@
 # Data Siswa
 
+**Toolbar Tambah:** untuk Admin, tiga tindakan penambahan/impor tersedia melalui satu tombol ikon **Tambah**. Klik tombol lalu pilih **Tambah Siswa** (modal tambah manual), **Impor Siswa** (modal impor siswa baru), atau **Impor Biodata Siswa** (modal pembaruan biodata). Syarat akses dan penahanan perubahan tetap berlaku. Menu menutup setelah memilih, klik di luar, Escape, pergantian akun/periode, atau ketika syarat tindakan tidak terpenuhi. ArrowUp/ArrowDown dan Home/End memindahkan fokus antaropsi. Jika status perubahan belum pasti, tombol Tambah tetap dapat diklik tetapi menampilkan modal alasan, tanpa membuka dropdown. Ukuran toolbar tetap ringkas; modal tujuan dan perilaku penyimpanannya tidak berubah.
+
 **Cakupan:** Daftar siswa dan biodata satu periode STS; Admin mengelola identitas dan keanggotaan, Wali Kelas mengelola biodata rombelnya.
 
 **Sumber data:** Halaman Data Siswa membaca daftar dari Go/MySQL untuk tahun ajaran dan semester yang dipilih pada pengaturan. NIS dan NISN disimpan sebagai teks. Biodata dan identitas yang disimpan di halaman ini dibaca kembali dari database.

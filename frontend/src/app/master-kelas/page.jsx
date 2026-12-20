@@ -1,5 +1,8 @@
 "use client";
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import ModuleHeading from "@/components/common/ModuleHeading";
@@ -677,19 +680,18 @@ export default function MasterKelasPage() {
                 <i aria-hidden="true" className="fa-solid fa-plus" />
                 <span>Tambah</span>
               </button>
-              <button
+              <ToolbarAction className="!h-9 !w-9" data-toolbar-action
                 data-module-action
                 data-action-variant="soft"
                 data-action-tone="info"
                 type="button"
-                disabled={busy}
+                disabled={busy} blockedReason={toolbarBlockedReason([[busy, "busy"]])}
                 onClick={() => { if (validateClassYear()) setClassImportOpen(true); }}
                 data-tooltip="Impor Master Kelas"
                 aria-label="Impor Master Kelas"
-                className="!h-9 !w-9"
               >
                 <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
-              </button>
+              </ToolbarAction>
             </div>
           </form>
 

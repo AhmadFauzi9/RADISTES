@@ -1,5 +1,13 @@
 # Panduan Menu RADISTER
 
+Pembaruan visual toolbar dan checkpoint rollback dicatat pada [Checkpoint Toolbar](../../CHECKPOINT-TOOLBAR.md). Tombol tetap memakai ikon ringkas dengan tooltip; fungsi dan ketentuan masing-masing tombol tetap mengikuti panduan menu di bawah.
+
+Urutan tombol toolbar dari kiri mengikuti pola bersama: **Tambah → Impor → Edit/Isi massal → Simpan → Kirim/Kunci → Unduh/Ekspor → Cetak → Riwayat/Arsip → Hapus**. Setiap menu hanya menampilkan tindakan yang tersedia dan diizinkan untuk peran pengguna; tidak ditambahkan tombol atau ruang kosong untuk tindakan yang tidak ada. Tombol hapus ditempatkan paling kanan. Dropdown Tambah Data Siswa tetap memuat tiga pilihan penambahan/impor. Urutan ini diterapkan pada susunan elemen, sehingga navigasi keyboard mengikuti urutan visual.
+
+**Syarat tombol toolbar:** tombol tetap dapat diklik meskipun syarat tindakan belum terpenuhi. Klik akan menampilkan modal alasan dengan satu tombol **Tutup**, misalnya belum memilih baris, data belum dimuat, tidak ada perubahan nilai, Leger dikunci, Wali sedang aktif, atau status pemulihan belum pasti. Handler tindakan maupun submit formulir tidak dijalankan pada kondisi itu. Menutup modal tidak meneruskan tindakan; setelah syarat diperbaiki, pengguna perlu mengklik lagi. Pemeriksaan hak akses dan validasi server tetap berlaku. Penahanan proses simpan bersama tetap mencegah perpindahan konteks dan pengiriman ganda. Aturan ini berlaku pada tombol toolbar, bukan perubahan pada field isian, tombol tabel, pagination, atau tombol pemulihan lainnya.
+
+**Bukti, 20 Desember 2026:** [ToolbarAction](../../frontend/src/components/common/ToolbarAction.jsx), [alasan dan penjagaan tindakan](../../frontend/src/lib/toolbarActionGuard.mjs), serta [tes penjagaan](../../frontend/tests/toolbar-action-guard.test.mjs). Sebanyak 35 tombol toolbar memakai mekanisme ini. Seluruh 384 tes frontend lulus, termasuk 23 tes penjagaan baru. Fixture React lokal di Chrome headless memastikan tombol tidak mempunyai native disabled, klik yang ditahan tidak menjalankan handler/submit, tombol Tutup tidak men-submit formulir induk, dan tombol Tambah hanya membuka dropdown jika diizinkan. Uji ini tidak memakai backend atau data sekolah dan tidak menyatakan seluruh sesi operasional telah diuji.
+
 **Cakupan:** indeks panduan pengguna dan catatan status integrasi per menu. Periksa status terhadap kode dan pengujian aktual sebelum menyatakan suatu alur selesai.
 
 Pola penulisan dan pembaruan dokumen dijelaskan dalam [Pola Dokumentasi RADISTER](../pola-dokumentasi.md).

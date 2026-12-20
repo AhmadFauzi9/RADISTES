@@ -1,5 +1,8 @@
 "use client";
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleSearch from "@/components/common/ModuleSearch";
 import ModuleHeading from "@/components/common/ModuleHeading";
 import ModulePagination from "@/components/common/ModulePagination";
@@ -1884,11 +1887,71 @@ export default function GuruMapelPage() {
           />
         </div>
 
-        <div
+        <div data-toolbar-group
           aria-label="Aksi penugasan guru"
           className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0"
         >
-          <button
+          <ToolbarAction data-toolbar-action
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="primary"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            } blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [bulkDeleting, "busy"], [assignmentSaving, "busy"], [assignmentUncertain, "pending"]])}
+            onClick={() => {
+              setNewTeacher({ kode: "", nama: "" });
+              setIsTeacherModalOpen(true);
+            }}
+            data-tooltip="Tambah Guru Mapel"
+            aria-label="Tambah Guru Mapel"
+          >
+            <i aria-hidden="true" className="fa-solid fa-user-plus" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="primary"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            } blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [bulkDeleting, "busy"], [assignmentSaving, "busy"], [assignmentUncertain, "pending"]])}
+            onClick={() => {
+              setForm(empty);
+              setIsAddModalOpen(true);
+            }}
+            data-tooltip="Tambah Penugasan Guru"
+            aria-label="Tambah Penugasan Guru"
+          >
+            <i aria-hidden="true" className="fa-solid fa-plus" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="info"
+            type="button"
+            disabled={
+              teachersUnavailable ||
+              bulkDeleting ||
+              assignmentSaving ||
+              assignmentUncertain
+            } blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [bulkDeleting, "busy"], [assignmentSaving, "busy"], [assignmentUncertain, "pending"]])}
+            onClick={() => {
+              resetImportState();
+              setIsImportModalOpen(true);
+            }}
+            data-tooltip="Impor Penugasan Excel"
+            aria-label="Impor Penugasan Excel"
+          >
+            <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
             data-module-action
             data-action-variant="soft"
             data-action-tone="info"
@@ -1899,7 +1962,7 @@ export default function GuruMapelPage() {
               assignmentSaving ||
               assignmentUncertain ||
               !selectedTeachers.length
-            }
+            } blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [bulkDeleting, "busy"], [assignmentSaving, "busy"], [assignmentUncertain, "pending"], [!selectedTeachers.length, "selection"]])}
             onClick={() => {
               setSingleTeacherEditId(null);
               bulkEditBaseline.current = {
@@ -1916,13 +1979,13 @@ export default function GuruMapelPage() {
             aria-label={`Edit Terpilih (${selectedTeachers.length})`}
           >
             <i aria-hidden="true" className="fa-solid fa-pen-to-square" />
-          </button>
-          <button
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
             data-module-action
             data-action-variant="soft"
             data-action-tone="success"
             type="button"
-            disabled={teachersUnavailable || !visible.length}
+            disabled={teachersUnavailable || !visible.length} blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [!visible.length, "empty"]])}
             onClick={() => {
               setExportCredentials(true);
               setExportOpen(true);
@@ -1931,8 +1994,8 @@ export default function GuruMapelPage() {
             aria-label="Unduh Excel"
           >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
-          <button
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
             data-module-action
             data-action-variant="soft"
             data-action-tone="danger"
@@ -1943,7 +2006,7 @@ export default function GuruMapelPage() {
               assignmentSaving ||
               assignmentUncertain ||
               !selectedTeachers.length
-            }
+            } blockedReason={toolbarBlockedReason([[teachersUnavailable, "teachers"], [bulkDeleting, "busy"], [assignmentSaving, "busy"], [assignmentUncertain, "pending"], [!selectedTeachers.length, "selection"]])}
             onClick={() =>
               openDeleteChoice(
                 teachersList.filter((teacher) =>
@@ -1959,67 +2022,7 @@ export default function GuruMapelPage() {
             aria-label={`Hapus Terpilih (${selectedTeachers.length})`}
           >
             <i aria-hidden="true" className="fa-solid fa-trash" />
-          </button>
-          <button
-            data-module-action
-            data-action-variant="soft"
-            data-action-tone="primary"
-            type="button"
-            disabled={
-              teachersUnavailable ||
-              bulkDeleting ||
-              assignmentSaving ||
-              assignmentUncertain
-            }
-            onClick={() => {
-              setNewTeacher({ kode: "", nama: "" });
-              setIsTeacherModalOpen(true);
-            }}
-            data-tooltip="Tambah Guru Mapel"
-            aria-label="Tambah Guru Mapel"
-          >
-            <i aria-hidden="true" className="fa-solid fa-user-plus" />
-          </button>
-          <button
-            data-module-action
-            data-action-variant="soft"
-            data-action-tone="primary"
-            type="button"
-            disabled={
-              teachersUnavailable ||
-              bulkDeleting ||
-              assignmentSaving ||
-              assignmentUncertain
-            }
-            onClick={() => {
-              setForm(empty);
-              setIsAddModalOpen(true);
-            }}
-            data-tooltip="Tambah Penugasan Guru"
-            aria-label="Tambah Penugasan Guru"
-          >
-            <i aria-hidden="true" className="fa-solid fa-plus" />
-          </button>
-          <button
-            data-module-action
-            data-action-variant="soft"
-            data-action-tone="info"
-            type="button"
-            disabled={
-              teachersUnavailable ||
-              bulkDeleting ||
-              assignmentSaving ||
-              assignmentUncertain
-            }
-            onClick={() => {
-              resetImportState();
-              setIsImportModalOpen(true);
-            }}
-            data-tooltip="Impor Penugasan Excel"
-            aria-label="Impor Penugasan Excel"
-          >
-            <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
-          </button>
+          </ToolbarAction>
         </div>
       </div>
       {/* Tabel Penugasan */}

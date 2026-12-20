@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleSearch from '@/components/common/ModuleSearch';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import ScrollableTableCard from '@/components/common/ScrollableTableCard';
@@ -238,25 +241,23 @@ export default function LegerPage() {
 
         </div>
 
-        <div aria-label="Aksi leger" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          {!isWaliKelas && (
-            <button data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceBlocked} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
+        <div data-toolbar-group aria-label="Aksi leger" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          {(!isWaliKelas) && (<ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
               <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
-            </button>
-          )}
-          <button data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceBlocked} onClick={() => toggleLockClass(effectiveClassId)}
+            </ToolbarAction>)}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
+            <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => toggleLockClass(effectiveClassId)}
             data-tooltip={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'} aria-label={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'}>
             <i aria-hidden="true" className={`fa-solid ${actuallyLocked ? 'fa-lock' : 'fa-lock-open'}`} />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"]])} onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
-          <Link data-module-action data-action-variant="soft" data-action-tone="print" href="/cetak-raport" data-tooltip={`Cetak raport PDF (${completeCount}/${currentLeger.length} lengkap)`} aria-label="Cetak raport PDF">
+          </ToolbarAction>
+          <Link data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="print" href="/cetak-raport" data-tooltip={`Cetak raport PDF (${completeCount}/${currentLeger.length} lengkap)`} aria-label="Cetak raport PDF">
             <i aria-hidden="true" className="fa-solid fa-print" />
           </Link>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked || presenceBlocked} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
-            <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
-          </button>
         </div>
       </div>
 

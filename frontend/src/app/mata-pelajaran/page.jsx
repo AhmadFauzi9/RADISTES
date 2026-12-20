@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import { useState } from 'react';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import useAppDialog from '@/components/common/useAppDialog';
@@ -95,13 +98,13 @@ export default function MataPelajaranPage() {
             <i aria-hidden="true" className="fa-solid fa-book-open text-brand-400" />
             <span>Daftar Mata Pelajaran ({activeCount} aktif dari {subjects.length} mapel)</span>
           </h2>
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
-            disabled={changesBlocked}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
+            disabled={changesBlocked} blockedReason={toolbarBlockedReason([[changesBlocked, subjectCatalogSaving ? 'busy' : subjectCatalogUncertain ? 'pending' : 'catalog']])}
             onClick={startAdd}
             data-tooltip="Tambah Mata Pelajaran"
             aria-label="Tambah Mata Pelajaran">
             <i aria-hidden="true" className="fa-solid fa-plus" />
-          </button>
+          </ToolbarAction>
         </div>
         <div className="max-h-[560px] overflow-x-auto custom-scrollbar">
           <table aria-labelledby="subject-table-heading" className="module-table-compact w-full border-collapse text-left text-xs text-slate-700">

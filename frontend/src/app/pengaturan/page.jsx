@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleHeading from '@/components/common/ModuleHeading';
 import RaportImageInput from '@/components/raport/RaportImageInput';
 import React, { useEffect, useRef, useState } from 'react';
@@ -89,10 +92,10 @@ function WaliSettingsForm({recoveryBlocked=false}) {
             busy={isReadingImage} onBusyChange={setIsReadingImage} />
         </div>
         <div className="flex justify-end border-t border-slate-100 pt-3">
-          <button data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={isReadingImage || isSaving}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={isReadingImage || isSaving} blockedReason={toolbarBlockedReason([[isReadingImage, "image"], [isSaving, "busy"]])}
             data-tooltip="Simpan Pengaturan Wali Kelas" aria-label="Simpan Pengaturan Wali Kelas">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
-          </button>
+          </ToolbarAction>
         </div>
         </fieldset>
         {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan wali kelas...</p>}
@@ -365,14 +368,14 @@ function SchoolSettingsForm({recoveryBlocked=false}) {
         </section>
 
         <div className="flex justify-end">
-          <button data-module-action data-action-variant="soft" data-action-tone="primary"
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary"
             type="submit"
-            disabled={isReadingImage || isSaving || !academicYearsLoaded || Boolean(academicYearsError)}
+            disabled={isReadingImage || isSaving || !academicYearsLoaded || Boolean(academicYearsError)} blockedReason={toolbarBlockedReason([[isReadingImage, "image"], [isSaving, "busy"], [!academicYearsLoaded, "year"], [Boolean(academicYearsError), "year"]])}
             data-tooltip="Simpan Pengaturan Raport"
             aria-label="Simpan Pengaturan Raport"
           >
             <i aria-hidden="true" className="fa-solid fa-floppy-disk"></i>
-          </button>
+          </ToolbarAction>
         </div>
 
         </fieldset>

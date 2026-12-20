@@ -1,6 +1,10 @@
 "use client";
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleHeading from "@/components/common/ModuleHeading";
+import StudentAddMenu from "@/components/students/StudentAddMenu";
 import ModuleSearch from "@/components/common/ModuleSearch";
 import ModulePagination from "@/components/common/ModulePagination";
 import ImportStudentBiodataModal from "@/components/import/ImportStudentBiodataModal";
@@ -979,12 +983,33 @@ export default function DataSiswaPage() {
           aria-label="Aksi data siswa"
           className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0"
         >
-          <button
+          <div data-toolbar-group role="group" aria-label="Pengelolaan data siswa">
+          {(isSuperAdmin) && (<StudentAddMenu key={actionScope.current} disabled={writeUncertain}
+              onAdd={() => setAddOpen(true)}
+              onImportStudents={() => setStudentImportOpen(true)}
+              onImportBiodata={() => setImportOpen(true)} />)}
+          <ToolbarAction data-toolbar-action
+            data-module-action
+            data-action-variant="soft"
+            data-action-tone="info"
+            type="button"
+            disabled={!selectedStudents.length || saving || writeUncertain} blockedReason={toolbarBlockedReason([[!selectedStudents.length, "selection"], [saving, "busy"], [writeUncertain, "pending"]])}
+            onClick={() => setBulkEdit(true)}
+            data-tooltip={
+              selectedStudents.length
+                ? `Edit Terpilih (${selectedStudents.length})`
+                : "Edit Terpilih"
+            }
+            aria-label={`Edit Terpilih (${selectedStudents.length})`}
+          >
+            <i aria-hidden="true" className="fa-solid fa-pen-to-square" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action
             data-module-action
             data-action-variant="soft"
             data-action-tone="success"
             type="button"
-            disabled={dataUnavailable || !filteredStudents.length}
+            disabled={dataUnavailable || !filteredStudents.length} blockedReason={toolbarBlockedReason([[dataUnavailable, "data"], [!filteredStudents.length, "empty"]])}
             onClick={async () => {
               const ok = await downloadStudents(
                 selectedStudents.length ? selectedStudents : filteredStudents,
@@ -1002,30 +1027,28 @@ export default function DataSiswaPage() {
             aria-label="Unduh Excel"
           >
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
-          <button
-            data-module-action
-            data-action-variant="soft"
-            data-action-tone="info"
-            type="button"
-            disabled={!selectedStudents.length || saving || writeUncertain}
-            onClick={() => setBulkEdit(true)}
-            data-tooltip={
-              selectedStudents.length
-                ? `Edit Terpilih (${selectedStudents.length})`
-                : "Edit Terpilih"
-            }
-            aria-label={`Edit Terpilih (${selectedStudents.length})`}
-          >
-            <i aria-hidden="true" className="fa-solid fa-pen-to-square" />
-          </button>
-          {isSuperAdmin && (
-            <button
+          </ToolbarAction>
+          {(isSuperAdmin) && (<ToolbarAction data-toolbar-action
+                data-module-action
+                data-action-variant="soft"
+                data-action-tone="neutral"
+                type="button"
+                disabled={loading || saving} blockedReason={toolbarBlockedReason([[loading, "data"], [saving, "busy"]])}
+                onClick={openHistory}
+                data-tooltip="Riwayat Keanggotaan"
+                aria-label="Riwayat Keanggotaan"
+              >
+                <i
+                  aria-hidden="true"
+                  className="fa-solid fa-clock-rotate-left"
+                />
+              </ToolbarAction>)}
+          {(isSuperAdmin) && (<ToolbarAction data-toolbar-action
               data-module-action
               data-action-variant="soft"
               data-action-tone="danger"
               type="button"
-              disabled={!selectedStudents.length || saving || writeUncertain}
+              disabled={!selectedStudents.length || saving || writeUncertain} blockedReason={toolbarBlockedReason([[!selectedStudents.length, "selection"], [saving, "busy"], [writeUncertain, "pending"]])}
               onClick={deleteSelectedStudents}
               data-tooltip={
                 selectedStudents.length
@@ -1035,63 +1058,8 @@ export default function DataSiswaPage() {
               aria-label="Hapus Terpilih"
             >
               <i aria-hidden="true" className="fa-solid fa-trash" />
-            </button>
-          )}
-          {isSuperAdmin && (
-            <>
-              <button
-                data-module-action
-                data-action-variant="soft"
-                data-action-tone="neutral"
-                type="button"
-                disabled={loading || saving}
-                onClick={openHistory}
-                data-tooltip="Riwayat Keanggotaan"
-                aria-label="Riwayat Keanggotaan"
-              >
-                <i
-                  aria-hidden="true"
-                  className="fa-solid fa-clock-rotate-left"
-                />
-              </button>
-              <button
-                data-module-action
-                data-action-variant="soft"
-                data-action-tone="primary"
-                type="button"
-                disabled={writeUncertain}
-                onClick={() => setStudentImportOpen(true)}
-                data-tooltip="Impor Data Siswa"
-                aria-label="Impor Data Siswa"
-              >
-                <i aria-hidden="true" className="fa-solid fa-user-plus" />
-              </button>
-              <button
-                data-module-action
-                data-action-variant="soft"
-                data-action-tone="info"
-                type="button"
-                disabled={writeUncertain}
-                onClick={() => setImportOpen(true)}
-                data-tooltip="Impor Biodata Excel"
-                aria-label="Impor Biodata Excel"
-              >
-                <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
-              </button>
-              <button
-                data-module-action
-                data-action-variant="soft"
-                data-action-tone="primary"
-                type="button"
-                disabled={writeUncertain}
-                onClick={() => setAddOpen(true)}
-                data-tooltip="Tambah Siswa"
-                aria-label="Tambah Siswa"
-              >
-                <i aria-hidden="true" className="fa-solid fa-plus" />
-              </button>
-            </>
-          )}
+            </ToolbarAction>)}
+        </div>
         </div>
       </div>
 

@@ -48,7 +48,7 @@ export default function useAppDialog() {
             : <input autoFocus required inputMode="numeric" value={value} onChange={event => setValue(event.target.value)} className="module-control w-full" />}
         </label>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-          <button type="button" onClick={() => close(null)} className="module-control">Batal</button>
+          {!dialog.hideCancel && <button type="button" onClick={() => close(null)} className="module-control">Batal</button>}
           <button type="submit" disabled={dialog.multiline && !value.trim()} autoFocus={!dialog.input} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white hover:bg-brand-700 disabled:opacity-50">{dialog.confirmLabel || 'Lanjutkan'}</button>
         </div>
       </form>

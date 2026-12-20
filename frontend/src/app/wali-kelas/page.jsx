@@ -1,5 +1,8 @@
 'use client';
 
+import ToolbarAction from "@/components/common/ToolbarAction";
+import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
+
 import ModuleHeading from '@/components/common/ModuleHeading';
 import ModulePagination from '@/components/common/ModulePagination';
 import ModuleSearch from '@/components/common/ModuleSearch';
@@ -692,11 +695,10 @@ export default function WaliKelasPage() {
           />
         </div>
 
-        <div aria-label="Aksi wali kelas" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          <button type="button" data-module-action data-action-variant="soft" data-action-tone="info" disabled={!waliReady || savingWali || !selectedIds.length} onClick={openBulkEdit} data-tooltip="Edit Terpilih" aria-label="Edit Terpilih"><i aria-hidden="true" className="fa-solid fa-pen-to-square" /></button>
-          <button data-module-action data-action-variant="soft" data-action-tone="info"
+        <div data-toolbar-group aria-label="Aksi wali kelas" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info"
             type="button"
-            disabled={!waliReady || savingWali}
+            disabled={!waliReady || savingWali} blockedReason={toolbarBlockedReason([[!waliReady, "data"], [savingWali, "busy"]])}
             onClick={() => {
               editBaseline.current = { classes: serverClasses, scope: scopeKey };
               setAddingWali(true);
@@ -707,34 +709,35 @@ export default function WaliKelasPage() {
             aria-label="Tambah Penugasan Wali Kelas"
           >
             <i aria-hidden="true" className="fa-solid fa-plus" />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="danger"
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info"
             type="button"
-            disabled={!waliReady || savingWali || !selectedIds.length}
+            onClick={() => { importBaseline.current = { classes: serverClasses, scope: scopeKey }; setIsImportModalOpen(true); }}
+            disabled={!waliReady || savingWali} blockedReason={toolbarBlockedReason([[!waliReady, "data"], [savingWali, "busy"]])}
+            data-tooltip="Impor Excel Wali Kelas"
+            aria-label="Impor Excel Wali Kelas"
+          >
+            <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action type="button" data-module-action data-action-variant="soft" data-action-tone="info" disabled={!waliReady || savingWali || !selectedIds.length} blockedReason={toolbarBlockedReason([[!waliReady, "data"], [savingWali, "busy"], [!selectedIds.length, "selection"]])} onClick={openBulkEdit} data-tooltip="Edit Terpilih" aria-label="Edit Terpilih"><i aria-hidden="true" className="fa-solid fa-pen-to-square" /></ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success"
+            type="button"
+            onClick={handleExportWaliExcel}
+            disabled={!waliReady || exporting} blockedReason={toolbarBlockedReason([[!waliReady, "data"], [exporting, "busy"]])}
+            data-tooltip="Ekspor Excel"
+            aria-label="Ekspor Excel"
+          >
+            <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
+          </ToolbarAction>
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="danger"
+            type="button"
+            disabled={!waliReady || savingWali || !selectedIds.length} blockedReason={toolbarBlockedReason([[!waliReady, "data"], [savingWali, "busy"], [!selectedIds.length, "selection"]])}
             onClick={() => setConfirmBulkDelete(true)}
             data-tooltip={selectedIds.length ? `Hapus Terpilih (${selectedIds.length})` : 'Pilih data untuk dihapus'}
             aria-label="Hapus Terpilih"
           >
             <i aria-hidden="true" className="fa-solid fa-trash" />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="success"
-            type="button"
-            onClick={handleExportWaliExcel}
-            disabled={!waliReady || exporting}
-            data-tooltip="Ekspor Excel"
-            aria-label="Ekspor Excel"
-          >
-            <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
-          </button>
-          <button data-module-action data-action-variant="soft" data-action-tone="info"
-            type="button"
-            onClick={() => { importBaseline.current = { classes: serverClasses, scope: scopeKey }; setIsImportModalOpen(true); }}
-            disabled={!waliReady || savingWali}
-            data-tooltip="Impor Excel Wali Kelas"
-            aria-label="Impor Excel Wali Kelas"
-          >
-            <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
-          </button>
+          </ToolbarAction>
         </div>
       </div>
 
@@ -747,16 +750,16 @@ export default function WaliKelasPage() {
             <span>Hapus <strong>{selectedIds.length}</strong> penugasan wali kelas yang dipilih?</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button data-module-action data-action-variant="soft" data-action-tone="danger"
+            <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="danger"
               type="button"
-              disabled={savingWali}
+              disabled={savingWali} blockedReason={toolbarBlockedReason([[savingWali, "busy"]])}
               onClick={handleDeleteSelected}
               data-tooltip="Konfirmasi Hapus Terpilih"
               aria-label="Konfirmasi Hapus Terpilih"
             >
               <i aria-hidden="true" className="fa-solid fa-trash" />
-            </button>
-            <button data-module-action data-action-variant="soft" data-action-tone="neutral"
+            </ToolbarAction>
+            <button data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="neutral"
               type="button"
               onClick={() => setConfirmBulkDelete(false)}
               data-tooltip="Batal"
