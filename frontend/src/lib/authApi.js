@@ -884,9 +884,22 @@ export function endStudentMembership(id, classId, periodId) {
   );
 }
 
-export function readStudentMembershipHistory(periodId, signal) {
+export function readProgressionCandidates(periodId, classId, signal) {
+  return authRequest(`/siswa/perkembangan?periode_id=${encodeURIComponent(periodId)}&rombel_id=${encodeURIComponent(classId)}`, {signal, requiresSession:true});
+}
+export function readAlumni(options = {}, signal) {
+  const query = new URLSearchParams(); for(const [key,value] of Object.entries(options)) if(value !== "" && value != null) query.set(key,String(value));
+  return authRequest(`/alumni?${query}`,{signal,requiresSession:true});
+}
+export function readStudentTransferNote(studentId,classId,periodId,signal) {
+  return authRequest(`/siswa/${encodeURIComponent(studentId)}/perpindahan?periode_id=${encodeURIComponent(periodId)}&rombel_id=${encodeURIComponent(classId)}`,{signal,requiresSession:true});
+}
+
+export function readStudentMembershipHistory(periodId, signal, options = {}) {
+  const query = new URLSearchParams({ periode_id: String(periodId) });
+  for (const [key, value] of Object.entries(options)) if (value !== "" && value != null) query.set(key, String(value));
   return authRequest(
-    `/siswa/riwayat-keanggotaan?periode_id=${encodeURIComponent(periodId)}`,
+    `/siswa/riwayat-keanggotaan?${query}`,
     { signal, requiresSession: true },
   );
 }
@@ -942,6 +955,10 @@ export async function studentMutationOnce(kind, args, key, expectedAccountId) {
         `/siswa/${encodeURIComponent(args[0])}/keanggotaan?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`,
         { method: "DELETE", requiresSession: true, idempotencyKey, expectedAccountId },
       );
+  else if (kind === "perkembangan" && args.length === 4)
+    action = idempotencyKey => authRequest(`/siswa/${encodeURIComponent(args[0])}/perkembangan?rombel_id=${encodeURIComponent(args[1])}&periode_id=${encodeURIComponent(args[2])}`, {method:"POST",body:args[3],requiresSession:true,expectedAccountId,idempotencyKey});
+  else if (kind === "pembersihan" && args.length === 4)
+    action = (idempotencyKey) => authRequest(`/siswa/${encodeURIComponent(args[0])}/pembersihan`, { method: "POST", body: args[3], requiresSession: true, expectedAccountId, idempotencyKey });
   else if (kind === "impor-biodata" && args.length === 2)
     action = (idempotencyKey) =>
       authRequest(
@@ -960,7 +977,7 @@ export async function studentMutationOnce(kind, args, key, expectedAccountId) {
       const capability = await authRequest("/kapabilitas-operasi-siswa", {
         requiresSession: true,
       });
-      if (capability?.idempotensi_siswa !== 1 || (kind === "impor-biodata" && capability?.impor_baris_parsial !== 1))
+      if (capability?.idempotensi_siswa !== 1 || (kind === "perkembangan" && capability?.perkembangan_siswa !== 1) || (kind === "pembersihan" && capability?.pembersihan_siswa !== 1) || (kind === "impor-biodata" && capability?.impor_baris_parsial !== 1))
         throw new Error("Kemampuan tidak tersedia");
     } catch {
       const error = new Error(

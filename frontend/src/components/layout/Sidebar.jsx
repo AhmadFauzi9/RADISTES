@@ -40,6 +40,13 @@ export default function Sidebar({ collapsed }) {
           visible: isSuperAdmin,
         },
         {
+          key: "alumni",
+          title: "Alumni",
+          icon: "fa-user-graduate",
+          path: "/alumni",
+          visible: isSuperAdmin,
+        },
+        {
           key: "guru-mapel",
           title: "Guru Mapel",
           icon: "fa-chalkboard-user",

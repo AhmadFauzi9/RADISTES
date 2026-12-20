@@ -34,7 +34,8 @@ function environment(t){
       const key=new URL(url,'http://uji').searchParams.get('kunci');
       return Response.json({proses:state.record && (state.restricted?{...state.record,args:[],restricted:true}:state.record),local_final:state.final.has(key)});
     }
-    if(url.endsWith('kapabilitas-operasi-siswa'))return Response.json({idempotensi_siswa:1,impor_baris_parsial:1});
+    if(url.endsWith('kapabilitas-operasi-siswa'))return Response.json({idempotensi_siswa:1,impor_baris_parsial:1,pembersihan_siswa:1,perkembangan_siswa:1});
+    if(url.includes('/admin/operasi/'))return Response.json({status:'selesai',jenis:state.record?.kind==='perkembangan'?'siswa.perkembangan':'siswa.pembersihan',hasil:{ok:true}});
     if(url.includes('/operasi-edit-siswa/')){
       if(state.restricted)return Response.json({error:'Hak akses berubah'},{status:403});
       const key=url.split('/').at(-1);assert.ok(state.final.has(key));
@@ -115,4 +116,31 @@ test('pengulangan ke backend yang tidak mendukung pemulihan tidak menghapus kiri
   await assert.rejects(retryPendingStudentOperation(42),error=>error.status===404 && error.pendingStudent);
   assert.equal((await readPendingStudentOperation(42)).key,key);
   assert.equal(state.writes,0);
+});
+
+test('pembersihan dapat dilanjutkan dari perangkat lain dengan kunci dan cakupan yang sama',async t=>{
+  const state=environment(t);
+  const cleanup=[3,4,5,{rombel_id:4,periode_id:5,cakupan:'identitas',nis:'000001'}];
+  await assert.rejects(startStudentOperation(42,'pembersihan',cleanup));
+  const key=state.record.key;
+  globalThis.indexedDB=storage();
+  const pending=await readPendingStudentOperation(42);assert.equal(pending.kind,'pembersihan');assert.deepEqual(pending.args,cleanup);
+  state.blocked=false;await retryPendingStudentOperation(42);
+  assert.equal(state.writes,1);assert.equal(state.record,null);assert.ok(state.final.has(key));
+});
+
+test('pembersihan yang sudah commit dapat diperiksa tanpa menghapus dua kali',async t=>{
+  const state=environment(t);state.commitBeforeLoss=true;
+  await assert.rejects(startStudentOperation(42,'pembersihan',[3,4,5,{rombel_id:4,periode_id:5,cakupan:'keanggotaan',nis:'000001'}]));
+  assert.equal(state.writes,1);globalThis.indexedDB=storage();
+  assert.equal((await checkPendingStudentOperation(42)).jenis,'siswa.pembersihan');
+  assert.equal(state.writes,1);assert.equal(state.record,null);
+});
+
+test('kenaikan dapat dilanjutkan dari perangkat lain tanpa mengubah siswa tujuan',async t=>{
+  const state=environment(t);const body=[3,207,5,{jenis:'naik',tahun_tujuan_id:8,kelas_tujuan:'8B',nis:'0001'}];
+  await assert.rejects(startStudentOperation(42,'perkembangan',body));const key=state.record.key;globalThis.indexedDB=storage();const pending=await readPendingStudentOperation(42);assert.equal(pending.kind,'perkembangan');assert.deepEqual(pending.args,body);state.blocked=false;await retryPendingStudentOperation(42);assert.equal(state.writes,1);assert.ok(state.final.has(key));assert.equal(state.record,null);
+});
+test('hasil kelulusan yang sudah commit bisa diperiksa dari perangkat lain',async t=>{
+  const state=environment(t);state.commitBeforeLoss=true;await assert.rejects(startStudentOperation(42,'perkembangan',[3,207,5,{jenis:'lulus',tahun_tujuan_id:0,kelas_tujuan:'',nis:'0001'}]));globalThis.indexedDB=storage();assert.equal((await checkPendingStudentOperation(42)).jenis,'siswa.perkembangan');assert.equal(state.writes,1);assert.equal(state.record,null);
 });

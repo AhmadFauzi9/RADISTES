@@ -149,6 +149,16 @@ Kolom Kode menampilkan nomor kurikulum, terpisah dari kode internal akun. Daftar
 
 Untuk menonaktifkan akses guru, tekan ikon tempat sampah pada baris yang benar, pilih **Nonaktifkan akun dan akhiri penugasannya**, lalu konfirmasi. Sistem mencabut sesi dan menyimpan identitas, kontak, nilai, arsip serta pengaturan raport. Guru yang dinonaktifkan tidak lagi tampil pada daftar guru aktif. Pilihan **Hapus penugasan saja** hanya mengakhiri penugasan mapel periode aktif dan mempertahankan login; periksa nama dan username sebelum mengonfirmasi.
 
+### Dampak penonaktifan dan batas penghapusan identitas
+
+**Cakupan penonaktifan:** layanan mengakhiri semua penugasan mapel aktif guru tersebut lintas periode, bukan hanya periode yang sedang dibuka. Dalam transaksi yang sama, backend menghapus sesi, menonaktifkan akun, mengganti hash/salt sandi dan mengosongkan sandi terenkripsi untuk tampilan Admin. Catatan wajib disimpan bersama perubahan. Riwayat akademik tidak dengan sendirinya menghalangi penonaktifan.
+
+**Penugasan wali tetap tersimpan:** layanan tidak menghapus baris `penugasan_wali`. Akun nonaktif tidak dapat menggunakan relasi itu untuk masuk. Jika wali kelas harus diganti, Admin tetap perlu mengatur penugasannya. Aktivasi kembali tidak menghapus relasi wali lama; periksa kelas asuhnya sebelum guru menggunakan akun lagi.
+
+**Catatan API untuk pemeliharaan:** `DELETE /api/v1/guru/{id}` tanpa `beserta_penugasan=1` dan tanpa `permanen=1` masih mempunyai jalur penghapusan fisik identitas, khusus Superadmin. Layanan memeriksa penugasan wali, penugasan mapel aktif, draft/setoran nilai dan pengaturan wali. Jika pemeriksaan mengizinkan, layanan menghapus penugasan mapel tidak aktif, akun, kontak dan baris guru dalam transaksi; kendala relasi database tetap dapat menolak transaksi. Modal Guru Mapel menggunakan jalur penonaktifan untuk pilihan akun, sedangkan tombol **Hapus Permanen** pada Guru Nonaktif menghapus akun login. Jalur API ini bukan tombol untuk menghapus seluruh riwayat secara bebas.
+
+**Acuan peninjauan, 20 Desember 2026:** [controller guru](../../backend/controllers/siswa/guru.go), [layanan penghapusan](../../backend/services/teacher_delete.go), [pemetaan permintaan frontend](../../frontend/src/lib/authApi.js) dan [halaman Guru Mapel](../../frontend/src/app/guru-mapel/page.jsx), pada commit `96a35378`. Peninjauan dokumentasi ini tidak menjalankan ulang tes integrasi atau penghapusan pada database operasional.
+
 ## Guru Nonaktif
 
 Submenu **Guru Nonaktif** dibuka dari **Data Master → Guru Nonaktif** (tautan ini menampilkan halaman nonaktif pada menu Guru Mapel). Halaman mengambil akun dengan `aktif=FALSE` dari MySQL. Admin dapat memuat ulang daftar dan menekan **Aktifkan Kembali** setelah memeriksa identitas. Konfirmasi menjelaskan bahwa username dipertahankan dan sandi baru enam karakter dibuat otomatis, disimpan sebagai hash serta salinan terenkripsi untuk Admin. Sandi tidak kedaluwarsa saat logout; lihat melalui ikon mata pada Guru Mapel. Pengulangan proses yang sama tidak mengganti sandi lagi. Akun yang sudah aktif dan memiliki sandi tersedia juga tidak direset oleh aktivasi ulang. Akun yang telanjur diaktifkan oleh kode lama tanpa sandi tersimpan diperbaiki saat endpoint aktivasi dipanggil kembali. Penugasan mapel yang diakhiri tidak dipulihkan; periksa relasi wali kelas lama setelah aktivasi.

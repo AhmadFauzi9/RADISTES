@@ -202,6 +202,9 @@ func addStudentTx(ctx context.Context, tx *sql.Tx, input StudentInput, importing
 	} else if name != input.Name || (input.Gender != "" && gender != input.Gender) || (input.NISN != "" && (!existingNISN.Valid || existingNISN.String != input.NISN)) {
 		return studentInputError("NIS sudah terdaftar dengan identitas berbeda; periksa data siswa sebelum melanjutkan.")
 	}
+	if err = EnsureStudentNotAlumni(ctx, tx, studentID, input.Year); err != nil {
+		return err
+	}
 	var activeClass uint64
 	err = tx.QueryRowContext(ctx, "SELECT rombel_id FROM keanggotaan_rombel WHERE periode_id=? AND siswa_id=? AND aktif=TRUE FOR UPDATE", periodID, studentID).Scan(&activeClass)
 	if err == nil {

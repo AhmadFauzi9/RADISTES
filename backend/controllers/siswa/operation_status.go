@@ -15,7 +15,7 @@ import (
 // which ignores Idempotency-Key cannot accidentally receive a second write.
 func (c Controller) StudentOperationCapabilities(w http.ResponseWriter, _ *http.Request, _ models.Account) {
 	w.Header().Set("Cache-Control", "no-store")
-	helper.JSON(w, http.StatusOK, map[string]any{"idempotensi_leger_langsung": 1, "idempotensi_siswa": 1, "idempotensi_mapel": 1, "idempotensi_master": 1, "idempotensi_dkn": 1, "idempotensi_nilai": 1, "idempotensi_impor_siswa": 1, "idempotensi_pengaturan": 1, "idempotensi_guru": 1, "hapus_guru_dan_penugasan": 1, "impor_guru_parsial": 1, "impor_baris_parsial": 1, "akun_guru_nonaktif_v2": 1, "catatan_hapus_guru": 1})
+	helper.JSON(w, http.StatusOK, map[string]any{"idempotensi_leger_langsung": 1, "idempotensi_siswa": 1, "pembersihan_siswa": 1, "perkembangan_siswa": 1, "idempotensi_mapel": 1, "idempotensi_master": 1, "idempotensi_dkn": 1, "idempotensi_nilai": 1, "idempotensi_impor_siswa": 1, "idempotensi_pengaturan": 1, "idempotensi_guru": 1, "hapus_guru_dan_penugasan": 1, "impor_guru_parsial": 1, "impor_baris_parsial": 1, "akun_guru_nonaktif_v2": 1, "catatan_hapus_guru": 1})
 }
 
 func (c Controller) CancelStudentOperation(w http.ResponseWriter, r *http.Request, account models.Account) {

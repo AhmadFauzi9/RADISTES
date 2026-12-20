@@ -33,7 +33,9 @@ func (w *activityResponse) Unwrap() http.ResponseWriter { return w.ResponseWrite
 // Only known application routes are shared. Account, recovery and credential
 // endpoints are deliberately excluded, including reads and failed requests.
 var sharedAdminActivityRoutes = map[string]bool{
-	"GET /api/v1/guru": true, "POST /api/v1/guru": true, "PUT /api/v1/guru/{id}": true, "PATCH /api/v1/guru/{id}/aktifkan": true, "DELETE /api/v1/guru/{id}": true,
+	"POST /api/v1/siswa/{id}/perkembangan": true, "GET /api/v1/siswa/perkembangan": true, "GET /api/v1/alumni": true, "GET /api/v1/siswa/{id}/perpindahan": true,
+	"POST /api/v1/siswa/{id}/pembersihan": true,
+	"GET /api/v1/guru":                    true, "POST /api/v1/guru": true, "PUT /api/v1/guru/{id}": true, "PATCH /api/v1/guru/{id}/aktifkan": true, "DELETE /api/v1/guru/{id}": true,
 	"GET /api/v1/guru-mapel": true, "POST /api/v1/guru-mapel": true, "DELETE /api/v1/guru-mapel/{id}": true,
 	"GET /api/v1/mata-pelajaran": true, "PUT /api/v1/mata-pelajaran": true,
 	"GET /api/v1/pengaturan-raport": true, "PUT /api/v1/pengaturan-raport": true,

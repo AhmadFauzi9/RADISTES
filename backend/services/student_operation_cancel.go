@@ -68,7 +68,7 @@ func cancelStudentOperation(ctx context.Context, db *sql.DB, accountID uint64, k
 	}
 	if anonymous {
 		switch kind {
-		case "siswa.tambah", "siswa.akhiri", "siswa.impor_biodata", "siswa.edit", "siswa.biodata":
+		case "siswa.tambah", "siswa.akhiri", "siswa.pembersihan", "siswa.perkembangan", "siswa.impor_biodata", "siswa.edit", "siswa.biodata":
 		default:
 			return nil, studentInputError("Identitas proses bukan proses siswa.")
 		}
@@ -81,7 +81,7 @@ func cancelStudentOperation(ctx context.Context, db *sql.DB, accountID uint64, k
 		return map[string]any{"status": "ditutup"}, nil
 	}
 	switch kind {
-	case "siswa.tambah", "siswa.akhiri", "siswa.impor_biodata":
+	case "siswa.tambah", "siswa.akhiri", "siswa.pembersihan", "siswa.perkembangan", "siswa.impor_biodata":
 		if !account.Admin {
 			return nil, ErrGradeForbidden
 		}

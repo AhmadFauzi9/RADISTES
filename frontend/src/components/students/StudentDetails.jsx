@@ -1,6 +1,8 @@
 'use client';
 import { formatStudentBirth } from '@/lib/studentBiodata';
 import { recordBrowserActivity } from '@/lib/authApi';
+import { readStudentTransferNote } from '@/lib/authApi';
+import { useEffect, useState } from 'react';
 
 const fields = student => [
   ['Nama Lengkap', student.nama], ['NIS', student.nis], ['NISN', student.nisn],
@@ -30,9 +32,19 @@ export function printStudentBiodata(student, settings, showToast, isAdmin = fals
   printWindow.print();
 }
 
-export default function StudentDetails({ student, settings, onClose, showToast, isAdmin = false }) {
+export default function StudentDetails({ student, periodId, settings, onClose, showToast, isAdmin = false }) {
+  const [transfer,setTransfer]=useState(null),[transferError,setTransferError]=useState('');
+  const transferKey=`${student.id}:${student.classDbId}:${periodId}`;
+  useEffect(()=>{
+    const controller=new AbortController();setTransfer(null);setTransferError('');
+    if(!periodId||!student.classDbId)return()=>controller.abort();
+    readStudentTransferNote(student.id,student.classDbId,periodId,controller.signal).then(result=>{if(typeof result?.keterangan!=='string')throw Error('Status pindahan tidak lengkap.');if(!controller.signal.aborted)setTransfer({key:transferKey,note:result.keterangan});}).catch(error=>{if(!controller.signal.aborted)setTransferError(error.message);});
+    return()=>controller.abort();
+  },[transferKey]);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><section role="dialog" aria-modal="true" aria-labelledby="student-detail-title" className="module-panel w-full max-w-lg space-y-4 text-xs">
     <h2 id="student-detail-title" className="text-base font-black text-slate-800">Detail Biodata Siswa</h2>
+    {student.tahun_lulus&&<p className="rounded-xl border border-brand-200 bg-brand-50 p-3 font-semibold text-brand-700">Alumni {student.tahun_lulus}</p>}
+    {periodId&&student.classDbId&&<div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600">{transferError?<p role="alert" className="text-rose-700">Status pindahan tidak dapat dimuat: {transferError}</p>:transfer?.key!==transferKey?'Memuat status rombel...':transfer.note||'Tidak ada catatan pindahan pada periode ini.'}</div>}
     <dl className="divide-y divide-slate-100">{fields(student).map(([label,value])=><div key={label} className="grid grid-cols-[40%_1fr] gap-2 py-2"><dt className="font-semibold text-slate-600">{label}</dt><dd className="break-words text-slate-900">{value || '–'}</dd></div>)}</dl>
     <div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" onClick={onClose}>Tutup</button><button type="button" onClick={()=>printStudentBiodata(student,settings,showToast,isAdmin)} className="rounded-xl bg-brand-600 px-3 py-2 font-bold text-white">Cetak Biodata</button></div>
   </section></div>;

@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS perkembangan_siswa (
+    siswa_id BIGINT UNSIGNED NOT NULL,
+    tahun_asal_id BIGINT UNSIGNED NOT NULL,
+    periode_asal_id BIGINT UNSIGNED NOT NULL,
+    rombel_asal_id BIGINT UNSIGNED NOT NULL,
+    jenis ENUM('naik','lulus') NOT NULL,
+    tahun_tujuan_id BIGINT UNSIGNED NULL,
+    periode_tujuan_id BIGINT UNSIGNED NULL,
+    rombel_tujuan_id BIGINT UNSIGNED NULL,
+    diproses_oleh BIGINT UNSIGNED NULL,
+    diproses_pada DATETIME(6) NOT NULL,
+    PRIMARY KEY (siswa_id,tahun_asal_id),
+    INDEX idx_alumni (jenis,tahun_asal_id,siswa_id),
+    FOREIGN KEY (siswa_id) REFERENCES siswa(id),
+    FOREIGN KEY (tahun_asal_id) REFERENCES tahun_ajaran(id),
+    FOREIGN KEY (periode_asal_id) REFERENCES periode_penilaian(id),
+    FOREIGN KEY (rombel_asal_id) REFERENCES rombel(id),
+    FOREIGN KEY (tahun_tujuan_id) REFERENCES tahun_ajaran(id),
+    FOREIGN KEY (periode_tujuan_id) REFERENCES periode_penilaian(id),
+    FOREIGN KEY (rombel_tujuan_id) REFERENCES rombel(id),
+    FOREIGN KEY (diproses_oleh) REFERENCES akun(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

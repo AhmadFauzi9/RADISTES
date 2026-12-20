@@ -14,7 +14,7 @@ import {
 const databaseName = "radister-student-pending-v1";
 const storeName = "operations";
 const channelName = "radister-student-pending-v1";
-const kinds = new Set(["tambah", "edit", "biodata", "akhiri", "impor-biodata"]);
+const kinds = new Set(["tambah", "edit", "biodata", "akhiri", "pembersihan", "perkembangan", "impor-biodata"]);
 
 function notifyPendingChange(accountId) {
   if (typeof BroadcastChannel === "undefined") return;
@@ -200,6 +200,8 @@ export async function checkPendingStudentOperation(accountId) {
   const expectedKind = {
     tambah: "siswa.tambah",
     akhiri: "siswa.akhiri",
+    pembersihan: "siswa.pembersihan",
+    perkembangan: "siswa.perkembangan",
     "impor-biodata": "siswa.impor_biodata",
     edit: "siswa.perubahan",
     biodata: "siswa.perubahan",
@@ -231,6 +233,8 @@ async function cancelPendingStudentOperationInternal(accountId) {
   const expectedKind = {
     tambah: "siswa.tambah",
     akhiri: "siswa.akhiri",
+    pembersihan: "siswa.pembersihan",
+    perkembangan: "siswa.perkembangan",
     "impor-biodata": "siswa.impor_biodata",
     edit: "siswa.edit",
     biodata: "siswa.biodata",

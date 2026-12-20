@@ -33,6 +33,10 @@ func studentRecoveryKind(kind string) string {
 		return "siswa.biodata"
 	case "akhiri":
 		return "siswa.akhiri"
+	case "pembersihan":
+		return "siswa.pembersihan"
+	case "perkembangan":
+		return "siswa.perkembangan"
 	case "impor-biodata":
 		return "siswa.impor_biodata"
 	}
@@ -93,6 +97,26 @@ func authorizeStudentRecovery(ctx context.Context, tx *sql.Tx, a models.Account,
 		if json.Unmarshal(r.Args[i], &ids[i]) != nil || ids[i] == 0 {
 			return studentInputError("ID siswa, kelas, atau periode tidak valid.")
 		}
+	}
+	if r.Kind == "pembersihan" {
+		var input StudentCleanupInput
+		if json.Unmarshal(r.Args[3], &input) != nil || input.ClassID != ids[1] || input.PeriodID != ids[2] || input.NIS == "" || (input.Scope != "keanggotaan" && input.Scope != "identitas") {
+			return studentInputError("Cakupan pembersihan tidak valid.")
+		}
+		if !a.Admin {
+			return ErrGradeForbidden
+		}
+		return nil
+	}
+	if r.Kind == "perkembangan" {
+		var input StudentProgressionInput
+		if json.Unmarshal(r.Args[3], &input) != nil || input.NIS == "" || (input.Mode != "naik" && input.Mode != "lulus") {
+			return studentInputError("Isi kenaikan kelas tidak valid.")
+		}
+		if !a.Admin {
+			return ErrGradeForbidden
+		}
+		return nil
 	}
 	if r.Kind == "edit" {
 		var input struct {
@@ -203,7 +227,7 @@ func finalStudentRecovery(ctx context.Context, tx *sql.Tx, id uint64, key string
 	if err != nil {
 		return false, err
 	}
-	valid := kind == "siswa.dibatalkan" || kind == "siswa.tambah" || kind == "siswa.akhiri" || kind == "siswa.edit" || kind == "siswa.biodata" || kind == "siswa.impor_biodata"
+	valid := kind == "siswa.dibatalkan" || kind == "siswa.tambah" || kind == "siswa.akhiri" || kind == "siswa.pembersihan" || kind == "siswa.perkembangan" || kind == "siswa.edit" || kind == "siswa.biodata" || kind == "siswa.impor_biodata"
 	return valid && json.Valid(raw), nil
 }
 

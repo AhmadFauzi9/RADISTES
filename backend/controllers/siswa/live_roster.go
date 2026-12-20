@@ -41,10 +41,12 @@ func (c Controller) StudentUpdates(w http.ResponseWriter, r *http.Request, a mod
 	 COALESCE(h.nama,s.nama),COALESCE(h.lp,s.lp,''),COALESCE(h.keterangan,s.keterangan),
 	 COALESCE(h.tempat_lahir,s.tempat_lahir),DATE_FORMAT(CASE WHEN h.siswa_id IS NOT NULL THEN h.tanggal_lahir ELSE s.tanggal_lahir END,'%Y-%m-%d'),
 	 COALESCE(h.nama_orang_tua,s.nama_orang_tua),k.rombel_id,r.kode,
-	 COALESCE(l.terkunci,FALSE) AND h.siswa_id IS NULL
+	 COALESCE(l.terkunci,FALSE) AND h.siswa_id IS NULL,COALESCE(j.jenis,''),COALESCE(rt.kode,'')
 	 FROM keanggotaan_rombel k JOIN siswa s ON s.id=k.siswa_id
 	 JOIN rombel r ON r.id=k.rombel_id
 	 JOIN periode_penilaian p ON p.id=k.periode_id AND p.tahun_ajaran_id=r.tahun_ajaran_id
+	 LEFT JOIN perkembangan_siswa j ON j.siswa_id=k.siswa_id AND j.tahun_asal_id=p.tahun_ajaran_id
+	 LEFT JOIN rombel rt ON rt.id=j.rombel_tujuan_id
 	 LEFT JOIN kunci_leger l ON l.periode_id=k.periode_id AND l.rombel_id=k.rombel_id AND l.terkunci=TRUE
 	 LEFT JOIN identitas_siswa_terkunci h ON h.periode_id=k.periode_id AND h.rombel_id=k.rombel_id AND h.siswa_id=k.siswa_id AND l.terkunci=TRUE
 	 WHERE k.periode_id=? AND k.aktif=TRUE AND (? OR EXISTS(SELECT 1 FROM penugasan_wali pw WHERE pw.periode_id=k.periode_id AND pw.rombel_id=k.rombel_id AND pw.guru_id=? AND (SELECT COUNT(*) FROM penugasan_wali x WHERE x.periode_id=pw.periode_id AND x.guru_id=pw.guru_id)=1))
@@ -56,14 +58,16 @@ func (c Controller) StudentUpdates(w http.ResponseWriter, r *http.Request, a mod
 	defer rows.Close()
 	type item struct {
 		models.Student
-		ClassID uint64 `json:"rombel_id"`
-		Class   string `json:"rombel"`
+		ClassID     uint64 `json:"rombel_id"`
+		Class       string `json:"rombel"`
+		Progression string `json:"status_tahun"`
+		TargetClass string `json:"kelas_berikut"`
 	}
 	students := []item{}
 	for rows.Next() {
 		var s item
 		var missing bool
-		if err = rows.Scan(&s.ID, &s.NIS, &s.NISN, &s.Nama, &s.LP, &s.Keterangan, &s.TempatLahir, &s.TanggalLahir, &s.NamaOrangTua, &s.ClassID, &s.Class, &missing); err != nil {
+		if err = rows.Scan(&s.ID, &s.NIS, &s.NISN, &s.Nama, &s.LP, &s.Keterangan, &s.TempatLahir, &s.TanggalLahir, &s.NamaOrangTua, &s.ClassID, &s.Class, &missing, &s.Progression, &s.TargetClass); err != nil {
 			helper.InternalError(w, "baca pembaruan siswa", err)
 			return
 		}

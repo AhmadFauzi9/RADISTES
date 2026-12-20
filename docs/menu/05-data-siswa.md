@@ -46,12 +46,13 @@ Jika daftar siswa atau master gagal dimuat, atau periode belum tersedia, ringkas
 | **Edit Terpilih** | Admin dan Wali membuka tabel isian untuk siswa yang dipilih. Admin dapat mengubah nama, jenis kelamin, keterangan dan biodata; Wali hanya biodata. Klik **Simpan Perubahan** untuk mengirim setiap siswa secara berurutan, termasuk pada kelas yang Legernya terkunci. Baris yang belum berhasil tetap terpilih dan tampil dalam formulir. |
 | **Hapus Terpilih** | Admin memilih siswa lalu menyetujui konfirmasi untuk mengakhiri keanggotaan periode aktif satu per satu. Baris terkunci atau ditolak tidak diakhiri. Identitas dan riwayat tidak dihapus. Jika hasil satu permintaan belum pasti, baris berikutnya tidak dikirim. |
 | **Unduh Excel** | Admin dan Wali mengunduh siswa terpilih; jika tidak ada yang dipilih, file berisi semua hasil filter, bukan hanya halaman tabel. File berisi identitas dan biodata yang tersedia; pilihan username/password siswa belum tersedia. |
-| **Riwayat** | Admin membuka riwayat keanggotaan tidak aktif dan pengaktifan kembali pada periode terpilih. **Tutup** menutup daftar. |
+| **Naik Kelas & Kelulusan** | Admin memilih rombel asal pada tahun/semester yang sedang dibuka, memeriksa siswa terpilih, lalu memproses kenaikan ke tahun berikutnya atau menetapkan kelas 9 menjadi Alumni. Konfirmasi menyebut jumlah siswa dan tujuannya. |
 | **Impor Siswa** / **Tambah Siswa** | Admin membuka impor keanggotaan atau formulir penambahan satu siswa. Setelah mengisi formulir pilih **Simpan Siswa**; **Batal** menutup tanpa mengirim. |
 | **Impor Biodata Excel** | Admin membuka impor untuk melengkapi siswa yang sudah terdaftar. **Unduh Template Biodata** membuat template; pilih file lalu **Impor Biodata**, atau **Batal**. Rincian perbedaan kedua impor ada di bawah. |
 | **Lihat Biodata** / **Cetak Biodata** | Admin dan Wali membuka detail siswa atau jendela cetak biodata. Detail juga menyediakan **Cetak Biodata** dan **Tutup**; pencetakan memerlukan izin pop-up browser. |
 | **Edit Siswa** / **Edit Biodata** | Membuka formulir satu siswa sesuai peran. **Simpan** mengirim perubahan; **Batal** atau tombol tutup menutup formulir tanpa mengirim. |
 | **Hapus Siswa** | Admin memunculkan tombol konfirmasi pada baris. Konfirmasi mengakhiri keanggotaan periode; tombol batal membatalkan pilihan hapus. |
+| **Bersihkan Salah Input** (ikon sapu pada baris) | Admin membuka modal pembersihan permanen, memilih keanggotaan saja atau identitas beserta keanggotaan, lalu mengetik NIS untuk konfirmasi. **Hapus Permanen** mengirim pemeriksaan dan penghapusan dalam satu transaksi; **Batal** menutup tanpa perubahan. |
 
 Pada modal impor siswa, **Unduh Template** membuat template; setelah memilih file, **Impor Siswa** mengirim data. Baris yang gagal ditampilkan untuk diperbaiki dan dikirim ulang, sedangkan **Tutup** menutup modal. Tombol dan alur baru di atas diperiksa terhadap kode; pengujian interaktif browser dan cetak masih diperlukan.
 
@@ -113,13 +114,60 @@ Jika siswa sudah tidak ada pada kelas/periode asal, isian modal dipertahankan de
 
 Jika salinan identitas siswa pada Leger terkunci hilang, server menolak pembacaan daftar rombel dan koreksi identitas atau biodata siswa tersebut; perubahan tidak disimpan. Admin perlu memeriksa integritas database dan cadangan; membuka lalu mengunci ulang mengambil identitas terbaru dan tidak memulihkan identitas historis yang hilang.
 
+## Naik kelas dan kelulusan
+
+1. Pastikan tahun ajaran dan semester asal yang ditampilkan pada Data Siswa sudah benar. Siapkan tahun ajaran berikutnya serta kelas tujuan melalui **Kelas & Tahun Ajaran**.
+2. Klik ikon topi wisuda **Naik Kelas & Kelulusan** pada toolbar, lalu pilih kelas asal. Daftar asal dibaca dari rombel periode tersebut, bukan dari ID Master Kelas.
+3. Siswa yang belum diproses dicentang secara bawaan. Hapus centang pada siswa yang belum naik atau belum lulus. Siswa yang sudah diproses ditandai dan tidak dicentang ulang otomatis.
+4. Untuk kelas 7 atau 8, pilih rombel tujuan satu tingkat lebih tinggi. Contoh: **7A → 8B** atau **8A → 9A**. Tahun tujuan harus tahun berikutnya dari master; periode tujuan adalah **STS ganjil**. Jika bagian yang sama tersedia, modal menawarkan bagian tersebut sebagai pilihan awal.
+5. Tekan **Proses Naik Kelas**, periksa jumlah siswa serta tujuan pada konfirmasi, lalu lanjutkan. **Batal** pada konfirmasi atau **Tutup** pada modal tidak mengirim perubahan baru.
+6. Untuk kelas 9, modal menampilkan **Tetapkan Alumni**, tanpa kelas/tahun tujuan. Periksa siswa yang benar-benar lulus dan konfirmasikan. Daftar hasilnya tersedia pada **Data Master → Alumni**.
+
+Identitas siswa dan biodata tetap menggunakan siswa yang sama. Kenaikan menambah keanggotaan pada semester ganjil tahun tujuan; tidak menyalin nilai, tidak menulis ulang arsip, dan tidak mengubah tahun ajaran aktif atau pengaturan raport. Keanggotaan asal tetap dipertahankan supaya daftar dan raport tahun lama bisa dibaca. Data Siswa tahun asal menampilkan badge **Naik ke 8B** atau **Alumni** sesuai hasil; pada tahun tujuan hanya siswa yang memang didaftarkan ke sana yang muncul.
+
+**Pemeriksaan:** hanya Admin dapat memproses. Server memeriksa NIS, keanggotaan asal aktif, tingkat 7→8 atau 8→9, tahun berikutnya, keberadaan master tujuan, kunci Leger tujuan, dan keanggotaan tujuan yang mungkin sudah ada. Kunci Leger asal tidak diubah atau dibuka karena nilai dan keanggotaan asal tidak ditulis ulang. Siswa yang sudah diproses dengan tujuan berbeda ditolak. Siswa yang sudah alumni tidak dapat dinaikkan lagi. Kelulusan hanya untuk kelas 9 dan ditolak jika masih ada keanggotaan aktif pada tahun sesudah kelulusan.
+
+**Hasil sebagian dan pemulihan:** transaksi disimpan per siswa. Yang berhasil tetap tersimpan dan dikeluarkan dari pilihan; yang gagal tetap dipilih dengan alasan pada barisnya. Siswa yang sengaja tidak dicentang tidak ikut diproses atau dicentang ulang setelah simpan. Jika hasil satu permintaan belum pasti, siswa berikutnya tidak dikirim. Tutup modal dan gunakan panel pemulihan Data Siswa dengan akun yang sama. ID serta isi proses disimpan di server/browser dan diulang tanpa membuat keanggotaan atau catatan kelulusan ganda. Pemeriksaan hasil tetap tersedia dari perangkat lain setelah catatan diterima server. Hanya proses siswa yang sedang tertunda yang dipulihkan; daftar siswa yang belum dikirim perlu dipilih lagi.
+
+Selama pengiriman, modal penyimpanan bersama menahan navigasi aplikasi dan tombol modal menunggu rangkaian selesai. Konfirmasi kehadiran Wali tetap mengikuti mekanisme Data Siswa. Hasil kenaikan/kelulusan juga ikut dalam sidik pembaruan daftar siswa agar badge dari sesi lain dapat dimuat ulang.
+
+Sumber: [modal](../../frontend/src/components/students/StudentProgressionModal.jsx), [controller](../../backend/controllers/siswa/progression.go), [layanan](../../backend/services/student_progression.go), [pembaruan daftar](../../backend/controllers/siswa/live_roster.go), [skema](../../backend/migrations/049_perkembangan_siswa.sql). Alur Alumni dijelaskan pada [panduan Alumni](16-alumni.md).
+
 ## Keluarkan siswa dari periode
 
-Admin dapat menekan ikon hapus lalu tombol konfirmasi pada baris siswa. Tindakan ini **mengakhiri keanggotaan pada rombel dan periode yang sedang dipilih**, bukan menghapus identitas siswa dari MySQL. Baris keanggotaan tetap disimpan dalam keadaan tidak aktif. Tombol **Riwayat** menampilkan pengakhiran serta status pengaktifan kembali pada periode tersebut. Waktu pengakhiran data lama yang sudah tidak aktif sebelum fitur riwayat dibuat ditampilkan sebagai tidak tercatat.
+Admin dapat menekan ikon hapus lalu tombol konfirmasi pada baris siswa. Tindakan ini **mengakhiri keanggotaan pada rombel dan periode yang sedang dipilih**, bukan menghapus identitas siswa dari MySQL. Baris keanggotaan tetap disimpan dalam keadaan tidak aktif. Catatan pengakhiran dan pengaktifan kembali disimpan secara internal untuk menjaga data lama serta membantu keterangan pindahan. Tidak ada halaman atau modal khusus riwayat keanggotaan pada alur pengguna yang terbaru.
 
-Jika riwayat gagal dimuat atau periode STS belum tersedia, modal menampilkan pesan tidak tersedia; keadaan ini tidak berarti riwayat kosong. Tutup dan buka kembali setelah memeriksa periode atau koneksi. Modal ditutup jika akun atau periode berubah, dan permintaan lama dibatalkan.
+**Pencatatan kejadian:** pengakhiran hanya menambah satu baris `riwayat_keanggotaan` jika status keanggotaan benar-benar berubah dari aktif menjadi tidak aktif. Mengulang pengakhiran pada keanggotaan yang sudah tidak aktif tidak menambah kejadian. Menambahkan kembali siswa ke kelas dan periode yang sama mengaktifkan hubungan lama serta menandai waktu pengaktifan kembali pada riwayat yang belum ditandai. Jika kemudian dikeluarkan lagi, tercatat kejadian pengakhiran baru, bukan salinan biodata siswa.
 
-**Keputusan pemilik:** bedakan riwayat yang berhasil dimuat dan memang kosong dari riwayat yang tidak tersedia karena gagal dimuat atau periode belum tersedia. Jika modal ditutup atau akun/periode berubah, permintaan lama dibatalkan agar hasilnya tidak menggantikan konteks baru.
+**Status pindahan pada detail siswa:** buka ikon mata **Lihat Biodata**. Jika terdapat catatan pengakhiran dari rombel lain pada periode yang sama, detail menampilkan keterangan sederhana, misalnya **Pindahan dari 7A**. Jika kembali dari 7B ke 7A, keterangan mengikuti rombel asal terakhir, yaitu **Pindahan dari 7B**. Informasi ini dibaca dari catatan tersimpan, bukan diperkirakan dari nama atau nomor kelas. Kenaikan tahun ajaran bukan perpindahan rombel pada periode yang sama.
+
+Admin dan Wali yang saat ini bertugas dapat membaca status tersebut. Jika pembacaan gagal, tampilkan galat; jika tidak ada catatan, tampilkan keterangan tidak ada catatan pindahan pada periode itu. Halaman detail tidak menampilkan tabel seluruh perjalanan rombel.
+
+### Pembersihan permanen data salah input
+
+1. Login sebagai Admin, buka **Data Siswa**, dan pastikan tahun ajaran/semester benar.
+2. Tekan ikon sapu **Bersihkan Salah Input** pada baris siswa yang tampil. Jika data salah input sudah dikeluarkan, tambahkan kembali NIS yang sama ke kelas/periode yang sama terlebih dahulu, lalu bersihkan setelah memastikan identitasnya benar.
+3. Periksa nama, NIS, kelas dan periode pada modal. Pilih salah satu cakupan:
+   - **Keanggotaan kelas/periode ini saja:** menghapus fisik hubungan keanggotaan yang salah beserta kejadian keluar/aktif kembali pada konteks tersebut. Identitas siswa serta data kelas/periode lain tetap disimpan.
+   - **Identitas siswa dan keanggotaan ini:** menghapus hubungan tersebut lalu identitas siswa. Server menolak jika masih ada keanggotaan lain, termasuk yang tidak aktif, atau rujukan akademik lain.
+4. Ketik NIS persis seperti yang ditampilkan, lalu tekan **Hapus Permanen**. Mengganti cakupan mengosongkan konfirmasi NIS agar pilihan diperiksa kembali. **Batal** menutup tanpa menghapus.
+5. Sistem memeriksa kehadiran Wali sesuai alur Data Siswa. Saat permintaan berjalan, modal penyimpanan bersama menahan navigasi aplikasi dan modal pembersihan menahan pengiriman/penutupan.
+6. Setelah berhasil, daftar siswa dimuat ulang. Penghapusan fisik tidak mempunyai tombol pemulihan.
+
+**Pemeriksaan backend:** `POST /api/v1/siswa/{id}/pembersihan` menerima `rombel_id`, `periode_id`, `cakupan` (`keanggotaan` atau `identitas`) dan `nis`, dengan `Idempotency-Key`. Server memeriksa ulang kewenangan akun aktif, NIS, keanggotaan serta kunci Leger. Baris kelas dan siswa dikunci dalam transaksi yang sama dengan pemeriksaan ketergantungan dan penghapusan.
+
+Penghapusan ditolak jika ada nilai Leger (termasuk baris tanpa nilai), draft nilai, riwayat setoran, data pendukung raport, salinan identitas Leger terkunci, arsip terkait, atau rujukan kenaikan kelas/kelulusan. Pesan menyebut NIS, kelas, tahun/semester dan jenis penghalangnya. Contoh: **“NIS 000001 · Kelas 7A · 2097/2098 GANJIL: tidak dapat dihapus permanen karena mempunyai nilai Leger, arsip raport.”** Penolakan tidak menghapus sebagian data. Pembukaan kembali kunci Leger tidak otomatis menghapus ketergantungan tersebut.
+
+Pembersihan ditujukan untuk salah input; siswa keluar atau pindah tetap memakai **Hapus Siswa** yang mengakhiri keanggotaan. Tidak ada penghapusan otomatis berdasarkan umur riwayat. Arsip dan data periode lain tidak ikut dibersihkan.
+
+**Koneksi terputus:** pembersihan menggunakan pemulihan siswa yang sama, termasuk catatan server dan browser milik akun pemroses. Tutup modal pembersihan untuk menggunakan panel **Periksa hasil proses**, **Lanjutkan proses yang sama**, atau **Tutup proses**. Pengulangan menggunakan ID dan cakupan semula; hasil yang sudah tersimpan tetap dapat diperiksa setelah identitas siswa terhapus. Pemeriksaan ketergantungan diulang jika transaksi sebelumnya belum tersimpan. Penutupan proses tidak membatalkan penghapusan yang sudah tersimpan. Backend lama tanpa kapabilitas `pembersihan_siswa` ditolak sebelum kiriman penghapusan.
+
+Tindakan pembersihan dicatat melalui pencatatan aktivitas Admin pada rute aplikasi, tanpa menyalin biodata atau isi permintaan ke log aktivitas.
+
+**Bukti, 20 Desember 2026:** [controller riwayat/pembersihan](../../backend/controllers/siswa/membership_history.go), [layanan pembersihan](../../backend/services/student_cleanup.go), [uji MariaDB](../../backend/controllers/siswa/membership_cleanup_test.go), [modal pembersihan](../../frontend/src/components/students/StudentCleanupModal.jsx), [tes API](../../frontend/tests/student-cleanup-api.test.mjs) dan [tes pemulihan](../../frontend/tests/student-server-recovery.test.mjs).
+
+Uji MariaDB pembersihan menggunakan database dummy terpisah dan lulus untuk kedua cakupan penghapusan, ketergantungan akademik, periode lain, NIS berubah, Leger terkunci, pengulangan, pembacaan hasil dan perubahan bersamaan. API riwayat lama tetap mempunyai pengujian ringkasan/detail untuk kompatibilitas; modal riwayat telah diganti sesuai keputusan pemilik. Uji ini tidak menggunakan data sekolah.
+
 
 Untuk perpindahan dalam satu periode, akhiri keanggotaan rombel asal dan tambahkan siswa dengan identitas yang sama ke rombel tujuan. Nilai dan data pendukung tetap terkait rombel asal, tidak disalin otomatis ke rombel tujuan. Pastikan guru dan wali memeriksa serta melengkapi nilai di rombel tujuan. Jika kembali ke rombel asal dalam periode yang sama, keanggotaan lama diaktifkan kembali; data asal yang masih tersimpan dapat terlihat kembali. Prosedur ini belum menerbitkan atau mengarsipkan raport resmi.
 
@@ -132,3 +180,11 @@ Jika raport sudah diterbitkan sebelum perpindahan, versi yang tersimpan tetap te
 - [Uji MariaDB](../../backend/services/student_management_integration_test.go) menggunakan database uji terpisah untuk NIS dengan nol, pemeriksaan akses, pembatalan impor biodata, impor parsial, nilai dan retensi keanggotaan. Uji ini tidak membuktikan seluruh interaksi browser telah diperiksa.
 
 **Peringatan Wali aktif:** sebelum Admin menyimpan edit siswa atau mengulang proses siswa yang belum pasti, aplikasi memeriksa kelas dan periode yang terdampak. Jika Wali aktif, Batal menghentikan kiriman dan Tetap Lanjutkan mengizinkan perubahan. Pemulihan memeriksa periode proses semula. Jika pemeriksaan status gagal, aplikasi memperingatkan bahwa status tidak tersedia. Uji Chrome terhubung membuktikan edit siswa dan pengulangan ditahan saat peringatan dibatalkan.
+
+## Bukti kenaikan kelas, Alumni dan status pindahan
+
+Pada 20 Desember 2026, [uji MariaDB](../../backend/controllers/siswa/progression_test.go) pada database dummy kosong terpisah lulus untuk 7→8, 8→9, rombel tujuan berbeda, pengulangan tanpa duplikasi, siswa tidak dipilih, perlindungan nilai/keanggotaan lama, tujuan tanpa nilai salinan, master/tahun/tingkat yang tidak valid, pemeriksaan role, Alumni, penolakan pendaftaran ulang alumni, perlindungan identitas alumni, keanggotaan masa depan, pagination/filter alumni, badge status tahun, serta perpindahan 7A→7B→7A dan akses Wali.
+
+Seluruh **398 tes frontend** lulus, termasuk [API perkembangan siswa](../../frontend/tests/student-progression-api.test.mjs) dan pemulihan lintas perangkat. Uji Chrome headless dengan komponen terisolasi/API tiruan lulus untuk penggunaan ID rombel aktual, memilih sebagian siswa, memilih rombel tujuan, mempertahankan siswa yang tidak dicentang, kelulusan khusus kelas 9, penahanan selama proses, daftar/pagination/filter/detail Alumni, serta keterangan pindahan. Pengujian ini bukan klaim seluruh aplikasi operasional telah diuji di browser. Tidak menjalankan `pnpm build` atau menggunakan data sekolah.
+
+Jalankan ulang backend dengan `go run .` untuk menerapkan migrasi 049 serta endpoint baru. Migrasi menambah tabel perkembangan siswa dan tidak memindahkan, meluluskan, atau menghapus siswa secara otomatis.

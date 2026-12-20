@@ -3,6 +3,9 @@ package middleware
 import "testing"
 
 func TestSharedAdminActivityExcludesPersonalSecurity(t *testing.T) {
+	if !sharedAdminActivityRoutes["POST /api/v1/siswa/{id}/pembersihan"] {
+		t.Fatal("student cleanup route must be audited")
+	}
 	for _, pattern := range []string{"PUT /api/v1/me/password", "POST /api/v1/me/recovery/backup", "GET /api/v1/me/aktivitas", "POST /api/v1/auth/recovery/reset", "POST /api/v1/akun-guru/{kode}/password-sementara"} {
 		if sharedAdminActivityRoutes[pattern] {
 			t.Errorf("personal security route shared: %s", pattern)

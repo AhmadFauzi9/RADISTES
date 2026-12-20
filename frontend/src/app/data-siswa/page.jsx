@@ -5,6 +5,8 @@ import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
 
 import ModuleHeading from "@/components/common/ModuleHeading";
 import StudentAddMenu from "@/components/students/StudentAddMenu";
+import StudentCleanupModal from "@/components/students/StudentCleanupModal";
+import StudentProgressionModal from "@/components/students/StudentProgressionModal";
 import ModuleSearch from "@/components/common/ModuleSearch";
 import ModulePagination from "@/components/common/ModulePagination";
 import ImportStudentBiodataModal from "@/components/import/ImportStudentBiodataModal";
@@ -30,7 +32,6 @@ import {
   readWaliPeriods,
   readWaliClasses,
   readStudentUpdates,
-  readStudentMembershipHistory,
   readWaliPresence,
   recordBrowserActivity,
 } from "@/lib/authApi";
@@ -80,11 +81,8 @@ export default function DataSiswaPage() {
   const [rosterVersion, setRosterVersion] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [studentImportOpen, setStudentImportOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [history, setHistory] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState("");
-  const historyRequest = useRef(null);
+  const [progressionOpen, setProgressionOpen] = useState(false);
+  const [cleanupStudent, setCleanupStudent] = useState(null);
   const [saving, setSaving] = useState(false);
   const [writeUncertain, setWriteUncertain] = useState(true);
   const [pendingStudent, setPendingStudent] = useState(null);
@@ -270,13 +268,12 @@ export default function DataSiswaPage() {
   });
 
   useEffect(() => {
-    setHistoryOpen(false);
+    setProgressionOpen(false);
     setEditing(null);
     setSelected([]);
     setBulkEdit(false);
     setDetail(null);
-    historyRequest.current?.abort();
-    return () => historyRequest.current?.abort();
+    setCleanupStudent(null);
   }, [currentUser?.id, schoolSettings.tahunAjaran, schoolSettings.semester]);
 
   useEffect(() => {
@@ -757,35 +754,58 @@ export default function DataSiswaPage() {
     refreshStudentRoster();
   };
 
-  const openHistory = async () => {
-    historyRequest.current?.abort();
-    setHistoryOpen(true);
-    setHistory([]);
-    setHistoryError("");
-    if (!periodId) {
-      setHistoryLoading(false);
-      setHistoryError("Periode STS belum tersedia.");
-      return;
-    }
-    const controller = new AbortController();
-    historyRequest.current = controller;
-    setHistoryLoading(true);
-    try {
-      const result = await readStudentMembershipHistory(
-        periodId,
-        controller.signal,
-      );
-      if (!controller.signal.aborted) setHistory(result.riwayat);
-    } catch (error) {
-      if (!controller.signal.aborted) setHistoryError(error.message);
-    } finally {
-      if (!controller.signal.aborted) setHistoryLoading(false);
-    }
+  const openProgression = () => setProgressionOpen(true);
+  const processProgression = async (students, sourceClass, target) => {
+    if (saving || writeUncertain || loading || loadError) throw Error("Selesaikan pemulihan atau muat ulang data sebelum memproses siswa.");
+    const origin = actionScope.current;
+    const confirmed = await dialog.open({title:target.jenis==='lulus'?'Tetapkan Alumni':'Konfirmasi Naik Kelas',message:target.jenis==='lulus'?`Tetapkan ${students.length} siswa kelas ${sourceClass.id} sebagai Alumni ${schoolSettings.tahunAjaran}? Data nilai dan raport lama tetap disimpan.`:`Naikkan ${students.length} siswa dari ${sourceClass.id} ke ${target.kelas_tujuan} pada tahun ajaran berikutnya, semester ganjil? Siswa yang tidak dicentang tidak diproses. Nilai lama tidak disalin.`,confirmLabel:target.jenis==='lulus'?'Tetapkan Alumni':'Proses Naik Kelas'});
+    if (!confirmed || origin !== actionScope.current) return;
+    if (!(await confirmActiveWali([sourceClass.id]))) return;
+    if (origin !== actionScope.current) throw Error("Akun atau periode berubah. Buka kembali pemrosesan siswa.");
+    return trackMutation(async () => {
+      setSaving(true); const saved = [], failed = {}; let stopped = false;
+      try {
+        for (const student of students) {
+          if (stopped || origin !== actionScope.current) { failed[student.id] = "Belum diproses. Periksa proses sebelumnya."; continue; }
+          try {
+            await startStudentOperation(currentUser.id, "perkembangan", [student.id, sourceClass.dbId, periodId, {...target,nis:student.nis}]);
+            saved.push(student.id);
+          } catch (error) {
+            failed[student.id] = error.message;
+            if (origin === actionScope.current) reportWriteFailure(error);
+            if (error.pendingStudent || !error.status || error.status === 408 || error.status >= 500) stopped = true;
+          }
+        }
+        if (origin === actionScope.current) { setRosterVersion(value => value + 1); refreshStudentRoster(); }
+        return {saved, failed};
+      } finally { setSaving(false); }
+    });
   };
 
-  const closeHistory = () => {
-    historyRequest.current?.abort();
-    setHistoryOpen(false);
+  const cleanupWrongInput = async (scope) => {
+    if (!cleanupStudent || saving || writeUncertain || loading || loadError) throw new Error("Selesaikan pemulihan atau muat ulang daftar sebelum membersihkan data.");
+    const origin = actionScope.current;
+    const student = cleanupStudent;
+    if (!(await confirmActiveWali([student.studentClassId]))) return;
+    if (origin !== actionScope.current) throw new Error("Akun atau periode berubah. Buka kembali pembersihan dari daftar terbaru.");
+    setSaving(true);
+    try {
+      await startStudentOperation(currentUser.id, "pembersihan", [student.id, student.classDbId, periodId, {
+        rombel_id: student.classDbId, periode_id: periodId, cakupan: scope, nis: student.nis,
+      }]);
+      if (origin === actionScope.current) {
+        setCleanupStudent(null);
+        setSelected([]);
+        setRosterVersion(value => value + 1);
+        refreshStudentRoster();
+        showToast(scope === "identitas" ? "Identitas siswa salah input dihapus permanen." : "Keanggotaan salah input dihapus permanen; identitas siswa tetap disimpan.", "success");
+      }
+    } catch (error) {
+      if (origin === actionScope.current) reportWriteFailure(error);
+      throw error;
+    } finally {
+      if (origin === actionScope.current) setSaving(false);
+    }
   };
 
   return (
@@ -1034,13 +1054,13 @@ export default function DataSiswaPage() {
                 data-action-tone="neutral"
                 type="button"
                 disabled={loading || saving} blockedReason={toolbarBlockedReason([[loading, "data"], [saving, "busy"]])}
-                onClick={openHistory}
-                data-tooltip="Riwayat Keanggotaan"
-                aria-label="Riwayat Keanggotaan"
+                onClick={openProgression}
+                data-tooltip="Naik Kelas & Kelulusan"
+                aria-label="Naik Kelas & Kelulusan"
               >
                 <i
                   aria-hidden="true"
-                  className="fa-solid fa-clock-rotate-left"
+                  className="fa-solid fa-graduation-cap"
                 />
               </ToolbarAction>)}
           {(isSuperAdmin) && (<ToolbarAction data-toolbar-action
@@ -1164,6 +1184,7 @@ export default function DataSiswaPage() {
                       </td>
                       <td className="font-bold text-slate-800">
                         {student.nama}
+                        {student.status_tahun&&<span className="ml-2 inline-block rounded-lg bg-brand-50 px-2 py-1 text-[10px] font-semibold text-brand-700">{student.status_tahun==='lulus'?'Alumni':`Naik ke ${student.kelas_berikut}`}</span>}
                       </td>
                       <td className="text-center text-slate-500 font-mono text-[11px]">
                         {student.lp || "—"}
@@ -1289,6 +1310,7 @@ export default function DataSiswaPage() {
                                 className="fa-solid fa-pen"
                               />
                             </button>
+                            {isSuperAdmin && <button type="button" data-module-action data-action-tone="danger" aria-label={`Bersihkan salah input ${student.nama}`} data-tooltip="Bersihkan Salah Input" onClick={() => setCleanupStudent(student)}><i aria-hidden="true" className="fa-solid fa-broom" /></button>}
                             {isSuperAdmin && (
                               <button
                                 type="button"
@@ -1338,6 +1360,7 @@ export default function DataSiswaPage() {
       {detail && (
         <StudentDetails
           student={detail}
+          periodId={periodId}
           settings={schoolSettings}
           showToast={showToast}
           isAdmin={isSuperAdmin}
@@ -1356,85 +1379,30 @@ export default function DataSiswaPage() {
           stale={Boolean(loadError || loading)}
         />
       )}
-      {isSuperAdmin && historyOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="Riwayat Keanggotaan"
-            className="module-panel flex max-h-[85vh] w-full max-w-3xl flex-col gap-3 text-xs"
-          >
-            <ModuleHeading
-              title="Riwayat Keanggotaan"
-              label="Data Siswa"
-              description={`${schoolSettings.tahunAjaran} · ${schoolSettings.semester} STS`}
-            />
-            <p className="text-slate-500">
-              Riwayat mencatat pengakhiran keanggotaan dan pengaktifan kembali
-              pada periode ini.
-            </p>
-            {historyError && (
-              <p role="alert" className="text-rose-700">
-                {historyError}
-              </p>
-            )}
-            <div className="min-h-0 overflow-auto rounded-xl border border-slate-200">
-              <table className="module-table-compact w-full text-left">
-                <thead className="sticky top-0 bg-slate-100">
-                  <tr>
-                    <th>NIS</th>
-                    <th>Nama</th>
-                    <th>Kelas</th>
-                    <th>Diakhiri</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.nis}</td>
-                      <td>{item.nama}</td>
-                      <td>{item.rombel}</td>
-                      <td>
-                        {item.diakhiri_pada
-                          ? new Date(item.diakhiri_pada).toLocaleString("id-ID")
-                          : "Tidak tercatat"}
-                      </td>
-                      <td>
-                        {item.diaktifkan_pada
-                          ? "Diaktifkan kembali"
-                          : "Tidak aktif"}
-                      </td>
-                    </tr>
-                  ))}
-                  {!history.length && (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="py-6 text-center text-slate-400"
-                      >
-                        {historyLoading
-                          ? "Memuat riwayat..."
-                          : historyError
-                            ? "Riwayat tidak tersedia."
-                            : "Belum ada riwayat keanggotaan."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex justify-end border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                className="module-control"
-                onClick={closeHistory}
-              >
-                Tutup
-              </button>
-            </div>
-          </section>
-        </div>
+      {isSuperAdmin && progressionOpen && (
+        <StudentProgressionModal
+          key={`progression:${currentUser?.id}:${periodId}`}
+          periodId={periodId}
+          year={schoolSettings.tahunAjaran}
+          semester={schoolSettings.semester}
+          classes={allClasses}
+          initialClass={levelFilter && sectionFilter ? `${levelFilter}${sectionFilter}` : ""}
+          busy={saving}
+          blocked={writeUncertain || loading || Boolean(loadError || masterClassError || academicYearsError)}
+          onSave={processProgression}
+          onClose={() => { if (!saving) setProgressionOpen(false); }}
+        />
+      )}
+      {isSuperAdmin && cleanupStudent && (
+        <StudentCleanupModal
+          key={`cleanup:${currentUser?.id}:${periodId}:${cleanupStudent.id}:${cleanupStudent.classDbId}`}
+          student={cleanupStudent}
+          periodLabel={`${schoolSettings.tahunAjaran} · ${schoolSettings.semester} STS`}
+          busy={saving}
+          blocked={writeUncertain || loading || Boolean(loadError)}
+          onSave={cleanupWrongInput}
+          onClose={() => { if (!saving) setCleanupStudent(null); }}
+        />
       )}
       {isSuperAdmin && studentImportOpen && (
         <ImportStudentsModal
