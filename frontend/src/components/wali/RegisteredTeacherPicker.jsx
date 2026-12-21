@@ -4,14 +4,14 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { filterRegisteredTeachers } from '@/lib/registeredTeacherPicker.mjs';
 
-export default function RegisteredTeacherPicker({ teachers, value, onType, onSelect, disabled, loading, error, onReload }) {
+export default function RegisteredTeacherPicker({ teachers, value, onType, onSelect, disabled, loading, error, onReload, showLabel = true, ariaLabel }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const matches = filterRegisteredTeachers(teachers, value);
   function choose(teacher) { onSelect(teacher); setOpen(false); }
   return <div onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <div className="mb-1 flex items-center gap-1.5">
+    {showLabel && <div className="mb-1 flex items-center gap-1.5">
       <label htmlFor={id} className="text-[11px] font-bold text-slate-600">Nama Wali Kelas:</label>
       <details className="relative inline-block text-slate-400 hover:text-slate-600 [&::-webkit-details-marker]:hidden">
         <summary aria-label="Informasi pemilihan wali kelas" className="flex h-4 w-4 cursor-pointer list-none items-center justify-center rounded-full text-brand-600 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
@@ -21,9 +21,9 @@ export default function RegisteredTeacherPicker({ teachers, value, onType, onSel
           Pilih guru dari daftar. Jika belum terdaftar, <Link href="/guru-mapel" className="font-semibold text-brand-700 underline">tambahkan guru di menu Guru Mapel</Link> terlebih dahulu.
         </p>
       </details>
-    </div>
+    </div>}
     <div className="relative">
-      <input id={id} role="combobox" aria-autocomplete="list" aria-expanded={open && !disabled && !loading && !error} aria-controls={`${id}-options`} aria-activedescendant={open && matches[active] ? `${id}-option-${matches[active].id}` : undefined}
+      <input id={id} role="combobox" aria-label={!showLabel ? (ariaLabel || 'Nama wali kelas') : undefined} aria-autocomplete="list" aria-expanded={open && !disabled && !loading && !error} aria-controls={`${id}-options`} aria-activedescendant={open && matches[active] ? `${id}-option-${matches[active].id}` : undefined}
         required autoComplete="off" maxLength={160} disabled={disabled || loading || Boolean(error)} value={value}
         onFocus={() => { setOpen(true); setActive(0); }}
         onChange={event => { onType(event.target.value); setActive(0); setOpen(true); }}

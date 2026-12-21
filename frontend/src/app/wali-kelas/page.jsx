@@ -247,8 +247,7 @@ export default function WaliKelasPage() {
     const scope = scopeKey;
     const contents = editContentsRef.current;
     const proposed = bulkRows || (editingClass ? [
-      { rombel: editingClass.targetClassId, nama: editingClass.wali, telepon: editingClass.telp },
-      ...(!addingWali && editingClass.id !== editingClass.targetClassId ? [{ rombel: editingClass.id, nama: targetClass?.wali || '', telepon: targetClass?.telp || '' }] : []),
+      { rombel: addingWali ? editingClass.targetClassId : editingClass.id, nama: editingClass.wali, telepon: editingClass.telp },
     ] : []);
     if (!proposed.length || proposed.some(row => !row.rombel)) { showToast('Pilih kelas terlebih dahulu.', 'warning'); return; }
     setComparisonLoading(true);
@@ -257,11 +256,7 @@ export default function WaliKelasPage() {
       if (!periodId) throw new Error('Periode tidak ditemukan.');
       const result = await readWaliClasses(periodId);
       if (!mountedRef.current || scopeRef.current !== scope || editContentsRef.current !== contents) return;
-      const rows = proposed.map(row => {
-        if (bulkRows || addingWali || !editingClass || editingClass.id === editingClass.targetClassId || row.rombel !== editingClass.id) return row;
-        const destination = result.rombel.find(item => item.kode === editingClass.targetClassId);
-        return { ...row, nama: destination?.wali || '', telepon: destination?.telepon || '' };
-      });
+      const rows = proposed;
       setComparison({ scope, contents, classes: result.rombel, listAtFetch: serverClassesRef.current, rows: compareWaliAssignments(rows, result.rombel), mode: bulkRows ? 'bulk' : 'edit' });
     } catch (error) {
       if (mountedRef.current && scopeRef.current === scope) showToast(error.message || 'Data terbaru belum dapat dimuat.', 'warning');
@@ -422,10 +417,9 @@ export default function WaliKelasPage() {
   const safePage = Math.min(currentPage, Math.max(1, Math.ceil(filteredClasses.length / pageSize)));
   const startIndex = (safePage - 1) * pageSize;
   const pageClasses = filteredClasses.slice(startIndex, startIndex + pageSize);
-  const targetClass = allClasses.find(c => c.id === editingClass?.targetClassId);
+  const targetClass = allClasses.find(c => c.id === (addingWali ? editingClass?.targetClassId : editingClass?.id));
   const targetLevels = [...new Set(allClasses.map(c => c.tingkat))].sort();
-  const targetSections = allClasses.filter(c => c.tingkat === editingClass?.targetLevel && (!addingWali || !c.wali || c.id === editingClass?.targetClassId));
-  const isMovingAssignment = !addingWali && targetClass && targetClass.id !== editingClass.id;
+  const targetSections = allClasses.filter(c => c.tingkat === (addingWali ? editingClass?.targetLevel : editingClass?.id?.[0]) && (!addingWali || !c.wali || c.id === editingClass?.targetClassId));
 
   function changePage(page) {
     setCurrentPage(page);
@@ -451,11 +445,10 @@ export default function WaliKelasPage() {
       }
       return;
     }
-    const rows = [{ rombel: targetClassId, nama: teacher.nama, guru_id: teacher.id, telepon: telp?.trim() ?? '' }];
-    if (targetClassId !== id) rows.push({ rombel: id, nama: targetClass.wali || '', guru_id: Number(targetClass.waliKode) || undefined, telepon: targetClass.telp || '' });
+    const rows = [{ rombel: id, nama: teacher.nama, guru_id: teacher.id, telepon: telp?.trim() ?? '' }];
     const saved = await saveToServer(rows, editBaseline.current);
     if (saved) {
-      if (updateSingleWaliKelas(id, wali, telp, targetClassId)) {
+      if (updateSingleWaliKelas(id, wali, telp, id)) {
         if (saved.classes) applyServerClasses(saved.classes);
         else setServerClasses(previous => mergeSavedRows(previous, saved.pending));
         setEditingClass(null);
@@ -530,13 +523,20 @@ export default function WaliKelasPage() {
   };
 
   const openBulkEdit = () => {
+    refreshTeachers();
     bulkBaseline.current = { classes: serverClasses, scope: scopeKey };
-    setBulkRows(allClasses.filter(item => selectedIds.includes(item.id)).map(item => ({ rombel: item.id, nama: item.wali, telepon: item.telp })));
+    setBulkRows(allClasses.filter(item => selectedIds.includes(item.id)).map(item => ({ rombel: item.id, nama: item.wali, guru_id: Number(item.waliKode) || null, telepon: item.telp })));
   };
   const saveBulkEdit = async event => {
     event.preventDefault();
-    if (!bulkRows || bulkRows.some(row => !row.nama.trim())) { showToast('Nama wali kelas wajib diisi pada setiap baris.', 'warning'); return; }
-    const rows = bulkRows.map(row => ({ ...row, nama: row.nama.trim(), telepon: row.telepon.trim() }));
+    if (!bulkRows) return;
+    if (!teachersLoaded || teachersError) { showToast('Daftar guru belum tersedia. Muat ulang sebelum menyimpan.', 'warning'); return; }
+    const invalid = bulkRows.find(row => !selectedRegisteredTeacher(teachersList, row.guru_id, row.nama));
+    if (invalid) { showToast(`Kelas ${invalid.rombel}: pilih nama guru dari daftar. Jika belum terdaftar, tambahkan guru terlebih dahulu di menu Guru Mapel.`, 'warning'); return; }
+    const rows = bulkRows.map(row => {
+      const teacher = selectedRegisteredTeacher(teachersList, row.guru_id, row.nama);
+      return { rombel: row.rombel, nama: teacher.nama, guru_id: teacher.id, telepon: (row.telepon || '').trim() };
+    });
     const saved = await saveToServer(rows, bulkBaseline.current);
     if (!saved) return;
     bulkImportWaliKelas(rows.map(row => ({ kelas: row.rombel, wali: row.nama, telp: row.telepon })));
@@ -742,7 +742,7 @@ export default function WaliKelasPage() {
       </div>
 
       {/* Konfirmasi Hapus Massal */}
-      {bulkRows && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form onSubmit={saveBulkEdit} role="dialog" aria-modal="true" aria-labelledby="bulk-wali-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs"><h2 id="bulk-wali-title" className="text-base font-black">Edit Wali Kelas Terpilih</h2>{(waliConflict || bulkBaseline.current?.classes !== serverClasses) && <div role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">Penugasan berubah. <button type="button" disabled={comparisonLoading || savingWali} onClick={inspectLatestWali} className="font-bold underline">{comparisonLoading ? "Memuat..." : "Lihat Data Terbaru"}</button></div>}<div className="min-h-0 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Nama Wali Kelas</th><th>No. Telepon</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td><input required maxLength={160} aria-label={`Nama wali ${row.rombel}`} className="module-control w-full" value={row.nama} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama: event.target.value } : item))} /></td><td><input aria-label={`Telepon wali ${row.rombel}`} className="module-control w-full" value={row.telepon} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, telepon: event.target.value } : item))} /></td></tr>)}</tbody></table></div><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={savingWali} onClick={() => setBulkRows(null)}>Batal</button><button type="submit" disabled={savingWali || waliUncertain || waliConflict} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Simpan Perubahan</button></div></form></div>}
+      {bulkRows && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/80 p-4"><form onSubmit={saveBulkEdit} role="dialog" aria-modal="true" aria-labelledby="bulk-wali-title" className="module-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 text-xs"><h2 id="bulk-wali-title" className="text-base font-black">Edit Wali Kelas Terpilih</h2>{(waliConflict || bulkBaseline.current?.classes !== serverClasses) && <div role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">Penugasan berubah. <button type="button" disabled={comparisonLoading || savingWali} onClick={inspectLatestWali} className="font-bold underline">{comparisonLoading ? "Memuat..." : "Lihat Data Terbaru"}</button></div>}<div className="min-h-0 overflow-auto"><table className="w-full text-left"><thead><tr><th>Kelas</th><th>Nama Wali Kelas</th><th>No. Telepon</th></tr></thead><tbody>{bulkRows.map((row, index) => <tr key={row.rombel} className="border-t"><td>{row.rombel}</td><td><RegisteredTeacherPicker showLabel={false} ariaLabel={`Nama wali ${row.rombel}`} teachers={teachersList} value={row.nama} disabled={savingWali} loading={!teachersLoaded} error={teachersError} onReload={refreshTeachers} onType={nama => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama, guru_id: null } : item))} onSelect={teacher => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, nama: teacher.nama, guru_id: teacher.id } : item))} /></td><td><input aria-label={`Telepon wali ${row.rombel}`} className="module-control w-full" value={row.telepon} disabled={savingWali} onChange={event => setBulkRows(previous => previous.map((item, i) => i === index ? { ...item, telepon: event.target.value } : item))} /></td></tr>)}</tbody></table></div><div className="flex justify-end gap-2 border-t pt-3"><button type="button" className="module-control" disabled={savingWali} onClick={() => setBulkRows(null)}>Batal</button><button type="submit" disabled={savingWali || waliUncertain || waliConflict || !teachersLoaded || Boolean(teachersError)} className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white disabled:opacity-50">Simpan Perubahan</button></div></form></div>}
       {confirmBulkDelete && selectedIds.length > 0 && (
         <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 font-semibold text-rose-800">
@@ -952,13 +952,14 @@ export default function WaliKelasPage() {
               {savingWali && <p role="status" className="text-brand-700">Menyimpan penugasan wali...</p>}
               <fieldset disabled={savingWali}>
                 <legend className="text-[11px] font-bold text-slate-600 mb-2">
-                  Rombel tujuan
+                  {addingWali ? "Rombel tujuan" : "Rombel penugasan"}
                 </legend>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block text-[11px] font-bold text-slate-600">
                     Kelas
                     <select
-                      value={editingClass.targetLevel}
+                      value={addingWali ? editingClass.targetLevel : editingClass.id[0]}
+                      disabled={!addingWali}
                       onChange={e => setEditingClass({ ...editingClass, targetLevel: e.target.value, targetClassId: '' })}
                       className="module-control mt-1 w-full"
                       required
@@ -972,9 +973,9 @@ export default function WaliKelasPage() {
                   <label className="block text-[11px] font-bold text-slate-600">
                     Bagian
                     <select
-                      value={editingClass.targetClassId}
+                      value={addingWali ? editingClass.targetClassId : editingClass.id}
+                      disabled={!addingWali}
                       onChange={e => setEditingClass({ ...editingClass, targetClassId: e.target.value })}
-                      aria-describedby={isMovingAssignment ? 'wali-move-summary' : undefined}
                       className="module-control mt-1 w-full"
                       required
                     >
@@ -985,13 +986,7 @@ export default function WaliKelasPage() {
                     </select>
                   </label>
                 </div>
-                {isMovingAssignment && (
-                  <p id="wali-move-summary" className="mt-1 text-slate-600">
-                    {targetClass?.wali
-                      ? `Jika disimpan, ${targetClass.wali} akan menjadi wali kelas ${editingClass.id}.`
-                      : `Jika disimpan, rombel ${editingClass.id} akan kosong dari penugasan wali kelas.`}
-                  </p>
-                )}
+
               </fieldset>
 
               <RegisteredTeacherPicker teachers={teachersList} value={editingClass.wali} disabled={savingWali}
@@ -1026,7 +1021,7 @@ export default function WaliKelasPage() {
                   className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
-                  <span>{isMovingAssignment ? (targetClass?.wali ? 'Tukar Penugasan' : 'Pindahkan Penugasan') : 'Simpan'}</span>
+                  <span>Simpan</span>
                 </button>
               </div>
             </form>
