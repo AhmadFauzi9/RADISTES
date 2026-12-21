@@ -1,4 +1,6 @@
 'use client';
+import EmptyDataState from '@/components/common/EmptyDataState';
+
 
 import ToolbarAction from "@/components/common/ToolbarAction";
 import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
@@ -57,8 +59,9 @@ export default function SetorNilaiPage() {
   const selectedMapelKey = eligibleSubjects.some(item => item.key === subjectChoice) ? subjectChoice : eligibleSubjects[0]?.key;
   const activeMapel = allMapel.find(m => m.key === selectedMapelKey);
   const submission = submissionRecords[[teacherUsername, targetClassId, selectedMapelKey].join(':')];
-  const currentLeger = legerByClass[targetClassId] || [];
   const assignmentId = assignments.find(item => item.classId === targetClassId && item.subjectKey === selectedMapelKey)?.id;
+  const hasAssignment = Boolean(assignmentId && targetClassId && activeMapel);
+  const currentLeger = hasAssignment ? (legerByClass[targetClassId] || []) : [];
   const rosterKey = currentLeger.map(student => `${student.id}:${student.nis}`).join('|');
   const safePage = Math.min(currentPage, Math.max(1, Math.ceil(currentLeger.length / pageSize)));
   const startIndex = (safePage - 1) * pageSize;
@@ -74,7 +77,7 @@ export default function SetorNilaiPage() {
   const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
   const catalogBlockedRef = useRef(catalogBlocked);
   catalogBlockedRef.current = catalogBlocked;
-  const locked = Boolean(catalogBlocked || rosterError || classStatus[targetClassId]?.isLocked);
+  const locked = Boolean(!hasAssignment || catalogBlocked || rosterError || classStatus[targetClassId]?.isLocked);
 
   useEffect(() => {
     try { removeLegacyGradeDrafts(window.localStorage); }
@@ -136,7 +139,7 @@ export default function SetorNilaiPage() {
     recordSubmission(targetClassId, selectedMapelKey);
     setGradeDraftEdits(prev => ({ ...prev, [draftKey]: { ...prev[draftKey], ...changes } }));
   };
-  const persistDraft = async (grades) => {
+  const persistDraft = async (grades, submitting = false) => {
     if (locked || catalogBlockedRef.current || uncertain || !draftKey || !draftReady || !assignmentId) return false;
     let requestStarted = false;
     try {
@@ -165,16 +168,17 @@ export default function SetorNilaiPage() {
         showToast('Hasil penyimpanan draft belum pasti. Periksa nilai server setelah memuat ulang.', 'warning');
         return false;
       }
-      showToast(error.message || 'Draft gagal disimpan.', 'warning');
+      showToast(submitting && /Leger kelas terkunci/i.test(error.message || '') ? toolbarBlockedReason([[true, 'send-locked']]) : error.message || 'Draft gagal disimpan.', 'warning');
       return false;
     }
   };
   const handleSaveDraft = async () => {
     if (draftSaving || uncertain) return; setDraftSaving(true);
-    try { await trackMutation(async () => { if (hasUnsavedGrades && await persistDraft(pendingGrades)) { refreshStudentRoster(); showToast(`Draft ${activeMapel.name} kelas ${targetClassId} tersimpan.`, 'success'); } }); }
+    try { await trackMutation(async () => { if (hasUnsavedGrades && await persistDraft(pendingGrades)) { refreshStudentRoster(); showToast(`Draft ${activeMapel?.name} kelas ${targetClassId} tersimpan.`, 'success'); } }); }
     finally { setDraftSaving(false); }
   };
   const handleSubmitGrades = async () => {
+    if (classStatus[targetClassId]?.isLocked) { showToast(toolbarBlockedReason([[true, 'send-locked']]), 'warning'); return; }
     if (!draftReady || draftSaving || uncertain) return;
     const scores = currentLeger.filter(student => averageFor(student) !== '')
       .map(student => ({ nis: student.nis, score: averageFor(student) }))
@@ -186,7 +190,7 @@ export default function SetorNilaiPage() {
     // Simpan STS asli sebelum leger menampung nilai rata-rata yang dikirim.
     const stsScores = Object.fromEntries(currentLeger.map(student => [student.nis, scoreFor(student)]));
     setDraftSaving(true);
-    try { await trackMutation(async () => { const saved = await persistDraft({ ...pendingGrades, ...stsScores }); if (saved && !catalogBlockedRef.current) { await startGradeOperation(currentUser.id, 'kirim', assignmentId, saved.revisi); refreshStudentRoster(); showToast('Nilai telah dikirim ke leger wali kelas.', 'success'); } else if (saved) showToast('Draft tersimpan, tetapi pengiriman ditahan karena katalog belum pasti.', 'warning'); }); }
+    try { await trackMutation(async () => { const saved = await persistDraft({ ...pendingGrades, ...stsScores }, true); if (saved && !catalogBlockedRef.current) { await startGradeOperation(currentUser.id, 'kirim', assignmentId, saved.revisi); refreshStudentRoster(); showToast('Nilai telah dikirim ke leger wali kelas.', 'success'); } else if (saved) showToast('Draft tersimpan, tetapi pengiriman ditahan karena katalog belum pasti.', 'warning'); }); }
     catch (error) {
       if (error.pendingGrade || !error.status || error.status === 408 || error.status >= 500) {
         try { setPendingGrade(await readPendingGrade(currentUser.id)); } catch { setPendingGradeError('Penyimpanan pemulihan nilai tidak tersedia.'); }
@@ -216,11 +220,12 @@ export default function SetorNilaiPage() {
     showToast(`Nilai ${selectedColumn.label} berhasil diterapkan ke semua siswa.`, 'success');
   };
   const downloadTemplate = () => {
+    if (!hasAssignment) { showToast('Belum ada penugasan mengajar pada periode ini.', 'warning'); return; }
     const stsColumn = String.fromCharCode(68 + UH_COLUMNS.length);
     const averageColumn = String.fromCharCode(stsColumn.charCodeAt(0) + 1);
     const rows = [
       [`DAFTAR NILAI STS ${String(schoolSettings.semester || 'GANJIL').toUpperCase()} ${schoolSettings.namaMadrasah || ''} TAHUN PELAJARAN ${schoolSettings.tahunAjaran || ''}`],
-      [`KELAS : ${targetClassId} | MAPEL : ${activeMapel.name} | KKM : ${activeMapel.kkm}`],
+      [`KELAS : ${targetClassId} | MAPEL : ${activeMapel?.name} | KKM : ${activeMapel?.kkm}`],
       ['NO', 'NO INDUK', 'NAMA LENGKAP', ...UH_COLUMNS.map(column => column.label), 'NILAI STS', 'RATA-RATA', 'KETERCAPAIAN'],
       ...currentLeger.map((student, index) => {
         const row = index + 4;
@@ -229,7 +234,7 @@ export default function SetorNilaiPage() {
           index + 1, student.nis, student.nama,
           ...Array(UH_COLUMNS.length + 1).fill(null),
           { formula: dknAverageFormula(sts, `D${row}:${sts}`), result: '' },
-          { formula: dknStatusFormula(`${averageColumn}${row}`, activeMapel.kkm), result: '' },
+          { formula: dknStatusFormula(`${averageColumn}${row}`, activeMapel?.kkm), result: '' },
         ];
       }),
     ];
@@ -249,7 +254,6 @@ export default function SetorNilaiPage() {
   const gradeRecoveryNotice = uncertain && <div role="alert" className="module-panel border-amber-300 bg-amber-50 text-xs text-amber-900"><p>{pendingGradeError || (!pendingGradeLoaded ? 'Memeriksa proses nilai sebelumnya...' : 'Hasil penyimpanan atau pengiriman belum pasti. Proses sebelumnya mungkin masih berjalan.')}</p>{pendingGrade && <div className="mt-2 flex flex-wrap gap-2"><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('check')}>Periksa Status</button><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('retry')}>Ulangi Proses</button><button type="button" className="module-control" disabled={draftSaving} onClick={() => recoverGrade('close')}>Tutup Proses</button></div>}</div>;
 
   if (isSuperAdmin) return <SubmissionTable catalogReadOnly={catalogBlocked} />;
-  if (!activeMapel) return <div className="space-y-4">{gradeRecoveryNotice}<p className="text-sm">{catalogBlocked ? 'Penugasan tidak tersedia dalam katalog terakhir. Periksa katalog sebelum melanjutkan.' : 'Belum ada penugasan mengajar. Hubungi Admin.'}</p></div>;
 
   return (
     <div className="space-y-4">
@@ -259,7 +263,7 @@ export default function SetorNilaiPage() {
         <ModuleHeading label="Portal Guru Mapel" title="Setor Nilai STS" description="Isi nilai siswa secara manual atau impor dari Excel DKN." />
         <RaportMetadata
           schoolSettings={schoolSettings}
-          classValue={`${targetClass?.nama || targetClassId} • ${targetClass?.wali || 'Belum ada wali kelas'}`}
+          classValue={hasAssignment ? `${targetClass?.nama || targetClassId} • ${targetClass?.wali || 'Belum ada wali kelas'}` : 'Belum ada penugasan'}
         />
       </div>
       <div className="module-toolbar" aria-label="Kontrol Setor Nilai">
@@ -281,27 +285,30 @@ export default function SetorNilaiPage() {
             changePage(1);
           }
         }} className="module-control">
+          <option value="" disabled>Pilih kelas</option>
           {['7', '8', '9']
             .filter(level => eligibleClasses.some(c => c.tingkat === level))
             .map(level => (
               <option key={level} value={level}>{level}</option>
             ))}
         </select>
-        <select aria-label="Bagian" value={targetClassId} onChange={event => {
+        <select aria-label="Bagian" value={targetClassId || ''} onChange={event => {
           setTargetClassId(event.target.value);
           changePage(1);
         }} className="module-control">
+          <option value="" disabled>Pilih bagian</option>
           {eligibleClasses
             .filter(c => c.tingkat === targetClassId?.slice(0, 1))
             .map(c => (
               <option key={c.id} value={c.id}>{c.id.slice(1)}</option>
             ))}
         </select>
-        <select aria-label="Mata Pelajaran yang Diampu" value={selectedMapelKey} onChange={event => {
+        <select aria-label="Mata Pelajaran yang Diampu" value={selectedMapelKey || ''} onChange={event => {
           setSelectedMapelKey(event.target.value);
           changePage(1);
         }}
           className="module-control min-w-0 max-w-full">
+        <option value="" disabled>Pilih mata pelajaran</option>
         {eligibleSubjects.map(m => (
           <option key={m.key} value={m.key}>
             {m.code}. {m.name} (KKM: {m.kkm})
@@ -324,49 +331,49 @@ export default function SetorNilaiPage() {
           <input type="number" min="0" max="100" aria-label="Isi Nilai Cepat" value={quickScoreInput} onChange={event => setQuickScoreInput(event.target.value)}
             placeholder="Isi nilai" className="module-control w-24 text-center font-mono" disabled={locked || uncertain || !currentLeger.length} />
           <div data-toolbar-group role="group" aria-label="Aksi setor nilai">
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={locked || uncertain || !currentLeger.length} blockedReason={toolbarBlockedReason([[locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [!currentLeger.length, "students"]])} onClick={() => setIsDknModalOpen(true)}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={locked || uncertain || !currentLeger.length} blockedReason={toolbarBlockedReason([[!hasAssignment, "assignment"], [locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [!currentLeger.length, "students"]])} onClick={() => setIsDknModalOpen(true)}
             data-tooltip="Impor Nilai DKN" aria-label="Impor Nilai DKN">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
           </ToolbarAction>
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="warning" type="button" disabled={locked || uncertain || !currentLeger.length} blockedReason={toolbarBlockedReason([[locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [!currentLeger.length, "students"]])} onClick={handleQuickFill}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="warning" type="button" disabled={locked || uncertain || !currentLeger.length} blockedReason={toolbarBlockedReason([[!hasAssignment, "assignment"], [locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [!currentLeger.length, "students"]])} onClick={handleQuickFill}
             data-tooltip={`Terapkan ${QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn)?.label || 'nilai'} ke Semua Siswa`}
             aria-label={`Terapkan ${QUICK_FILL_COLUMNS.find(column => column.key === quickFillColumn)?.label || 'nilai'} ke Semua Siswa`}>
             <i aria-hidden="true" className="fa-solid fa-wand-magic-sparkles" />
           </ToolbarAction>
           <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="button"
-            disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady || !hasUnsavedGrades} blockedReason={toolbarBlockedReason([[locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [draftSaving, "busy"], [!currentLeger.length, "students"], [!draftReady, "draft"], [!hasUnsavedGrades, "unchanged"]])} onClick={handleSaveDraft}
+            disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady || !hasUnsavedGrades} blockedReason={toolbarBlockedReason([[!hasAssignment, "assignment"], [locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [draftSaving, "busy"], [!currentLeger.length, "students"], [!draftReady, "draft"], [!hasUnsavedGrades, "unchanged"]])} onClick={handleSaveDraft}
             data-tooltip="Simpan Draft Nilai" aria-label="Simpan Draft Nilai">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </ToolbarAction>
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="send" type="button" disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady} blockedReason={toolbarBlockedReason([[locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [draftSaving, "busy"], [!currentLeger.length, "students"], [!draftReady, "draft"]])} onClick={handleSubmitGrades}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="send" type="button" disabled={locked || uncertain || draftSaving || !currentLeger.length || !draftReady} blockedReason={toolbarBlockedReason([[!hasAssignment, "assignment"], [classStatus[targetClassId]?.isLocked, 'send-locked'], [locked, catalogBlocked ? 'catalog' : rosterError ? 'data' : 'locked'], [uncertain, "pending"], [draftSaving, "busy"], [!currentLeger.length, "students"], [!draftReady, "draft"]])} onClick={handleSubmitGrades}
             data-tooltip="Kirim Nilai ke Wali Kelas" aria-label="Kirim Nilai ke Wali Kelas">
             <i aria-hidden="true" className="fa-solid fa-paper-plane" />
           </ToolbarAction>
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"]])} onClick={downloadTemplate} data-tooltip="Unduh Template DKN" aria-label="Unduh Template DKN">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked || !hasAssignment} blockedReason={toolbarBlockedReason([[!hasAssignment, "assignment"], [catalogBlocked, "catalog"]])} onClick={downloadTemplate} data-tooltip="Unduh Template DKN" aria-label="Unduh Template DKN">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </ToolbarAction>
         </div>
         </div>
       </div>
       {gradeRecoveryNotice}
-      {!currentLeger.length && <p role={rosterError ? 'alert' : undefined} className="module-panel text-xs text-slate-600">{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Belum ada data siswa untuk kelas ini.'}</p>}
+      {rosterError && <p role={rosterError ? 'alert' : undefined} className="module-panel text-xs text-slate-600">{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Belum ada data siswa untuk kelas ini.'}</p>}
 
       {/* Tabel Input Nilai Siswa */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
         <div className="module-table-caption flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-pen-to-square text-brand-400"></i>
-            <span>Daftar Nilai Siswa {targetClassId} - Mapel: {activeMapel.name}</span>
+            <span>Daftar Nilai Siswa {targetClassId} - Mapel: {activeMapel?.name || '—'}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-bold ${sent ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
               <i aria-hidden="true" className={`fa-solid ${sent ? 'fa-circle-check' : 'fa-clock'}`} />
-              {submissionStatus}
+              {hasAssignment ? submissionStatus : 'Belum ada penugasan'}
             </span>
             <span aria-live="polite" className={hasUnsavedGrades ? 'text-amber-300' : 'text-emerald-300'}>
               {hasUnsavedGrades ? 'Perubahan belum disimpan' : Object.keys(savedGrades).length > 0 ? 'Draft tersimpan' : ''}
             </span>
-            <span className="text-slate-400 font-mono">KKM Mapel: {activeMapel.kkm}</span>
+            <span className="text-slate-400 font-mono">KKM Mapel: {activeMapel?.kkm ?? '—'}</span>
           </div>
         </div>
 
@@ -387,10 +394,11 @@ export default function SetorNilaiPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
+              {!pageStudents.length && <tr><td colSpan={UH_COLUMNS.length + 7} className="px-4 py-2"><EmptyDataState role={rosterError ? "alert" : "status"} message={rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : !hasAssignment ? "Data belum tersedia. Belum ada penugasan mengajar pada periode ini." : "Data siswa belum tersedia."} /></td></tr>}
               {pageStudents.map((student) => {
                 const val = scoreFor(student);
                 const average = averageFor(student);
-                const isTuntas = average !== '' && average >= activeMapel.kkm;
+                const isTuntas = average !== '' && average >= activeMapel?.kkm;
 
                 return (
                   <tr key={student.nis} className="hover:bg-slate-50 transition">
@@ -465,7 +473,7 @@ export default function SetorNilaiPage() {
           editDraftGrades(imported);
           return true;
         }}
-        isOpen={isDknModalOpen}
+        isOpen={isDknModalOpen && hasAssignment}
         onClose={() => setIsDknModalOpen(false)}
         targetClass={targetClassId}
         targetMapel={selectedMapelKey}

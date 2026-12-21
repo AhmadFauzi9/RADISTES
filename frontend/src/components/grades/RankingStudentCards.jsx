@@ -1,3 +1,4 @@
+import EmptyDataState from '@/components/common/EmptyDataState';
 const rankStyles = [
   'bg-amber-500 text-white',
   'bg-slate-500 text-white',
@@ -5,7 +6,7 @@ const rankStyles = [
 ];
 
 export default function RankingStudentCards({ students, classId, classRanking = false, emptyMessage }) {
-  if (!students.length) return <p className="module-panel text-xs text-slate-500">{emptyMessage}</p>;
+  if (!students.length) return <div className="module-panel"><EmptyDataState message={emptyMessage || "Data belum tersedia."} /></div>;
 
   return (
     <ol aria-label="Tiga peringkat terbaik" className="grid items-stretch gap-4 md:grid-cols-3">

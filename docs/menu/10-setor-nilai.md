@@ -1,5 +1,9 @@
 # Setor Nilai
 
+**Kirim saat Leger terkunci:** tombol kirim tetap terlihat. Jika Leger sudah dikunci, klik menampilkan modal **“Nilai tidak terkirim karena Leger kelas ini sudah dikunci. Hubungi Wali Kelas atau Admin untuk membuka kunci.”** Backend juga menolak pengiriman yang bersamaan dengan penguncian, meskipun halaman guru belum menerima status terbaru. Draft atau nilai yang sudah tersimpan sebelumnya tidak dihapus oleh penolakan ini.
+
+**Guru tanpa penugasan:** halaman tetap menampilkan filter kelas, bagian, mata pelajaran, toolbar dan kepala tabel nilai. Tabel menampilkan ikon kotak masuk serta pesan data belum tersedia. Tombol impor, isi cepat, simpan, kirim dan unduh template tetap terlihat; jika diklik tanpa penugasan, modal menjelaskan bahwa penugasan belum tersedia. Tidak ada draft atau nilai baru yang dikirim tanpa penugasan sah. Pemulihan proses sebelumnya tetap ditampilkan jika ada.
+
 ## Akun asal saat menyimpan dan memulihkan
 
 Simpan draft, kirim nilai, periksa hasil dan tutup proses mengirim ID akun pemilik tindakan. Backend menolak HTTP 409 jika ID tersebut tidak ada atau berbeda dari sesi login aktif, sebelum memproses perubahan. Pesannya: **“Akun sudah berubah. Buka kembali proses dengan akun pemiliknya.”** Jika tab lain berganti login, halaman lama tidak dapat mengirim nilai atas nama akun yang baru.

@@ -7,6 +7,8 @@ import (
 	"radister/backend/models"
 )
 
+var ErrLegerLocked = StudentInputError("Leger kelas terkunci; buka kunci sebelum melakukan perubahan.")
+
 func lockRombel(ctx context.Context, tx *sql.Tx, periodID, classID uint64) error {
 	var id uint64
 	return tx.QueryRowContext(ctx, `SELECT r.id FROM rombel r JOIN periode_penilaian p ON p.tahun_ajaran_id=r.tahun_ajaran_id WHERE r.id=? AND p.id=? FOR UPDATE`, classID, periodID).Scan(&id)
@@ -25,7 +27,7 @@ func ensureRosterUnlocked(ctx context.Context, tx *sql.Tx, periodID, classID uin
 		return err
 	}
 	if locked {
-		return studentInputError("Leger kelas terkunci; buka kunci sebelum melakukan perubahan.")
+		return ErrLegerLocked
 	}
 	return nil
 }
@@ -50,8 +52,13 @@ func SetLegerLock(ctx context.Context, db *sql.DB, account models.Account, perio
 		}
 	}
 	var wasLocked bool
-	if err = tx.QueryRowContext(ctx, "SELECT terkunci FROM kunci_leger WHERE periode_id=? AND rombel_id=?", periodID, classID).Scan(&wasLocked); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRowContext(ctx, "SELECT terkunci FROM kunci_leger WHERE periode_id=? AND rombel_id=? FOR UPDATE", periodID, classID).Scan(&wasLocked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	if locked {
+		if err = ensureCompleteLegerGrades(ctx, tx, periodID, classID); err != nil {
+			return err
+		}
 	}
 	if locked && !wasLocked {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO identitas_siswa_terkunci

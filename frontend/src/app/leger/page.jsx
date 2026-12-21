@@ -59,7 +59,7 @@ export default function LegerPage() {
     subjectCatalogSaving,
     subjectCatalogUncertain,
     subjectCatalogError,
-    currentLeger, 
+    currentLeger: storedCurrentLeger,
     rosterError: generalRosterError,
     rosterClassErrors,
     updateStudentGrade, 
@@ -117,12 +117,14 @@ export default function LegerPage() {
 
   // Jika Wali Kelas, pastikan kelas yang dikelola adalah kelasnya sendiri
   const effectiveClassId = isWaliKelas ? currentUser.kelasWali : selectedClassId;
+  const hasClassScope = Boolean(effectiveClassId && allClasses.some(item => item.id === effectiveClassId));
+  const currentLeger = !hasClassScope || (isWaliKelas && selectedClassId !== effectiveClassId) ? [] : storedCurrentLeger;
   const rosterError = generalRosterError || rosterClassErrors[effectiveClassId];
   const catalogBlocked = Boolean(!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError);
   const actuallyLocked = Boolean(rosterError || classStatus[effectiveClassId]?.isLocked);
   const waliIsActive = isSuperAdmin && waliPresence.includes(effectiveClassId);
   const presenceBlocked = isSuperAdmin && (!waliPresenceLoaded || waliIsActive || Boolean(waliPresenceError));
-  const isLocked = actuallyLocked || catalogBlocked || presenceBlocked;
+  const isLocked = !hasClassScope || actuallyLocked || catalogBlocked || presenceBlocked;
 
   // Filter siswa
   const filteredStudents = currentLeger.filter(student => {
@@ -148,12 +150,12 @@ export default function LegerPage() {
   const completeCount = currentLeger.filter(student => hitungStatistikSiswa(student.grades, allMapel).isComplete).length;
 
   const handleSaveLeger = async () => {
-    if (catalogBlocked || presenceBlocked) return;
+    if (!hasClassScope || catalogBlocked || presenceBlocked) return;
     if (await flushGradeChanges(effectiveClassId)) showToast(`Data Leger Kelas ${effectiveClassId} berhasil disimpan ke sistem!`, 'success');
   };
 
   const handleExportExcel = async () => {
-    if (catalogBlocked) return;
+    if (!hasClassScope || catalogBlocked) return;
     const downloaded = await downloadLegerExcel({ groups:[{ classId:effectiveClassId, students:currentLeger }], subjects:allMapel, schoolSettings }, showToast);
     if (downloaded && isSuperAdmin) recordBrowserActivity('unduh_leger').catch(() => showToast('Unduhan diproses, tetapi aktivitas Admin gagal dicatat.', 'warning'));
   };
@@ -168,8 +170,8 @@ export default function LegerPage() {
       {/* Header Info Sheet Leger */}
       <div className="module-panel space-y-3">
         <ModuleHeading
-          label={isWaliKelas ? `Kelas Anda: ${effectiveClassId}` : 'Dokumen Resmi'}
-          title={`Leger Kumpulan Nilai STS - Kelas ${effectiveClassId}`}
+          label={isWaliKelas ? `Kelas Anda: ${effectiveClassId || '—'}` : 'Dokumen Resmi'}
+          title={`Leger Kumpulan Nilai STS - Kelas ${effectiveClassId || '—'}`}
           description={<>Wali Kelas: <strong>{activeClassInfo?.wali}</strong> · {isWaliKelas ? 'Kelas yang Anda ampu' : 'Akses Administrator'}</>}
         />
 
@@ -178,7 +180,7 @@ export default function LegerPage() {
           <div>
             <span className="text-slate-400 block text-[10px]">Kelas & Wali Kelas:</span>
             <span className="font-bold text-slate-800">
-              {effectiveClassId} • {activeClassInfo?.wali}
+              {effectiveClassId ? `${effectiveClassId} • ${activeClassInfo?.wali || 'Belum ada wali kelas'}` : 'Belum ada penugasan'}
             </span>
           </div>
           <div>
@@ -199,8 +201,8 @@ export default function LegerPage() {
       {/* Toolbar Filter & Quick Action */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          {isSuperAdmin && <>
-            <select aria-label="Kelas" value={levelFilter} onChange={event => {
+          {(isSuperAdmin || isWaliKelas) && <>
+            <select aria-label="Kelas" disabled={isWaliKelas} value={isWaliKelas ? effectiveClassId?.slice(0, 1) || '' : levelFilter} onChange={event => {
               const level = event.target.value;
               setLevelFilter(level);
               setSectionFilter('');
@@ -210,7 +212,7 @@ export default function LegerPage() {
               <option value="">Kelas</option>
               {['7', '8', '9'].map(level => <option key={level} value={level}>{level}</option>)}
             </select>
-            <select aria-label="Bagian" value={sectionFilter} onChange={event => {
+            <select aria-label="Bagian" disabled={isWaliKelas} value={isWaliKelas ? effectiveClassId || '' : sectionFilter} onChange={event => {
               const classId = event.target.value;
               setSectionFilter(classId);
               if (classId) {
@@ -242,17 +244,17 @@ export default function LegerPage() {
         </div>
 
         <div data-toolbar-group aria-label="Aksi leger" className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 md:shrink-0 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-          {(!isWaliKelas) && (<ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
+          {(!isWaliKelas) && (<ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="info" type="button" disabled={!hasClassScope || catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[!hasClassScope, "assignment"], [catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => setIsDknModalOpen(true)} data-tooltip="Impor DKN Excel" aria-label="Impor DKN Excel">
               <i aria-hidden="true" className="fa-solid fa-file-arrow-up" />
             </ToolbarAction>)}
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="button" disabled={!hasClassScope || catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[!hasClassScope, "assignment"], [catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={handleSaveLeger} data-tooltip="Simpan leger" aria-label="Simpan leger">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </ToolbarAction>
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => toggleLockClass(effectiveClassId)}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone={actuallyLocked ? 'danger' : 'neutral'} type="button" disabled={!hasClassScope || catalogBlocked || presenceBlocked} blockedReason={toolbarBlockedReason([[!hasClassScope, "assignment"], [catalogBlocked, "catalog"], [presenceBlocked, waliIsActive ? 'wali-active' : 'wali-status']])} onClick={() => toggleLockClass(effectiveClassId)}
             data-tooltip={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'} aria-label={actuallyLocked ? 'Buka kunci leger' : 'Kunci leger'}>
             <i aria-hidden="true" className={`fa-solid ${actuallyLocked ? 'fa-lock' : 'fa-lock-open'}`} />
           </ToolbarAction>
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={catalogBlocked} blockedReason={toolbarBlockedReason([[catalogBlocked, "catalog"]])} onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="success" type="button" disabled={!hasClassScope || catalogBlocked} blockedReason={toolbarBlockedReason([[!hasClassScope, "assignment"], [catalogBlocked, "catalog"]])} onClick={handleExportExcel} data-tooltip="Ekspor leger Excel" aria-label="Ekspor leger Excel">
             <i aria-hidden="true" className="fa-solid fa-file-arrow-down" />
           </ToolbarAction>
           <Link data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="print" href="/cetak-raport" data-tooltip={`Cetak raport PDF (${completeCount}/${currentLeger.length} lengkap)`} aria-label="Cetak raport PDF">
@@ -269,7 +271,7 @@ export default function LegerPage() {
             <span>Tabel Leger Interaktif ({filteredStudents.length} siswa ditampilkan)</span>
             {isLocked && (
               <span className="bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] px-2 py-0.5 rounded-full font-bold">
-                {actuallyLocked ? 'Terkunci (Hanya Baca)' : catalogBlocked ? 'Katalog belum pasti (Hanya Baca)' : waliIsActive ? 'Wali aktif (Hanya Baca)' : 'Status Wali belum tersedia (Hanya Baca)'}
+                {!hasClassScope ? 'Belum ada penugasan (Hanya Baca)' : actuallyLocked ? 'Terkunci (Hanya Baca)' : catalogBlocked ? 'Katalog belum pasti (Hanya Baca)' : waliIsActive ? 'Wali aktif (Hanya Baca)' : 'Status Wali belum tersedia (Hanya Baca)'}
               </span>
             )}
           </div>
@@ -372,7 +374,7 @@ export default function LegerPage() {
                   >
                     <div className="flex items-center justify-center gap-2.5 text-center">
                       <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
-                      <span role={rosterError ? 'alert' : undefined}>{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : 'Tidak ada siswa yang cocok dengan filter atau pencarian.'}</span>
+                      <span role={rosterError ? 'alert' : undefined}>{rosterError ? `Data siswa dan nilai tidak dapat dimuat: ${rosterError}` : !hasClassScope ? 'Data belum tersedia. Belum ada penugasan wali kelas pada periode ini.' : !currentLeger.length ? 'Data siswa belum tersedia.' : 'Tidak ada siswa yang cocok dengan filter atau pencarian.'}</span>
                     </div>
                   </td>
                 </tr>

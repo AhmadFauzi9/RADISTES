@@ -1,5 +1,13 @@
 # Leger
 
+**Penguncian dan koreksi, 21 Desember 2026:** Wali atau Admin menekan **Kunci Leger** setelah memeriksa kelas. Aplikasi menunggu penyimpanan nilai/data pendukung dan pemulihan yang masih tertunda. Backend kemudian memeriksa nilai akhir seluruh siswa aktif untuk setiap mapel aktif di dalam transaksi penguncian. Nilai kosong, `0`, negatif, atau di atas `100` menolak penguncian; pesan menyebut jumlah nilai bermasalah beserta nama, NIS, dan mapel (maksimal 12 rincian, disertai jumlah sisanya). Kelas tanpa siswa atau tanpa mapel aktif juga ditolak. Nilai di bawah KKM tetap boleh dikunci jika lebih dari `0`. Kolom UH tidak wajib seluruhnya terisi; yang diperiksa adalah nilai akhir di Leger.
+
+Jika kelas sudah mempunyai arsip terbit, penguncian ulang otomatis membuat PDF dari sumber terbaru di server dan menerbitkan **versi koreksi terbaru**. Versi sebelumnya tetap tersedia sebagai riwayat. Penguncian pertama pada kelas tanpa arsip tidak menerbitkan PDF otomatis; penerbitan awal tetap melalui Raport → Arsip. Modal proses menahan navigasi selama penguncian dan pembaruan PDF.
+
+Jika pembuatan/penerbitan PDF gagal, status Leger tetap terkunci, tetapi aplikasi tidak menyatakan PDF sudah diperbarui. Pesan kegagalan dan tombol **Coba Perbarui PDF** ditampilkan. Jika kiriman sudah disiapkan, salinan PDF dan ID proses dipertahankan di penyimpanan browser asal agar pengulangan memakai kiriman yang sama; pemulihan juga tersedia pada Raport → Arsip kelas tersebut. Halaman yang sudah ditutup tidak melanjutkan pembuatan PDF di latar belakang. PDF yang sebelumnya telah diunduh ke perangkat pengguna tidak dapat diubah oleh aplikasi.
+
+**Wali tanpa penugasan:** judul, filter, toolbar dan tabel tetap tampil. Tabel kosong menampilkan ikon kotak masuk dan pesan belum ada penugasan wali kelas. Tombol simpan, kunci dan ekspor menjelaskan prasyarat penugasan melalui modal tanpa menjalankan perubahan. Filter kelas/bagian pada portal Wali hanya menunjukkan kelas asuh dan tidak dapat dipakai untuk memilih kelas lain. Guru Mapel tanpa peran Wali tetap tidak mendapat akses Leger.
+
 ## Kepastian penyimpanan langsung dan pemulihan
 
 Koreksi nilai langsung dan data pendukung (pengembangan diri, akhlak, absensi, catatan wali) memakai ID proses tetap. Catatan permintaan disimpan di IndexedDB browser asal sebelum perubahan dikirim, terikat akun, kelas, periode, siswa dan bagian yang diubah. Backend menyimpan perubahan serta hasil idempotensi dalam transaksi yang sama. Pengulangan memakai ID dan isi yang sama mengembalikan hasil pertama tanpa menaikkan revisi lagi. Pemeriksaan akun asal, hak kelas, revisi dan kunci Leger tetap berlaku. Backend lama yang belum mendukung alur ini ditolak sebelum perubahan dikirim.

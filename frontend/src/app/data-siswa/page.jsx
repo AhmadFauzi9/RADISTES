@@ -297,6 +297,7 @@ export default function DataSiswaPage() {
           );
         }
         if (!period) return { unavailable: true };
+        if (isWaliKelas && !currentUser.kelasWali) return { sidik: 'no-assignment', berubah: true, siswa: [] };
         const result = await readStudentUpdates(period.id, fingerprint, signal);
         if (!result?.sidik || typeof result.berubah !== 'boolean' || (result.berubah && !Array.isArray(result.siswa))) throw new Error('Pembaruan Data Siswa tidak lengkap.');
         return result;
@@ -325,6 +326,7 @@ export default function DataSiswaPage() {
     return () => { watcher.stop(); if (liveRefresh.current === watcher.refresh) liveRefresh.current = null; };
   }, [
     currentUser?.id,
+    currentUser?.kelasWali,
     isSuperAdmin,
     isWaliKelas,
     schoolSettings.tahunAjaran,
@@ -951,11 +953,12 @@ export default function DataSiswaPage() {
               </option>
             ))}
           </select>
-          {isSuperAdmin && (
+          {(isSuperAdmin || isWaliKelas) && (
             <>
               <select
                 aria-label="Kelas"
-                value={levelFilter}
+                value={isWaliKelas ? currentUser.kelasWali?.slice(0, 1) || "" : levelFilter}
+                disabled={isWaliKelas}
                 onChange={(event) => {
                   setLevelFilter(event.target.value);
                   setSectionFilter("");
@@ -972,7 +975,8 @@ export default function DataSiswaPage() {
               </select>
               <select
                 aria-label="Bagian"
-                value={sectionFilter}
+                value={isWaliKelas ? currentUser.kelasWali?.slice(1) || "" : sectionFilter}
+                disabled={isWaliKelas}
                 onChange={(event) => {
                   setSectionFilter(event.target.value);
                   setCurrentPage(1);
@@ -1153,7 +1157,9 @@ export default function DataSiswaPage() {
                       <span>
                         {dataUnavailable
                           ? unavailableMessage
-                          : "Tidak ada siswa yang sesuai."}
+                          : isWaliKelas && !currentUser.kelasWali
+                            ? "Data belum tersedia. Belum ada penugasan wali kelas pada periode ini."
+                            : !allTargetStudents.length ? "Data siswa belum tersedia." : "Tidak ada siswa yang sesuai."}
                       </span>
                     </div>
                   </td>

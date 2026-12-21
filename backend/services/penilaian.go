@@ -250,6 +250,9 @@ func submitGradeDraft(ctx context.Context, db *sql.DB, a models.Account, assignm
 	}
 	ref, err := assignmentForUpdate(ctx, tx, a, assignmentID)
 	if err != nil {
+		if errors.Is(err, ErrLegerLocked) {
+			return result, studentInputError("Nilai tidak terkirim karena Leger kelas ini sudah dikunci. Hubungi Wali Kelas atau Admin untuk membuka kunci.")
+		}
 		return result, err
 	}
 	var other uint64

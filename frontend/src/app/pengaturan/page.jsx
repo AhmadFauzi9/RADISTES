@@ -3,6 +3,7 @@
 import ToolbarAction from "@/components/common/ToolbarAction";
 import { toolbarBlockedReason } from "@/lib/toolbarActionGuard.mjs";
 
+import EmptyDataState from '@/components/common/EmptyDataState';
 import ModuleHeading from '@/components/common/ModuleHeading';
 import RaportImageInput from '@/components/raport/RaportImageInput';
 import React, { useEffect, useRef, useState } from 'react';
@@ -57,6 +58,7 @@ function WaliSettingsForm({recoveryBlocked=false}) {
 
   async function handleSave(event) {
     event.preventDefault();
+    if (!classInfo) { showToast('Belum ada penugasan wali kelas pada periode ini.', 'warning'); return; }
     if (recoveryBlocked || isReadingImage || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || waliReportSettingsError) return;
     if (savedSettings?.needsReview && !await dialog.open({title:'Konfirmasi Data Wali', message:'NIPY atau tanda tangan lama berbeda antarperiode. Periksa pilihan Anda. Data yang disimpan akan digunakan untuk periode berikutnya; arsip yang telah terbit tetap sama.', confirmLabel:'Gunakan Data Ini'})) return;
     setIsSaving(true);
@@ -73,12 +75,13 @@ function WaliSettingsForm({recoveryBlocked=false}) {
     <div className="space-y-4">
       {dialog.modal}
       <div className="module-panel">
-        <ModuleHeading label={`Wali Kelas ${currentUser.kelasWali}`} title="Pengaturan Raport"
+        <ModuleHeading label={currentUser.kelasWali ? `Wali Kelas ${currentUser.kelasWali}` : 'Wali Kelas'} title="Pengaturan Raport"
           description="Atur NIPY dan tanda tangan yang tampil pada raport kelas Anda." />
       </div>
       {!waliReportSettingsLoaded && <div role={waliReportSettingsError ? 'alert' : 'status'} className="module-panel space-y-2 text-xs text-amber-900"><p>{waliReportSettingsError ? 'Pengaturan wali gagal dimuat. Data lama belum dapat diperiksa.' : 'Memuat pengaturan wali...'}</p>{waliReportSettingsError && <button type="button" className="module-control" onClick={refreshStudentRoster}>Coba lagi</button>}</div>}
+      {!classInfo && <div className="module-panel"><EmptyDataState message="Data belum tersedia. Belum ada penugasan wali kelas pada periode ini." /></div>}
       <form onSubmit={handleSave} className="module-panel space-y-4">
-        <fieldset disabled={recoveryBlocked || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || Boolean(waliReportSettingsError)} className="space-y-4">
+        <fieldset disabled={!classInfo || recoveryBlocked || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || Boolean(waliReportSettingsError)} className="space-y-4">
         {savedSettings?.needsReview && <div role="alert" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><p>NIPY atau tanda tangan lama berbeda antarperiode. Periksa data berikut, pilih salah satu jika sesuai, atau isi ulang sebelum menyimpan.</p><div className="grid gap-2 sm:grid-cols-2">{savedSettings.candidates.map(item => <div key={`${item.periode_id}:${item.rombel_id}`} className="space-y-2 rounded-lg border border-amber-200 bg-white p-3"><p><strong>{item.tahun_ajaran} · {item.semester} · {item.rombel}</strong></p><p>NIPY: {item.nipy || 'Kosong'}</p>{item.signature ? <img src={item.signature} alt={`Tanda tangan ${item.tahun_ajaran} ${item.semester} ${item.rombel}`} className="max-h-20 max-w-full object-contain" /> : <p>Tanda tangan kosong</p>}<button type="button" className="module-control" onClick={() => setDraft(previous => ({...previous,nipy:item.nipy,signature:item.signature}))}>Gunakan data ini</button></div>)}</div></div>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold text-slate-700">
@@ -91,13 +94,13 @@ function WaliSettingsForm({recoveryBlocked=false}) {
             onChange={signature => setDraft(previous => ({ ...previous, signature }))}
             busy={isReadingImage} onBusyChange={setIsReadingImage} />
         </div>
+        </fieldset>
         <div className="flex justify-end border-t border-slate-100 pt-3">
-          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={isReadingImage || isSaving} blockedReason={toolbarBlockedReason([[isReadingImage, "image"], [isSaving, "busy"]])}
+          <ToolbarAction data-toolbar-action data-module-action data-action-variant="soft" data-action-tone="primary" type="submit" disabled={!classInfo || recoveryBlocked || isReadingImage || isSaving || waliSettingsUncertain || !waliReportSettingsLoaded || Boolean(waliReportSettingsError)} blockedReason={toolbarBlockedReason([[!classInfo, "assignment"], [isReadingImage, "image"], [isSaving, "busy"], [recoveryBlocked || waliSettingsUncertain, "pending"], [!waliReportSettingsLoaded || Boolean(waliReportSettingsError), "data"]])}
             data-tooltip="Simpan Pengaturan Wali Kelas" aria-label="Simpan Pengaturan Wali Kelas">
             <i aria-hidden="true" className="fa-solid fa-floppy-disk" />
           </ToolbarAction>
         </div>
-        </fieldset>
         {isSaving && <p role="status" className="text-xs text-slate-600">Menyimpan pengaturan wali kelas...</p>}
         {waliSettingsUncertain && <p role="alert" className="text-xs text-amber-800">Hasil penyimpanan belum pasti. Catat isian, muat ulang halaman, lalu periksa pengaturan sebelum mencoba lagi. Permintaan sebelumnya mungkin masih diproses.</p>}
       </form>

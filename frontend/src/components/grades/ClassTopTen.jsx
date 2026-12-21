@@ -1,3 +1,4 @@
+import EmptyDataState from '@/components/common/EmptyDataState';
 import ScrollableTableCard from '@/components/common/ScrollableTableCard';
 
 export default function ClassTopTen({ students, classId, onPreview }) {
@@ -13,7 +14,7 @@ export default function ClassTopTen({ students, classId, onPreview }) {
           <th className="w-8 px-2 py-1.5 text-center">NO</th><th className="px-3 py-1.5 text-left">NAMA SISWA</th><th className="w-14 px-2 py-1.5 text-center">KELAS</th><th className="w-16 px-2 py-1.5 text-center">TOTAL</th><th className="w-16 px-2 py-1.5 text-center">RERATA</th><th className="w-16 px-2 py-1.5 text-center">AKSI</th>
         </tr></thead>
         <tbody className="divide-y divide-slate-100">
-          {!ranked.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-slate-500">Belum ada nilai siswa di Leger kelas ini.</td></tr>}
+          {!ranked.length && <tr><td colSpan={6} className="px-3 py-2"><EmptyDataState message="Data belum tersedia." /></td></tr>}
           {ranked.map((student, index) => <tr key={student.nis} className="bg-white transition-colors even:bg-slate-100 hover:bg-brand-50">
             <td className="px-2 py-2 text-center"><span className={`inline-flex size-5 items-center justify-center rounded-md text-[10px] font-bold ${index === 0 ? 'bg-amber-500 text-white' : index === 1 ? 'bg-slate-400 text-white' : index === 2 ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-600'}`}>{student.ranking}</span></td>
             <td className="px-3 py-2 font-semibold text-slate-800">{student.nama}</td><td className="px-2 py-2 text-center font-bold text-brand-700">{classId}</td><td className="px-2 py-2 text-center font-mono font-bold text-slate-900">{student.totalNilai}</td><td className="px-2 py-2 text-center font-mono font-bold text-brand-600">{student.rataRata}</td>

@@ -109,6 +109,7 @@ export default function CetakRaportPage() {
     allClasses.filter(item => !effectiveLevel || item.tingkat === effectiveLevel).map(item => item.id.slice(1))
   )];
   const targetClasses = allClasses.filter(cls => {
+    if (isWaliKelas) return Boolean(currentUser.kelasWali) && cls.id === currentUser.kelasWali;
     if (effectiveLevel && cls.tingkat !== effectiveLevel) return false;
     if (effectiveSection && cls.id.slice(1) !== effectiveSection) return false;
     return true;
@@ -403,7 +404,7 @@ export default function CetakRaportPage() {
                 <td colSpan="9" className="py-8 px-4 align-middle text-slate-400">
                   <div className="flex items-center justify-center gap-2.5 text-center">
                     <i aria-hidden="true" className="fa-solid fa-inbox text-xl leading-none" />
-                    <span role={rosterError || academicYearsError || masterClassError ? 'alert' : undefined}>{sourceUnavailable ? sourceMessage : 'Tidak ada siswa yang sesuai.'}</span>
+                    <span role={rosterError || academicYearsError || masterClassError ? 'alert' : undefined}>{sourceUnavailable ? sourceMessage : isWaliKelas && !currentUser.kelasWali ? 'Data belum tersedia. Belum ada penugasan wali kelas pada periode ini.' : !students.length ? 'Data siswa belum tersedia.' : 'Tidak ada siswa yang sesuai.'}</span>
                   </div>
                 </td>
               </tr>

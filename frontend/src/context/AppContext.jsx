@@ -27,6 +27,14 @@ import { startStudentOperation } from '@/lib/studentPendingOperation.mjs';
 import { startDKNOperation } from '@/lib/dknPendingOperation.mjs';
 import { startLedgerWrite, readLedgerWrites } from '@/lib/ledgerWritePending.mjs';
 import { startSettingsOperation } from '@/lib/settingsPendingOperation.mjs';
+import RelockReportRenderer from '@/components/raport/RelockReportRenderer';
+import useAppDialog from '@/components/common/useAppDialog';
+import { refreshRelockedReportArchive } from '@/lib/relockReportArchive.mjs';
+import { listReportArchives, prepareReportArchive, publishReportArchive } from '@/lib/reportArchiveApi';
+import { readPendingArchive, writePendingArchive, clearPendingArchive } from '@/lib/reportArchivePending.mjs';
+import { archiveReportView } from '@/lib/archiveReportView';
+import { reportTemplateFingerprint } from '@/lib/reportTemplateFingerprint';
+import { reportTemplateStatus } from '@/lib/reportTemplateStatus.mjs';
 import { readPendingCatalogOperation, startCatalogOperation, retryPendingCatalogOperation, checkPendingCatalogOperation, closePendingCatalogOperation, subscribeCatalogOperations } from '@/lib/catalogPendingOperation.mjs';
 
 function portalAccount(profile, teachers) {
@@ -59,6 +67,12 @@ function parseSchoolSettings(value) {
 }
 
 export function AppProvider({ children }) {
+  const reportRenderer = useRef(null);
+  const lockBusy = useRef(false);
+  const reportRelockScope = useRef('');
+  const [lockProgress, setLockProgress] = useState('');
+  const [relockError, setRelockError] = useState(null);
+  const lockDialog = useAppDialog();
   const router = useRouter();
   const [logoutPending, setLogoutPending] = useState(false);
   const logoutPendingRef = useRef(false);
@@ -820,19 +834,66 @@ export function AppProvider({ children }) {
     return true;
   };
 
+  reportRelockScope.current = `${currentUser?.id}:${rosterAccess?.periodId}`;
+  const refreshLockedReports = async target => {
+    const generation = sessionGeneration.current;
+    const scope = `${target.accountId}:${target.periodId}`;
+    const isCurrent = () => generation === sessionGeneration.current && scope === reportRelockScope.current;
+    try {
+      if (!subjectCatalogReady || subjectCatalogSaving || subjectCatalogUncertain || subjectCatalogError) throw new Error('Katalog mata pelajaran belum siap. Muat ulang katalog sebelum memperbarui PDF.');
+      const result = await refreshRelockedReportArchive(target, {
+        isCurrent, progress: setLockProgress, list: listReportArchives, prepare: prepareReportArchive,
+        mapSource: archiveReportView, fingerprint: reportTemplateFingerprint, templateStatus: reportTemplateStatus,
+        newKey: newOperationKey, readPending: readPendingArchive, writePending: writePendingArchive,
+        clearPending: clearPendingArchive, publish: publishReportArchive,
+        render: (view, index) => {
+          if (!reportRenderer.current) throw new Error('Pembuat PDF belum siap. Muat ulang aplikasi.');
+          return reportRenderer.current(view, index);
+        },
+      });
+      if (isCurrent()) {
+        setRelockError(null);
+        showToast(result ? `Leger ${target.className} terkunci. PDF raport terbaru berhasil diperbarui ke versi ${result.versi}.` : `Leger ${target.className} berhasil dikunci.`, 'success');
+      }
+    } catch (error) {
+      if (isCurrent()) {
+        const message = `Leger ${target.className} sudah terkunci, tetapi PDF arsip belum berhasil diperbarui. ${error.message} Gunakan Coba Perbarui PDF atau periksa pemulihan pada Raport → Arsip kelas ini.`;
+        setRelockError({ target, message });
+        lockDialog.open({ title: 'PDF raport belum diperbarui', message, confirmLabel: 'Tutup', hideCancel: true });
+      }
+    }
+  };
+  const retryLockedReports = async target => {
+    if (lockBusy.current || `${target.accountId}:${target.periodId}` !== reportRelockScope.current) return;
+    lockBusy.current = true;
+    try { await trackMutation(() => refreshLockedReports(target)); }
+    finally { lockBusy.current = false; setLockProgress(''); }
+  };
   const toggleLockClass = async (classId) => {
+    if (lockBusy.current) return;
     const classIdDb = rosterAccess?.classes[classId];
     if (!classIdDb) { showToast('Rombel atau periode belum tersedia di server.', 'warning'); return; }
     const nextLocked = !classStatus[classId]?.isLocked;
     const generation = sessionGeneration.current;
+    lockBusy.current = true;
     try {
-      if (!await flushGradeChanges(classId)) return;
-      if (generation !== sessionGeneration.current) return;
-      await updateLegerLock(classIdDb, rosterAccess.periodId, nextLocked, currentUser?.id);
-      if (generation !== sessionGeneration.current) return;
-      setClassStatus(prev => ({ ...prev, [classId]: { ...prev[classId], isLocked: nextLocked, isReadyToPrint: true } }));
-      showToast(nextLocked ? `Leger Kelas ${classId} telah DIKUNCI (Fix siap cetak)!` : `Kunci Leger Kelas ${classId} DIBUKA untuk diedit.`, nextLocked ? 'info' : 'warning');
-    } catch (error) { if (generation === sessionGeneration.current) showToast(error.message, 'warning'); }
+      await trackMutation(async () => {
+        setLockProgress(nextLocked ? 'Memeriksa kelengkapan nilai dan mengunci Leger...' : 'Membuka kunci Leger...');
+        if (!await flushGradeChanges(classId)) return;
+        if (generation !== sessionGeneration.current) return;
+        await updateLegerLock(classIdDb, rosterAccess.periodId, nextLocked, currentUser?.id);
+        if (generation !== sessionGeneration.current) return;
+        setClassStatus(prev => ({ ...prev, [classId]: { ...prev[classId], isLocked: nextLocked, isReadyToPrint: true } }));
+        if (nextLocked) await refreshLockedReports({ accountId: currentUser.id, periodId: rosterAccess.periodId, classId: classIdDb, className: classId });
+        else { setRelockError(null); showToast(`Kunci Leger Kelas ${classId} DIBUKA untuk diedit.`, 'warning'); }
+      });
+    } catch (error) {
+      if (generation === sessionGeneration.current) {
+        const unknown = !error.status || error.status === 408 || error.status >= 500;
+        const message = unknown ? `Hasil perubahan kunci belum dapat dipastikan. ${error.message} Muat ulang untuk memeriksa status Leger dan arsip sebelum mencoba lagi.` : error.message;
+        lockDialog.open({ title: unknown ? 'Status kunci perlu diperiksa' : nextLocked ? 'Leger belum dapat dikunci' : 'Kunci belum dapat dibuka', message: <span className="block max-h-[55vh] overflow-y-auto break-words">{message}</span>, confirmLabel: 'Tutup', hideCancel: true });
+      }
+    } finally { lockBusy.current = false; setLockProgress(''); }
   };
 
   // Import Nilai dari File Excel DKN ke Leger Kelas
@@ -1065,10 +1126,13 @@ export function AppProvider({ children }) {
       }}
     >
       {children}
+      <RelockReportRenderer rendererRef={reportRenderer} />
+      {lockDialog.modal}
+      {relockError && `${relockError.target.accountId}:${relockError.target.periodId}` === reportRelockScope.current && <div role="alert" className="fixed bottom-5 left-4 right-4 z-[45] mx-auto max-w-2xl rounded-xl border border-rose-300 bg-white p-4 text-xs text-rose-800 shadow-xl"><strong>PDF raport belum diperbarui</strong><p className="mt-1 max-h-28 overflow-y-auto">{relockError.message}</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="module-control" onClick={() => retryLockedReports(relockError.target)}>Coba Perbarui PDF</button><button type="button" className="module-control" onClick={() => setRelockError(null)}>Tutup pemberitahuan</button></div></div>}
       {blockingSave && <div ref={logoutDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-live="polite" aria-label={logoutPending ? 'Menunggu penyimpanan selesai' : 'Menyimpan perubahan'} style={{position:'fixed', inset:0, zIndex:100000, background:'rgba(15,23,42,.55)', display:'grid', placeItems:'center'}}>
         <div style={{background:'#fff', borderRadius:16, padding:'24px 32px', color:'#1e293b', textAlign:'center', boxShadow:'0 20px 40px rgba(0,0,0,.2)'}}>
           <strong>{logoutPending ? 'Menunggu penyimpanan selesai' : 'Menyimpan perubahan'}</strong>
-          <p>{logoutPending ? 'Mohon tunggu, proses keluar akan dilanjutkan setelah penyimpanan selesai.' : 'Mohon tunggu sampai penyimpanan selesai.'}</p>
+          <p>{logoutPending ? 'Mohon tunggu, proses keluar akan dilanjutkan setelah penyimpanan selesai.' : lockProgress || 'Mohon tunggu sampai penyimpanan selesai.'}</p>
         </div>
       </div>}
     </AppContext.Provider>

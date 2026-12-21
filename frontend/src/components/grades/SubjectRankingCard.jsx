@@ -1,5 +1,6 @@
 'use client';
 
+import EmptyDataState from '@/components/common/EmptyDataState';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import RankingCard, { RankingList } from './RankingCard';
@@ -37,7 +38,7 @@ export default function SubjectRankingCard({ assignments, subjects, legerByClass
             <p className="text-[11px] text-slate-500">Nilai akhir mapel di Leger; draft Setor Nilai belum termasuk.</p>
             <RankingList students={students} emptyMessage="Belum ada nilai akhir mapel di Leger. Kirim draft melalui Setor Nilai terlebih dahulu." />
           </>
-        ) : <p className="text-xs text-slate-500">Belum ada penugasan mengajar.</p>}
+        ) : <EmptyDataState message="Data belum tersedia. Belum ada penugasan mengajar." />}
       </div>
 
       {count > 1 && (

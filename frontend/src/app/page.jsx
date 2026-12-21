@@ -1,5 +1,6 @@
 'use client';
 
+import EmptyDataState from '@/components/common/EmptyDataState';
 import React from 'react';
 import Link from 'next/link';
 import { useApp } from '@/context/AppContext';
@@ -21,7 +22,7 @@ export default function DashboardPage() {
     selectedClassId, 
     activeClassInfo, 
     allClasses, 
-    currentLeger, 
+    currentLeger: storedCurrentLeger,
     allMapel,
     legerByClass,
     rosterError,
@@ -46,6 +47,7 @@ export default function DashboardPage() {
     openRaportModal
   } = useApp();
 
+  const currentLeger = isWaliKelas && (!currentUser?.kelasWali || selectedClassId !== currentUser.kelasWali) ? [] : storedCurrentLeger;
   // Hitung metrik ringkasan kelas aktif
   const totalSiswa = currentLeger.length;
   const siswaLengkap = currentLeger.filter(student => hitungStatistikSiswa(student.grades, allMapel).isComplete).length;
@@ -82,8 +84,8 @@ export default function DashboardPage() {
   const masterUnavailable = Boolean(academicYearsError || masterClassError || teachersError || subjectCatalogSaving || subjectCatalogUncertain) || !academicYearsLoaded || !masterClassesLoaded || !teachersLoaded || !subjectCatalogReady;
   const periodUnavailable = !archivePeriodId;
   const noWaliClass = isWaliKelas && !currentUser?.kelasWali;
-  const dashboardBaseUnavailable = Boolean(rosterError) || masterUnavailable || periodUnavailable || noWaliClass;
-  const dashboardUnavailable = dashboardBaseUnavailable || Object.keys(rosterClassErrors).length > 0;
+  const dashboardBaseUnavailable = Boolean(rosterError) || masterUnavailable || periodUnavailable;
+  const dashboardUnavailable = dashboardBaseUnavailable || noWaliClass || Object.keys(rosterClassErrors).length > 0;
 
   return (
     <div className="space-y-4">
@@ -168,21 +170,21 @@ export default function DashboardPage() {
         </Link>
       </section>}
 
-      {isWaliKelas && !dashboardUnavailable && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      {isWaliKelas && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* 1. Total Siswa */}
         <SummaryCard
           title="Total Siswa"
-          value={totalSiswa}
+          value={dashboardUnavailable ? '—' : totalSiswa}
           subtitle={`Terdaftar di Kelas ${selectedClassId}`}
           icon="fa-users"
           iconColor="text-brand-600"
-          badge="Kelas Aktif"
+          badge={noWaliClass ? "Belum ada penugasan" : "Kelas Aktif"}
         />
 
         {/* 2. Status Nilai Leger */}
         <SummaryCard
           title="Kelengkapan Leger"
-          value={`${persenLengkap}%`}
+          value={dashboardUnavailable ? '—' : `${persenLengkap}%`}
           subtitle={`${siswaLengkap} dari ${totalSiswa} siswa terisi`}
           icon="fa-clipboard-check"
           iconColor={persenLengkap >= 100 ? "text-emerald-600" : "text-amber-500"}
@@ -192,7 +194,7 @@ export default function DashboardPage() {
         {/* 3. Rata-rata Kelas */}
         <SummaryCard
           title="Rata-rata Nilai"
-          value={classAvg}
+          value={dashboardUnavailable ? '—' : classAvg}
           subtitle="Skala nilai 0 - 100"
           icon="fa-chart-simple"
           iconColor="text-indigo-600"
@@ -201,7 +203,7 @@ export default function DashboardPage() {
         {/* 4. Tertinggi / Terendah */}
         <SummaryCard
           title="Tertinggi / Rendah"
-          value={`${maxScore} / ${minScore}`}
+          value={dashboardUnavailable ? '—' : `${maxScore} / ${minScore}`}
           subtitle="Rentang nilai siswa"
           icon="fa-award"
           iconColor="text-amber-500"
@@ -210,11 +212,11 @@ export default function DashboardPage() {
         {/* 5. Status Raport */}
         <SummaryCard
           title="Kesiapan Raport"
-          value={isClassLocked ? "Terkunci" : totalSiswa > 0 && siswaLengkap === totalSiswa ? "Siap Cetak" : "Belum Lengkap"}
+          value={dashboardUnavailable ? "—" : isClassLocked ? "Terkunci" : totalSiswa > 0 && siswaLengkap === totalSiswa ? "Siap Cetak" : "Belum Lengkap"}
           subtitle={isClassLocked ? "Leger sudah dikunci" : "Berdasarkan kelengkapan nilai"}
           icon="fa-file-pdf"
           iconColor={isClassLocked ? "text-indigo-600" : "text-emerald-600"}
-          badge={isClassLocked ? "Locked" : "Editable"}
+          badge={dashboardUnavailable ? "Belum tersedia" : isClassLocked ? "Locked" : "Editable"}
         />
       </div>}
 
@@ -266,7 +268,7 @@ export default function DashboardPage() {
             {!assignmentStats.length && assignments.length ? (
               <p className="rounded-xl bg-rose-50 p-3 text-xs text-rose-800">Data kelas yang diampu belum tersedia. Gunakan Coba lagi pada pesan kegagalan.</p>
             ) : !assignmentStats.length ? (
-              <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">Belum ada penugasan mengajar.</p>
+              <EmptyDataState message="Data belum tersedia. Belum ada penugasan mengajar." />
             ) : (
               <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
                 {/* Donut Chart Ringkasan */}
@@ -498,8 +500,8 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          {isWaliKelas && !dashboardUnavailable && <ClassRankingCard classId={selectedClassId} students={topStudents} onPreview={openRaportModal} />}
-          {isGuruMapelOnly && !dashboardBaseUnavailable && availableAssignments.length > 0 && <SubjectRankingCard assignments={availableAssignments} subjects={allMapel} legerByClass={legerByClass} />}
+          {isWaliKelas && <ClassRankingCard classId={currentUser.kelasWali || '—'} students={dashboardUnavailable ? [] : topStudents} onPreview={openRaportModal} />}
+          {isGuruMapelOnly && !dashboardBaseUnavailable && <SubjectRankingCard assignments={availableAssignments} subjects={allMapel} legerByClass={legerByClass} />}
       </div>
     </div>
   );

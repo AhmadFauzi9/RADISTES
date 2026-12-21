@@ -129,7 +129,6 @@ export default function AppLayout({ children }) {
   const waliScopeUnavailable =
     waliArea &&
     (!masterClassesLoaded || masterClassError || academicYearsError);
-  const noWaliClass = waliArea && !currentUser.kelasWali;
 
   // Jika sudah login, tampilkan aplikasi utama
   return (
@@ -186,6 +185,7 @@ export default function AppLayout({ children }) {
                 )}
               </div>
             )}
+            {waliScopeUnavailable && <p role={masterClassError || academicYearsError ? "alert" : "status"} className="module-panel text-sm text-slate-600">Data tahun ajaran atau kelas belum tersedia. Periksa koneksi dan tahun aktif.</p>}
             <TeacherPasswordProvider key={currentUser.id}>
               {blockedByCatalog ? (
                 <div
@@ -218,24 +218,6 @@ export default function AppLayout({ children }) {
                       </button>
                     )}
                 </div>
-              ) : waliScopeUnavailable ? (
-                <p
-                  role={
-                    masterClassError || academicYearsError ? "alert" : "status"
-                  }
-                  className="module-panel text-sm text-slate-600"
-                >
-                  Data tahun ajaran atau kelas belum tersedia. Periksa koneksi
-                  dan tahun aktif.
-                </p>
-              ) : noWaliClass ? (
-                <p
-                  role="status"
-                  className="module-panel text-sm text-slate-600"
-                >
-                  Tidak ada penugasan wali kelas pada periode aktif. Periksa
-                  tahun dan semester atau hubungi Admin.
-                </p>
               ) : (
                 children
               )}

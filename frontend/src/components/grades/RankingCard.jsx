@@ -1,3 +1,4 @@
+import EmptyDataState from '@/components/common/EmptyDataState';
 const rankColors = ['bg-amber-500 text-white', 'bg-slate-500 text-white', 'bg-amber-800 text-white'];
 
 export default function RankingCard({ title, heading: Heading = 'h3', actions, children }) {
@@ -16,7 +17,7 @@ export default function RankingCard({ title, heading: Heading = 'h3', actions, c
 }
 
 export function RankingList({ students, scoreTitle = 'Nilai', showTotal = false, emptyMessage }) {
-  if (!students.length) return <p className="text-xs text-slate-500">{emptyMessage}</p>;
+  if (!students.length) return <EmptyDataState message={emptyMessage || "Data belum tersedia."} />;
 
   return (
     <ol className="space-y-1">

@@ -1,5 +1,7 @@
 # Pengaturan Raport
 
+**Wali tanpa penugasan:** formulir tetap tampil dengan pesan berikon bahwa data belum tersedia. Isian dan penyimpanan belum dapat digunakan sampai penugasan wali kelas tersedia. Halaman tidak memakai pengaturan kelas lain sebagai pengganti. Pesan pemulihan dan kegagalan pemuatan tetap ditampilkan sesuai kondisi sebenarnya.
+
 ## Konflik pendaftaran pemulihan antarperangkat
 
 Jika perangkat lain lebih dahulu mendaftarkan proses untuk akun yang sama, server menolak pendaftaran baru. Calon catatan lokal dari pendaftaran baru yang pasti ditolak (4xx selain 408) dibersihkan hanya jika ID-nya masih cocok. Pembacaan panel berikutnya mengikuti proses yang terdaftar di server; proses milik perangkat lain tidak ditutup atau dihapus dan pengaturan yang ditolak belum dikirim.

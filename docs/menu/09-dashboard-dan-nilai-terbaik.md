@@ -1,5 +1,7 @@
 # Dashboard dan Nilai Terbaik
 
+**Tanpa penugasan:** Dashboard tetap menampilkan kartu ringkasan sesuai peran; ringkasan kelas asuh yang belum tersedia menggunakan tanda `—`. Bagian penugasan dan peringkat menampilkan ikon kotak masuk saat kosong. Pada Nilai Terbaik, Wali tetap melihat filter kelas/bagian yang terkunci sesuai hak akses, bagian tiga peringkat dan tabel 10 besar kosong. Guru Mapel tetap melihat bagian peringkat mapel dengan pesan data belum tersedia. Kelas atau siswa di luar penugasan tidak ditampilkan sebagai pengganti.
+
 ## Tombol dashboard dan navigasi bersama
 
 | Tombol atau kontrol                                                        | Perilaku                                                                                                                 |

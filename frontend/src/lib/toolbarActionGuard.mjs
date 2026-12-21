@@ -1,4 +1,6 @@
 const messages = {
+  'send-locked': 'Nilai tidak terkirim karena Leger kelas ini sudah dikunci. Hubungi Wali Kelas atau Admin untuk membuka kunci.',
+  assignment: 'Belum ada penugasan pada periode ini. Periksa tahun dan semester atau hubungi Admin.',
   selection: 'Pilih minimal satu baris terlebih dahulu, lalu coba lagi.',
   busy: 'Proses sebelumnya masih berjalan. Tunggu sampai selesai, lalu coba lagi.',
   pending: 'Status penyimpanan belum dapat dipastikan. Periksa panel pemulihan pada halaman ini sebelum melanjutkan.',

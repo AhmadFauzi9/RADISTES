@@ -1,5 +1,7 @@
 # Data Siswa
 
+**Wali tanpa penugasan:** filter, toolbar sesuai peran, dan tabel tetap tampil. Setelah sumber periode selesai diperiksa, tabel kosong menampilkan ikon kotak masuk dan pesan bahwa data belum tersedia karena belum ada penugasan wali kelas. Halaman tidak menampilkan siswa kelas lain. Kegagalan pemuatan tetap ditampilkan sebagai kegagalan, bukan dianggap data kosong.
+
 **Toolbar Tambah:** untuk Admin, tiga tindakan penambahan/impor tersedia melalui satu tombol ikon **Tambah**. Klik tombol lalu pilih **Tambah Siswa** (modal tambah manual), **Impor Siswa** (modal impor siswa baru), atau **Impor Biodata Siswa** (modal pembaruan biodata). Syarat akses dan penahanan perubahan tetap berlaku. Menu menutup setelah memilih, klik di luar, Escape, pergantian akun/periode, atau ketika syarat tindakan tidak terpenuhi. ArrowUp/ArrowDown dan Home/End memindahkan fokus antaropsi. Jika status perubahan belum pasti, tombol Tambah tetap dapat diklik tetapi menampilkan modal alasan, tanpa membuka dropdown. Ukuran toolbar tetap ringkas; modal tujuan dan perilaku penyimpanannya tidak berubah.
 
 **Cakupan:** Daftar siswa dan biodata satu periode STS; Admin mengelola identitas dan keanggotaan, Wali Kelas mengelola biodata rombelnya.
